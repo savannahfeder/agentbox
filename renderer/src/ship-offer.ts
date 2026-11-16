@@ -84,8 +84,12 @@ export function changedFiles(change: unknown): ChangedFile[] {
  * or under a parent folder only when the name carries a folder of its own,
  * since a bare "plan.md" could be any plan.md.
  */
+// Agents name the code they wrote too, and isEven.js is not a document.
+const SHOWN_KIND = /\.(?:md|markdown|html?|pdf|png|jpe?g|gif|webp|svg|csv|tsv|txt)$/i;
+
 export function onlyNamedFiles(changed: readonly ChangedFile[], named: readonly string[], dir: string | null): string[] | null {
   if (!changed.length || !named.length) return null;
+  if (!changed.every((c) => SHOWN_KIND.test(c.path))) return null;
   const root = (dir ?? '').replace(/\/+$/, '');
   // A thread works in a folder of its own, so `abs` may sit outside `dir`;
   // its path inside that folder still names the file.
