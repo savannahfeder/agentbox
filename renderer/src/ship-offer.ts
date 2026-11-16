@@ -19,7 +19,7 @@
 // when the run ends (main/git-change.mts) and `shipOfferFor` below answers off
 // that; `shipOfferLive` is unchanged and still decides whether the app asks at
 // all.
-import { asksToShip, discardsTheChange, itemOptions, leavesItOnTheBranch, offerIsLive, type ParsedOption } from './format';
+import { offerIsLive, type ParsedOption } from './format';
 import { wakesItselfAt } from '../../shared/answers.mts';
 import { saysARunGotNowhere } from '../../shared/spawn-trouble.mts';
 
@@ -180,21 +180,7 @@ export function folderMayStillMove(item: Finished, now: number): boolean {
  * left one (the figures the pane already reads), `running` whether anything is
  * still going on the row.
  */
-export function shipOfferLive(item: Finished, run: { change: boolean; running: boolean }): boolean {
-  return changeWaits(item, run) && !offerIsLive(item);
-}
-
-/**
- * Whether the thread's menu and ⌘K carry the app's offer while the strip
- * shows the agent's own: a change waits and none of the agent's options ships,
- * merges, keeps or throws it away.
- */
-export function shipOfferBeside(item: Finished, run: { change: boolean; running: boolean }): boolean {
-  if (!changeWaits(item, run) || !offerIsLive(item)) return false;
-  return !itemOptions(item).some((o) => asksToShip(o.text) || discardsTheChange(o.text) || leavesItOnTheBranch(o.text));
-}
-
-function changeWaits(item: Finished, { change, running }: { change: boolean; running: boolean }): boolean {
+export function shipOfferLive(item: Finished, { change, running }: { change: boolean; running: boolean }): boolean {
   if (!change || running) return false;
   // A thread you have finished with is yours, and a thread already waiting on
   // the ship queue is not asking anybody anything.
@@ -212,7 +198,8 @@ function changeWaits(item: Finished, { change, running }: { change: boolean; run
   if (NOTHING_LEFT.test(item.result ?? '')) return false;
   // The app's own word that the run stopped: the work is half done, and the
   // next run picks up from those loose edits.
-  return !saysARunGotNowhere(item.result);
+  if (saysARunGotNowhere(item.result)) return false;
+  return !offerIsLive(item);
 }
 
 // The agent's last word that the work has landed or that no decision is left. The

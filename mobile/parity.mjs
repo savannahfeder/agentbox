@@ -100,8 +100,6 @@ export const PARITY = {
   'thread:wait-stop': { missing: 'a thread setting for blockedBy' },
   'thread:wait-*': { missing: 'a thread setting for blockedBy' },
   'thread:decide': { missing: 'saving an answer as a decision, which is a team-room call' },
-  'thread:ship-it': { phone: MENU, find: 'onShip?.(o)' },
-  'thread:ship-discard': { phone: MENU, find: 'onShip?.(o)' },
   'thread:shipped': { missing: 'the computer takes it; the phone copy of a thread does not say whether it is a team thread or shipped' },
   'thread:see-team': { missing: 'the computer takes it; the phone copy of a thread does not say who can see it' },
   'thread:see-people': { missing: 'the phone copy of a thread does not say who can see it, nor list the people to pick' },

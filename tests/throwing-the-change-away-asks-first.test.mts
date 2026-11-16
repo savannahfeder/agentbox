@@ -80,7 +80,7 @@ describe('where it stands', () => {
     expect(app).toContain('if (!confirmed && discardsTheChange(option.text)) {');
     // Before the reply is queued and before the pane moves on.
     const asked = app.indexOf('if (!confirmed && discardsTheChange(option.text)) {');
-    const sent = app.indexOf(': `Option ${option.n}: ${option.text}`;');
+    const sent = app.indexOf('const answer = `Option ${option.n}: ${option.text}`;');
     expect(asked).toBeGreaterThan(0);
     expect(asked).toBeLessThan(sent);
   });
@@ -92,7 +92,7 @@ describe('where it stands', () => {
   });
 
   it('sends the option it was raised for, once, and only when confirmed', () => {
-    expect(app).toContain('if (pick) await pickRef.current?.(item, pick.n, { confirmed: true, ...(pick.beside ? { option: pick, beside: true } : {}) });');
+    expect(app).toContain('if (pick) await pickRef.current?.(item, pick.n, { confirmed: true });');
   });
 
   it('names no filed task, which only a close about filed tasks does', () => {

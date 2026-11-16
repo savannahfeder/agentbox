@@ -10,7 +10,6 @@ import type { Seen } from './threads/summary-rules';
 import { PLACE_ROW, placeAct, type PlaceAct, type ThreadPlace } from './threads/ThreadMenu';
 import { firstName } from './team/company';
 import type { Person } from './types';
-import { discardsTheChange, type ParsedOption } from './format';
 
 export type TeamRoute = 'agent' | 'me' | 'back';
 
@@ -27,7 +26,6 @@ export type ThreadDoes =
   | { act: 'route'; route: TeamRoute }
   | { act: 'give'; to: string; name: string }
   | { act: 'shipped'; on: boolean }
-  | { act: 'ship-offer'; option: ParsedOption }
   | { act: 'wait'; on: string | null }
   | { act: 'decide' };
 
@@ -62,8 +60,6 @@ export interface ThreadFacts {
   give?: GiveTo[];
   /** Whether a person has said it shipped, or null where the team would not see that. */
   shipped?: boolean | null;
-  /** The app's Ship and Discard beside the agent's own options (./ship-offer.ts). */
-  ship?: readonly ParsedOption[] | null;
   /** What it could wait on (`waitChoices`), and whether it waits now. */
   waits?: readonly { id: string; label: string }[];
   waitsNow?: boolean;
@@ -115,11 +111,6 @@ export function threadCommands(f: ThreadFacts): ThreadCommand[] {
   }
   if (f.waitsNow) rows.push({ id: 'wait-stop', label: 'Stop waiting', keywords: 'waits waiting blocked unblock', does: { act: 'wait', on: null } });
   if (f.decide) rows.push({ id: 'decide', label: 'Save its answer as a decision', keywords: 'decision decided mark pin remember project', does: { act: 'decide' } });
-  for (const option of f.ship ?? []) {
-    const does = { act: 'ship-offer', option } as const;
-    if (discardsTheChange(option.text)) rows.push({ id: 'ship-discard', label: option.text, keywords: 'discard throw away bin delete undo change', does });
-    else rows.push({ id: 'ship-it', label: option.text, keywords: 'ship merge commit push land change', does });
-  }
   if (f.shipped != null) {
     rows.push({ id: 'shipped', label: f.shipped ? 'Not shipped after all' : 'Mark as shipped', keywords: 'shipped ship live released deployed launched', does: { act: 'shipped', on: !f.shipped } });
   }

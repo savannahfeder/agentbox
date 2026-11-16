@@ -5,7 +5,7 @@
 // Rename and Move open in the same sheet rather than a second one over it.
 import { useState } from 'react';
 import { Platform, Pressable, TextInput, View } from 'react-native';
-import { parseWhen, type ParsedOption } from '../../../renderer/src/format';
+import { parseWhen } from '../../../renderer/src/format';
 import { priorityLabelOf, priorityIdOf } from '../../../renderer/src/priority';
 import { projectSwatch } from '../../../renderer/src/threads/composer-rules';
 import { laterRows, typedLater, typedLine } from '../lib/later';
@@ -20,10 +20,8 @@ type Page = 'menu' | 'priority' | 'rename' | 'move';
 
 export function ThreadMenu({ open, close, now, laterNow, runNow, moveToCloud = false, pinned, onPin, onUnread, onLater, onBack, onRunNow, onMoveToCloud, onReport, onClose, closed = false,
   tryAgain = false, onTryAgain, restart = false, onRestart, resume = null, onResume, reopen = false, onReopen, priority = null, onPriority, name = null, onRename,
-  projects = [], onMove, place = null, onPlace, repeats = false, onEndRepeat, ship = [], onShip }: {
+  projects = [], onMove, place = null, onPlace, repeats = false, onEndRepeat }: {
   open: boolean; close: () => void; now: number;
-  /** Ship and Discard while the strip shows the agent's own options (lib/thread.ts `shipBeside`). */
-  ship?: readonly ParsedOption[]; onShip?: (o: ParsedOption) => void;
   /** Closed already: the lists never put it in Later, so neither Later nor Close is offered. */
   closed?: boolean;
   /** Already put off: "Now (back to inbox)" comes first. */
@@ -117,7 +115,6 @@ export function ThreadMenu({ open, close, now, laterNow, runNow, moveToCloud = f
       ))}
       <SheetSep />
       </>}
-      {ship.map((o) => <SheetRow key={o.text} label={o.text} onPress={act(() => onShip?.(o))} />)}
       {moveToCloud && <SheetRow label="Move to cloud" aside="On your computer now" onPress={() => { done(); onMoveToCloud?.(); }} />}
       {runNow && <SheetRow label="Run now" onPress={() => { done(); onRunNow(); }} />}
       {tryAgain && <SheetRow label="Try again" onPress={act(onTryAgain)} />}

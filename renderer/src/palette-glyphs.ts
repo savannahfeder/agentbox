@@ -74,8 +74,6 @@ const BY_ID: Record<string, string> = {
   'end-repeat': '⊘',
   'add-people': '+',
   shipped: '↗',
-  'ship-it': '↗',
-  'ship-discard': '✕',
   decide: '◆',
   'wait-stop': '⊘',
 };
