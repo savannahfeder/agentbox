@@ -536,7 +536,7 @@ export default function App() {
   // A ⌘K row that acts on the open thread's page (Focus `pageAsk`), and what that
   // page reports it draws (Focus `onShown`), which is when those rows are offered.
   const [threadAsk, setThreadAsk] = useState<{ key: string; what: 'summary' | 'people' | 'rename'; at: number } | null>(null);
-  const [openShows, setOpenShows] = useState<{ key: string; change: boolean; summary: 'open' | 'closed' | null; ship: ParsedOption[] | null } | null>(null);
+  const [openShows, setOpenShows] = useState<{ key: string; change: boolean; summary: 'open' | 'closed' | null; ship: ParsedOption[] | null; beside: ParsedOption[] | null } | null>(null);
   useEffect(() => {
     setThreadAsk((a) => (a && focused && a.key === `${focused.product}/${focused.id}` ? a : null));
   }, [focused?.product, focused?.id]);
@@ -3154,7 +3154,7 @@ export default function App() {
   const [closeAskWhy, setCloseAskWhy] = useState<'filed' | 'unshipped' | 'discard'>('filed');
   // The option a discard question was raised for, sent only if it is answered
   // yes (./discard-asks-first.ts).
-  const [discardPick, setDiscardPick] = useState<ParsedOption | null>(null);
+  const [discardPick, setDiscardPick] = useState<(ParsedOption & { beside?: boolean }) | null>(null);
   // Bumped on every raise, so a second E on the same thread scrolls to it again.
   const [closeAskRaised, setCloseAskRaised] = useState(0);
   const keyOf = (item: WorkItem) => `${item.product}/${item.id}`;
@@ -5110,7 +5110,7 @@ export default function App() {
   // one before it (`deferCommit`), so Z takes back the close, the last thing.
   // `answerWith` is made further down.
   const answerWithRef = useRef<((item: WorkItem, text: string) => Promise<unknown>) | null>(null);
-  const pickRef = useRef<((item: WorkItem, n: number, how?: { confirmed?: boolean }) => Promise<void>) | null>(null);
+  const pickRef = useRef<((item: WorkItem, n: number, how?: { confirmed?: boolean; option?: ParsedOption; beside?: boolean }) => Promise<void>) | null>(null);
   const answerCloseAsk = useCallback(async (item: WorkItem, n: number) => {
     const waiting = waitingFiled(item);
     const option = askingToClose(item)?.options.find((o) => o.n === n);
@@ -5125,7 +5125,7 @@ export default function App() {
     // Deciding each one is the same: the question stood under their rows.
     if (option.act === 'keep' || option.act === 'decide') return;
     if (option.act === 'discard') {
-      if (pick) await pickRef.current?.(item, pick.n, { confirmed: true });
+      if (pick) await pickRef.current?.(item, pick.n, { confirmed: true, ...(pick.beside ? { option: pick, beside: true } : {}) });
       return;
     }
     if (option.act === 'ship') {
@@ -5607,7 +5607,9 @@ export default function App() {
       : openShows?.ship && openShows.key === keyOf(item) ? openShows.ship : []
   ), [openShows]);
 
-  const pickOption = useCallback(async (item: WorkItem, n: number, { confirmed = false }: { confirmed?: boolean } = {}) => {
+  // `beside`: the app's Ship or Discard from the thread's menu or ⌘K, offered
+  // while the strip shows the agent's own options (./ship-offer.ts).
+  const pickOption = useCallback(async (item: WorkItem, n: number, { confirmed = false, option: given, beside = false }: { confirmed?: boolean; option?: ParsedOption; beside?: boolean } = {}) => {
     // AN AGENT ROW IS NOT WORK OF HERS TO CLOSE, DEFER OR RESTART. It stands
     // for a session running outside Agentbox; the only two things that mean
     // anything to it are a reply and being taken to its window.
@@ -5620,7 +5622,7 @@ export default function App() {
     if (item.agent || isTroubleRow(item) || isUpdateRow(item)) return;
     // The agent's own offer, and whether it is still live is format.ts's to
     // say; else the one the app asked for a finished run (./ship-offer.ts).
-    const option = liveOption(item, n) ?? offerNow(item).find((o) => o.n === n) ?? null;
+    const option = given ?? liveOption(item, n) ?? offerNow(item).find((o) => o.n === n) ?? null;
     if (!option) return;
     // "Close this task" is done here, the way E does it, and never sent: as a
     // reply it would reopen the row and start a run to close it (format.ts).
@@ -5633,7 +5635,7 @@ export default function App() {
     if (!confirmed && discardsTheChange(option.text)) {
       if (focused?.id !== item.id || focused?.product !== item.product) { setFocused(item); markSeen(item); }
       setOptionSel(null);
-      setDiscardPick(option);
+      setDiscardPick(beside ? { ...option, beside } : option);
       setCloseAskWhy('discard');
       setCloseAskOn(keyOf(item));
       setCloseAskRaised((c) => c + 1);
@@ -5665,7 +5667,8 @@ export default function App() {
     // The option in the words the thread drew it with when it was picked.
     const undid = [{ product: item.product, id: item.id, words: 'Undid picking', choice: option.text.replace(/\s*\(recommended\)\s*$/i, '').trim() }];
     // On the thread at once, as a typed reply is (w-388be0a968).
-    const answer = `Option ${option.n}: ${option.text}`;
+    // The agent numbered its own options, so the app's pair goes as plain words.
+    const answer = beside ? option.text.replace(/\s*\(recommended\)\s*$/i, '').trim() : `Option ${option.n}: ${option.text}`;
     const mine = { product: item.product, id: item.id, at: Date.now(), text: answer, held: holdsReplies(onPhone()) };
     setSending((q) => [...q, mine]);
     const letGo = () => setSending((q) => q.filter((s) => s !== mine));
@@ -7575,6 +7578,7 @@ export default function App() {
       }
       case 'give': void giveThread(item, { id: d.to, name: d.name }); return;
       case 'shipped': void markShipped(item, d.on); return;
+      case 'ship-offer': void pickOption(item, d.option.n, { option: d.option, beside: true }); return;
       case 'wait': void waitOn(item, d.on); return;
       case 'decide': {
         const project = team?.products.get(item.product)?.name ?? '';
@@ -8513,6 +8517,7 @@ export default function App() {
                   onResolve={() => markDone(focused)}
                   onCloseTask={() => markDone(focused, { closeTask: true })}
                   onPick={(n) => pickAimedHere(focused, n)}
+                  onShipOffer={(option) => void pickOption(focused, option.n, { option, beside: true })}
                   onReply={() => setModal('reply')}
                   // The reply box's model menu IS the new thread card's, so it
                   // is handed the same four things the card is.
@@ -9166,6 +9171,7 @@ export default function App() {
                 routes: teamRouteChoices(target, team),
                 give: giveToFor(target),
                 shipped: shippedFor(target),
+                ship: focused && keyOf(focused) === key && openShows?.key === key ? openShows.beside : null,
                 waits: waitsFor(target),
                 waitsNow: setByPerson(target),
                 decide: !!roomsUi.teamGroup && page && !!target.result && shippedFor(target) !== null,

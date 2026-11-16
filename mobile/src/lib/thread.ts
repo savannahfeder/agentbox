@@ -18,7 +18,7 @@ import { approvableFiled, doItHereWords, threadsMade } from '../../../renderer/s
 import { closeAsk } from '../../../renderer/src/close-asks-first';
 import { figuresFrom } from '../../../renderer/src/change-figures';
 import { referencedFiles } from '../../../renderer/src/referenced-files';
-import { changedFiles, onlyNamedFiles, shipOfferFor, shipOfferLive, standingFrom } from '../../../renderer/src/ship-offer';
+import { changedFiles, onlyNamedFiles, shipOfferBeside, shipOfferFor, shipOfferLive, standingFrom } from '../../../renderer/src/ship-offer';
 import { conversationGap, gapIndex } from '../../../shared/agents.mts';
 import { groupWork } from '../../../shared/work-lines.mts';
 import type { AgentSaid, AgentWork, ThreadStateWord, WorkItem } from '../../../renderer/src/types';
@@ -108,9 +108,10 @@ export function threadOf(rows: PhoneRows, view: View, product: string, id: strin
   const change = (view.changes ?? {})[`${product}/${id}`] ?? null;
   const figures = change ? figuresFrom(change) : null;
   const dir = view.products.find((p) => p.slug === product)?.dir || null;
-  const shipAsk = !item.waitsForMac && shipOfferLive(item, { change: !!figures, running: !!session })
-    ? shipOfferFor(standingFrom(change), onlyNamedFiles(changedFiles(change), referencedFiles(item.result, item.note, item.body, item.answer, { dir }), dir))
-    : null;
+  const offerOverChange = () => shipOfferFor(standingFrom(change), onlyNamedFiles(changedFiles(change), referencedFiles(item.result, item.note, item.body, item.answer, { dir }), dir));
+  const shipAsk = !item.waitsForMac && shipOfferLive(item, { change: !!figures, running: !!session }) ? offerOverChange() : null;
+  // The same pair in the More sheet while the strip shows the agent's own options (ship-offer.ts `shipOfferBeside`).
+  const shipBeside = !item.waitsForMac && shipOfferBeside(item, { change: !!figures, running: !!session }) ? offerOverChange()?.options ?? [] : [];
   return {
     item,
     title: rowTitle(item),
@@ -132,6 +133,7 @@ export function threadOf(rows: PhoneRows, view: View, product: string, id: strin
     options: (live ? itemOptions(item) : shipAsk?.options ?? []) as ParsedOption[],
     // The question the options answer, the options card's heading (OptionsOffer.tsx).
     ask: live ? askHeading(item) : shipAsk?.headed ? shipAsk.ask : '',
+    shipBeside,
     change: figures && change ? { ...figures, list: change.files, more: change.more ?? 0 } : null,
     parent,
     filed,

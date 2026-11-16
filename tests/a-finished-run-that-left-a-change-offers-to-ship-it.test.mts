@@ -122,6 +122,6 @@ describe('where the app asks it', () => {
   it('is answered by the same keys and the same pick', () => {
     expect(app).toContain('const offerNow = useCallback((item: WorkItem): ParsedOption[] => (');
     expect(app).toContain('const opts = offerNow(focused);');
-    expect(app).toContain('const option = liveOption(item, n) ?? offerNow(item).find((o) => o.n === n) ?? null;');
+    expect(app).toContain('const option = given ?? liveOption(item, n) ?? offerNow(item).find((o) => o.n === n) ?? null;');
   });
 });

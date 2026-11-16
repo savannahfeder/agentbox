@@ -376,7 +376,7 @@ export default function ThreadScreen() {
   // Close asked first while filed tasks wait (close-asks-first.ts).
   const [asking, setAsking] = useState(false);
   // "Discard the change", held until it is asked again (discard-asks-first.ts).
-  const [discarding, setDiscarding] = useState<ParsedOption | null>(null);
+  const [discarding, setDiscarding] = useState<(ParsedOption & { beside?: boolean }) | null>(null);
   // Send now was pressed and her Mac has not taken her words yet.
   const [cutting, setCutting] = useState(false);
   const [typed, setTyped] = useState(false);
@@ -490,8 +490,11 @@ export default function ThreadScreen() {
   const answerDiscard = (answer: CloseOption) => {
     const option = discarding;
     setDiscarding(null);
-    if (option && answer.act === 'discard') void press({ kind: 'pick', option });
+    if (option && answer.act === 'discard') void press(option.beside ? { kind: 'reply', text: bareText(option) } : { kind: 'pick', option });
   };
+  // The agent numbered its own options, so the app's pair goes as plain words.
+  const bareText = (o: ParsedOption) => o.text.replace(/\s*\(recommended\)\s*$/i, '').trim();
+  const shipBeside = (o: ParsedOption) => (discardsTheChange(o.text) ? setDiscarding({ ...o, beside: true }) : void press({ kind: 'reply', text: bareText(o) }));
   const filedPresses = {
     open: (r: FiledRow) => openThread(r.item),
     approve: (r: FiledRow) => void press({ kind: 'approve-filed' }, r.item),
@@ -676,6 +679,7 @@ export default function ThreadScreen() {
         projects={offers.move ? moveChoices(item, c.view.products) : []} onMove={(to) => void press({ kind: 'move', to: to.slug, name: to.name }, item, back)}
         place={offers.place} onPlace={(keep) => void press({ kind: 'keep-here', keep })}
         repeats={!!rule} onEndRepeat={() => { if (rule) void press({ kind: 'end-repeat', rule }); }}
+        ship={thread.shipBeside} onShip={shipBeside}
         onReport={() => router.push({ pathname: '/settings/feedback', params: { report: `${product}/${id}`, title: item.title ?? '', answer: (page.answer ? [page.answer.headline, page.answer.rest].filter(Boolean).join('\n\n') : thread.outcome?.text ?? '').slice(0, 4000) } })}
         onClose={close} closed={threadState(item) === 'done'} />
       {summary && <Summary thread={thread} now={c.now} close={() => setSummary(false)} />}

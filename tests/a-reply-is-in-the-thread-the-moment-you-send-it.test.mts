@@ -59,7 +59,7 @@ describe('a typed reply', () => {
 
 describe('a picked option', () => {
   it('is drawn in the words the ledger will hold, before the undo window', () => {
-    expect(picked).toMatch(/const answer = `Option \$\{option\.n\}: \$\{option\.text\}`/);
+    expect(picked).toMatch(/const answer = beside \? .+ : `Option \$\{option\.n\}: \$\{option\.text\}`/);
     expect(picked).toMatch(/text: answer, held: holdsReplies\(onPhone\(\)\)/);
     expect(picked).toMatch(/answer, \.\.\.\(status \? \{ status \} : \{\}\)/);
     expect(picked.indexOf('setSending((q) => [...q, mine])')).toBeGreaterThan(-1);
