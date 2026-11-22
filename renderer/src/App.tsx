@@ -218,6 +218,7 @@ import { signInAsk, shareSignInStartsOn, SIGN_IN_SKIPPED } from './sign-in-ask';
 import { isNew } from '../../shared/notify-rules.mts';
 import { closedByTheOther, closedOverWords, inMyInbox, isGivenTask, isShared, isTaskRow, heldByAPerson, runnerOf, iSpokeLast } from '../../shared/team-rules.mts';
 import { Face, TeamContext, firstName, teamView } from './team/people';
+import { sendToWords } from './team/reply-tags';
 import { StartTeam } from './team/StartTeam';
 import { sharingNeedsPro } from './team/multiplayer-words';
 import { inboxBadge } from './needs-count';
@@ -6916,6 +6917,17 @@ export default function App() {
     showToast(out.ok ? `Asked ${first} to ${kind === 'help' ? 'help' : 'review it'}. It waits in In progress until ${first} hands it back.` : out.error ?? 'That did not work.');
     if (out.ok) await refresh();
   };
+  // "@Margaret can you check this?" in a reply: the words go to each person tagged, as the ask Share makes for help.
+  const tagOnThread = async (item: WorkItem, to: readonly GiveTo[], words: string): Promise<boolean> => {
+    const paused = sharingNeedsPro(team?.state);
+    if (paused) { showToast(paused); return false; }
+    const outs = [];
+    for (const p of to) outs.push(await api.teamAsk({ product: item.product, id: item.id, to: p.id, kind: 'help', ...(words ? { note: words } : {}) }));
+    const failed = outs.find((o) => !o.ok);
+    showToast(failed ? failed.error ?? 'That did not work.' : sendToWords(to).replace(/^Send/, 'Sent'));
+    if (outs.some((o) => o.ok)) await refresh();
+    return !failed;
+  };
   const handAskBack = async (task: WorkItem, verdict: 'done' | 'yes' | 'changes', words: string) => {
     const out = await api.teamHandBack({ product: task.product, id: task.id, verdict, ...(words ? { words } : {}) });
     const first = firstName(team?.byId.get(task.ask?.owner ?? '') ?? null) || 'them';
@@ -7833,6 +7845,7 @@ export default function App() {
                   giveTo={giveToFor(focused)}
                   onGive={(to, note) => { void giveThread(focused, to, note); }}
                   onAsk={team ? (to, kind, note, step) => { void askOnThread(focused, to, kind, note, step); } : undefined}
+                  onTag={team && !focused.ask ? (to, words) => tagOnThread(focused, to, words) : undefined}
                   asksCorner={team && !focused.ask ? <AsksChip item={focused} items={items} now={now} onTakeBack={(task) => { void takeAskBack(task); }} onMessage={(personId) => messageAbout(personId, rowTitle(focused))} /> : null}
                   shippedMark={shippedFor(focused)}
                   onShipped={(on) => { void markShipped(focused, on); }}

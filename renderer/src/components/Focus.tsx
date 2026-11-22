@@ -154,6 +154,9 @@ import { filesMadeHere } from '../threads/thread-files';
 import { ThreadsMade, type MadeRow } from './ThreadsMade';
 import { ChatAgentsContext, useChatMentions } from '../team/ChatAgents';
 import { useThreadMentions } from './ThreadMentions';
+import { useReplyTags } from '../team/ReplyTags';
+import { TagsSent } from '../team/TagsSent';
+import { sendToWords, type Taggable } from '../team/reply-tags';
 import { AGENT_SCHEME } from '../team/agent-mentions';
 import { defaultModelFor, engineModelLabel } from '../models';
 import { defaultEffortFor, effortChoicesFor, effortShown } from '../effort';
@@ -754,7 +757,7 @@ export function ArtifactEmbed({ product, path, fallback, open, onOpen }: {
 /** Which threads' choices are folded, kept on this machine. */
 const CHOICES_FOLDED = 'one.choicesFoldedOn';
 
-export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlot, inlineArtifacts, headerTarget, cornerHeaderTarget, crumbFrom, item, parent, blockedBy, filed = [], runningMode, engineChoice, runningEngine, codexModels, codexModelDefault, engines, items, session, live, stoppable: stoppableIn, productDir, repoDir, selectedOption, returnedFromSnooze, scheduledUntil, scheduledByAgent, replyOpen, sending, stalled, openDoc, resumeAt, onScrolled, onOpenDoc, onCloseDoc, onRedeliver, onTryAgain, onUnschedule, onClose, onResolve, onCloseTask, onPick, onReply, onReplySend, onReplyClose, onStop, onRunNow, onPin, place: runsIn = null, onPlace, onReopen, onReopenDone, onMove, onPriority, onSnooze, onReveal, onOpenItem, onApproveFiled, onHereFiled, onDismissFiled, onStartAllFiled, onDismissAllFiled, closeAsk, onNotice, onHandToAgent, onAddPeople, onShare, giveTo = [], onGive, onAsk, asksCorner = null, shippedMark = null, onShipped, waitChoices = [], waitNow = null, waitEndedWords = null, onWait, repeat = null, pageAsk = null, onAsked, onShown, aboveDock, questions, queue = null, onePage = false, inChats = false, openAt = null, cloudKeys = null, outOfUsage }: {
+export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlot, inlineArtifacts, headerTarget, cornerHeaderTarget, crumbFrom, item, parent, blockedBy, filed = [], runningMode, engineChoice, runningEngine, codexModels, codexModelDefault, engines, items, session, live, stoppable: stoppableIn, productDir, repoDir, selectedOption, returnedFromSnooze, scheduledUntil, scheduledByAgent, replyOpen, sending, stalled, openDoc, resumeAt, onScrolled, onOpenDoc, onCloseDoc, onRedeliver, onTryAgain, onUnschedule, onClose, onResolve, onCloseTask, onPick, onReply, onReplySend, onReplyClose, onStop, onRunNow, onPin, place: runsIn = null, onPlace, onReopen, onReopenDone, onMove, onPriority, onSnooze, onReveal, onOpenItem, onApproveFiled, onHereFiled, onDismissFiled, onStartAllFiled, onDismissAllFiled, closeAsk, onNotice, onHandToAgent, onAddPeople, onShare, giveTo = [], onGive, onAsk, onTag, asksCorner = null, shippedMark = null, onShipped, waitChoices = [], waitNow = null, waitEndedWords = null, onWait, repeat = null, pageAsk = null, onAsked, onShown, aboveDock, questions, queue = null, onePage = false, inChats = false, openAt = null, cloudKeys = null, outOfUsage }: {
   /** `supervisor.outOfUsage`, for the reply box's model chip. */
   outOfUsage?: Record<string, { tool: string; until: number }>;
   /** One thing at a time (w-65bcefb857): this thread's place in Needs you and the arrows that walk it. */
@@ -790,6 +793,8 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
   onGive?: (to: { id: string; name: string }, note: string) => void;
   /** Help or a review from a person, keeping the thread yours. */
   onAsk?: (to: { id: string; name: string }, kind: 'help' | 'review', note: string, step: string | null) => void;
+  /** A reply that tags teammates goes to each of them; true once it has. */
+  onTag?: (to: Taggable[], words: string) => Promise<boolean>;
   /** Above the reply box: who you asked, and what came back. */
   /** Who you asked onto this thread, in its header. */
   asksCorner?: ReactNode;
@@ -2395,6 +2400,7 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
               } : undefined}
             />
           )}
+        {!made && !agent && !direct && onTag && <TagsSent item={item} items={items ?? []} />}
 
         {/* NEITHER OF THOSE TWO ROWS HAS A CONVERSATION TO PUT THE LIST IN, so
             the list keeps its old place under what they said instead. */}
@@ -2681,7 +2687,8 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
                than beside the box: that row is where this card already keeps
                the things you press. It is handed in whole so there is one stop
                button in the app and this card cannot grow a second. */
-            <DockComposer key={`${item.product}:${item.id}`} item={item} runningMode={runningMode} runningEngine={runningEngine} onItsWay={pickOnItsWay(sending)} codexModels={codexModels} codexModelDefault={codexModelDefault} engines={engines} outOfUsage={outOfUsage} items={items} onSend={sendReply} onClose={onReplyClose} onNotice={onNotice} openModel={openModel} talkTo={direct ? talkNames : null} answering={talkAnswer} stop={stopButton} />
+            <DockComposer key={`${item.product}:${item.id}`} item={item} runningMode={runningMode} runningEngine={runningEngine} onItsWay={pickOnItsWay(sending)} codexModels={codexModels} codexModelDefault={codexModelDefault} engines={engines} outOfUsage={outOfUsage} items={items} onSend={sendReply} onClose={onReplyClose} onNotice={onNotice} openModel={openModel} talkTo={direct ? talkNames : null} answering={talkAnswer} stop={stopButton}
+              tagPeople={onTag ? giveTo.filter((p) => !p.id.startsWith('mate:')) : null} onTag={onTag ?? null} />
           ) : (
             /*
              * THE FOLDED BOX SHOWS WHAT IS IN IT. A pill saying "Reply…" over
@@ -2871,8 +2878,11 @@ function ModePicker({ value, options, label, onChange, onEscape, chip = false, f
   );
 }
 
-function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codexModels = [], codexModelDefault = null, engines, items = [], onSend, onClose, onNotice, stop, openModel = false, talkTo = null, talkWord = 'Reply to', answering = null, outOfUsage }: {
+function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codexModels = [], codexModelDefault = null, engines, items = [], onSend, onClose, onNotice, stop, openModel = false, talkTo = null, talkWord = 'Reply to', answering = null, outOfUsage, tagPeople = null, onTag = null }: {
   item: WorkItem;
+  /** Who @ can tag here; a reply that tags someone goes to them, not to the agent. */
+  tagPeople?: readonly Taggable[] | null;
+  onTag?: ((to: Taggable[], words: string) => Promise<boolean>) | null;
   outOfUsage?: Record<string, { tool: string; until: number }>;
   /** The pick of a reply still on its way here, until the row carries it. */
   onItsWay?: ReplyPick | null;
@@ -3104,6 +3114,9 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
       : { text, setText }),
     input: ref, here: item.id, rise: true,
   });
+  // @ TAGS A TEAMMATE IN A REPLY TO AN AGENT (w-d4fd997910): the words go to them, not to the agent.
+  const tags = useReplyTags({ on: !!onTag && !richBox && !item.agent, text, setText, input: ref, people: tagPeople ?? [] });
+  const tagging = tags.tagged.length > 0;
   // WHAT THIS ONE MESSAGE MAY DO.So it is not a project setting and not a
   // workspace one; it rides on the send.
   //
@@ -3207,6 +3220,13 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
     } else if (finishing.current) return;
     if (saving || (!(spoken ?? text).trim() && !attachments.length)) return;
     if (attaching.length) { onNotice(`${attaching[0].name} is still being attached.`); return; }
+    if (tagging && onTag) {
+      if (attachments.length) { onNotice('Files cannot go with a message to a teammate yet. Your draft has been kept.'); return; }
+      setSaving(true);
+      const ok = await onTag(tags.tagged, (spoken ?? text).trim()).finally(() => setSaving(false));
+      if (ok) { setText(''); clearDraft(item); onClose(); }
+      return;
+    }
     // An agent with no project does not go out: its project list opens instead.
     if (chat.askForProject()) return;
     const originalDraft = text;
@@ -3525,6 +3545,7 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
     // while one of them is up.
     if (chat.keyDown(e)) return;
     if (named.keyDown(e)) return;
+    if (tags.keyDown(e)) return;
     // ↑ in an empty box to a person edits your newest message, as in Slack.
     if (e.key === 'ArrowUp' && talkTo?.length && !text.trim() && !attachments.length) {
       e.preventDefault();
@@ -3594,6 +3615,7 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
       {chat.menu}
       {chat.card}
       {named.menu}
+      {tags.menu}
       {(() => {
         // Who a send reaches, plain enough to see before pressing it: a
         // person's face and name, or the agent, never one dressed as the other.
@@ -3637,14 +3659,15 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
       ) : <>
       {chat.chips}
       {named.chips}
+      {tags.chips}
       <textarea
-        className={`dock-input${chat.live ? ' with-mentions' : ''} ${named.over}`}
+        className={`dock-input${chat.live ? ' with-mentions' : ''} ${named.over || tags.over}`}
         ref={ref}
         value={text}
-        onChange={(e) => { talk.typed(); changeText(e.target.value); chat.track(e.target); named.track(e.target); }}
-        onSelect={(e) => { chat.track(e.currentTarget); named.track(e.currentTarget); }}
-        onScroll={(e) => { chat.track(e.currentTarget); named.track(e.currentTarget); }}
-        onClick={(e) => { chat.click(e.currentTarget); named.track(e.currentTarget); }}
+        onChange={(e) => { talk.typed(); changeText(e.target.value); chat.track(e.target); named.track(e.target); tags.track(e.target); }}
+        onSelect={(e) => { chat.track(e.currentTarget); named.track(e.currentTarget); tags.track(e.currentTarget); }}
+        onScroll={(e) => { chat.track(e.currentTarget); named.track(e.currentTarget); tags.track(e.currentTarget); }}
+        onClick={(e) => { chat.click(e.currentTarget); named.track(e.currentTarget); tags.track(e.currentTarget); }}
         /* * ONE CLEAR SENTENCE. The old placeholder was unclear about what it even meant,
            and a reply box needs one simple sentence.
 
@@ -3733,7 +3756,7 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
             exactly the footer it had. */}
         {talkTo?.length ? <FormatBar box={ref} onChange={changeText} onAttach={pickFiles} marksAt={marksAt} onFromFiles={(f) => setAttachments((a) => [...a, f])} onVoice={addVoice} onNotice={onNotice}
           voiceKey={`direct:${item.product}:${item.id}`} voice={voiceCtl} onRecording={setRecording} /> : null}
-        {item.agent ? <span className="compose-clauses"><span className="dim">Goes straight into {item.agent.name}.</span></span> : talkTo?.length ? null : <span className="dock-chips" ref={chipsRef}>
+        {item.agent ? <span className="compose-clauses"><span className="dim">Goes straight into {item.agent.name}.</span></span> : talkTo?.length || tagging ? null : <span className="dock-chips" ref={chipsRef}>
             <PriorityPicker variant="chip" value={shown} set={!!prio} onChange={setPrio} title="Priority" />
             {repeat && <WhenPicker value={{ runAt: 0, repeat }} onChange={(v) => setRepeat(v.repeat)} only="repeat" empty="Runs once" />}
             {canSetMode && (
@@ -3826,7 +3849,7 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
             rather than sitting side by side. A stop next to a live Send is two
             things to choose between; a stop INSTEAD of a dead Send is one
             thing that is always the thing she can do. */}
-        {!talkTo?.length && (
+        {!talkTo?.length && !tagging && (
           <button type="button" className="tc-icon dock-clip" title="Attach files" aria-label="Attach files" onClick={pickFiles}><ClipGlyph /></button>
         )}
         {!talkTo?.length && talk.allowed && <MicButton talk={talk} />}
@@ -3834,14 +3857,14 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
         {stop && !hasDraft ? <span style={{ display: 'contents' }} onClick={() => requestAnimationFrame(() => ref.current?.focus())}>{stop}</span> : (talkTo?.length ? (
           <ChatSend ready={hasDraft} busy={saving} sending="Sending…" onSend={() => send()} />
         ) : (
-        <span className={`dock-send-pair${canWait ? '' : ' solo'}`}>
+        <span className={`dock-send-pair${canWait && !tagging ? '' : ' solo'}`}>
         <button
           className="dock-send"
           onClick={() => send()}
           disabled={!hasDraft || saving}
           title={`Send · ${sendKeyFor(enterSends)}`}
-        >{saving ? 'Sending…' : <>Send <kbd>{sendKeyFor(enterSends)}</kbd></>}<SendGlyph /></button>
-        {canWait && <ReplyLater at={sendAt} onPick={pickSendAt} onClosed={() => ref.current?.focus()} />}
+        >{saving ? 'Sending…' : <>{tagging ? sendToWords(tags.tagged) : 'Send'} <kbd>{sendKeyFor(enterSends)}</kbd></>}<SendGlyph /></button>
+        {canWait && !tagging && <ReplyLater at={sendAt} onPick={pickSendAt} onClosed={() => ref.current?.focus()} />}
         </span>
         ))}
         </>}

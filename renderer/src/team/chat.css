@@ -346,6 +346,7 @@
 
 /* An agent mention inside a sent message: the words, on the app's wash. */
 .chat-at { color: var(--text); background: var(--wash-strong); padding: 0 3px; }
+.chat-at.tag-at { border-radius: var(--radius); }
 
 /* The agent's answer, under the message that asked for it. */
 .thread-block .chat-agent { margin-top: 20px; }
