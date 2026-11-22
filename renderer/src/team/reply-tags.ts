@@ -1,0 +1,45 @@
+// PURE. A teammate tagged in a reply to an agent: "@Margaret can you check the
+// headline?" goes to Margaret, not to the agent, and lands in her inbox
+// (w-d4fd997910). The words go to the thread's agent unless they tag someone.
+import { matchesQuery, mentionQuery } from './agent-mentions';
+
+export interface Taggable { id: string; name: string }
+export interface Tag { start: number; end: number; person: Taggable }
+
+const firstOf = (p: Taggable) => p.name.trim().split(/\s+/)[0] || p.name;
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The @ being typed at the caret, or null. It must start a word, so an email address never opens the list. */
+export const tagQuery = mentionQuery;
+
+/** The people the list offers for what was typed after the @. */
+export const tagRows = (people: readonly Taggable[], query: string): Taggable[] => people.filter((p) => matchesQuery(p.name, query));
+
+/** What picking someone writes into the box. */
+export const tagWords = (p: Taggable): string => `@${firstOf(p)} `;
+
+/** Every tag in the text: "@" and a first name, as a whole word, in any case. */
+export function findTags(text: string, people: readonly Taggable[]): Tag[] {
+  const names = [...new Set(people.map(firstOf))].sort((a, b) => b.length - a.length);
+  if (!names.length) return [];
+  const re = new RegExp(`(^|[\\s(])@(${names.map(escape).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+  const out: Tag[] = [];
+  for (const m of String(text ?? '').matchAll(re)) {
+    const start = (m.index ?? 0) + m[1].length;
+    const person = people.find((p) => firstOf(p).toLowerCase() === m[2].toLowerCase());
+    if (person) out.push({ start, end: start + 1 + m[2].length, person });
+  }
+  return out;
+}
+
+/** Each person the text tags, once, in the order first tagged. */
+export function taggedPeople(text: string, people: readonly Taggable[]): Taggable[] {
+  const seen = new Set<string>();
+  return findTags(text, people).map((t) => t.person).filter((p) => !seen.has(p.id) && !!seen.add(p.id));
+}
+
+/** The send button while someone is tagged. */
+export function sendToWords(people: readonly Taggable[]): string {
+  const names = people.map(firstOf);
+  return `Send to ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? ''}`;
+}
