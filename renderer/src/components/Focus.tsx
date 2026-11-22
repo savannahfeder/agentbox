@@ -3857,7 +3857,7 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
         {stop && !hasDraft ? <span style={{ display: 'contents' }} onClick={() => requestAnimationFrame(() => ref.current?.focus())}>{stop}</span> : (talkTo?.length ? (
           <ChatSend ready={hasDraft} busy={saving} sending="Sending…" onSend={() => send()} />
         ) : (
-        <span className={`dock-send-pair${canWait ? '' : ' solo'}`}>
+        <span className={`dock-send-pair${canWait ? '' : ' solo'}`} data-tagging={tagging || undefined}>
         <button
           className="dock-send"
           onClick={() => send()}
