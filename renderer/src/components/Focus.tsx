@@ -2687,8 +2687,8 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
                than beside the box: that row is where this card already keeps
                the things you press. It is handed in whole so there is one stop
                button in the app and this card cannot grow a second. */
-            <DockComposer key={`${item.product}:${item.id}`} item={item} runningMode={runningMode} runningEngine={runningEngine} onItsWay={pickOnItsWay(sending)} codexModels={codexModels} codexModelDefault={codexModelDefault} engines={engines} outOfUsage={outOfUsage} items={items} onSend={sendReply} onClose={onReplyClose} onNotice={onNotice} openModel={openModel} talkTo={direct ? talkNames : null} answering={talkAnswer} stop={stopButton}
-              tagPeople={onTag ? giveTo.filter((p) => !p.id.startsWith('mate:')) : null} onTag={onTag ?? null} />
+            <DockComposer key={`${item.product}:${item.id}`} item={item} runningMode={runningMode} runningEngine={runningEngine} onItsWay={pickOnItsWay(sending)} codexModels={codexModels} codexModelDefault={codexModelDefault} engines={engines} outOfUsage={outOfUsage} items={items} onSend={sendReply} onClose={onReplyClose} onNotice={onNotice} openModel={openModel} talkTo={direct ? talkNames : null} answering={talkAnswer}
+              tagPeople={onTag ? giveTo.filter((p) => !p.id.startsWith('mate:')) : null} onTag={onTag ?? null} stop={stopButton} />
           ) : (
             /*
              * THE FOLDED BOX SHOWS WHAT IS IN IT. A pill saying "Reply…" over
@@ -3863,7 +3863,7 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
           onClick={() => send()}
           disabled={!hasDraft || saving}
           title={`Send · ${sendKeyFor(enterSends)}`}
-        >{saving ? 'Sending…' : <>{tagging ? sendToWords(tags.tagged) : 'Send'} <kbd>{sendKeyFor(enterSends)}</kbd></>}<SendGlyph /></button>
+        >{saving ? 'Sending…' : tagging ? <>{sendToWords(tags.tagged)} <kbd>{sendKeyFor(enterSends)}</kbd></> : <>Send <kbd>{sendKeyFor(enterSends)}</kbd></>}<SendGlyph /></button>
         {canWait && !tagging && <ReplyLater at={sendAt} onPick={pickSendAt} onClosed={() => ref.current?.focus()} />}
         </span>
         ))}
