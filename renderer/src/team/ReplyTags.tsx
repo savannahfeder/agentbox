@@ -76,7 +76,6 @@ export function useReplyTags({ on, text, setText, input, people }: {
 
   const menu = open && (
     <div className="mention-menu tag-menu" role="listbox" aria-label="People">
-      <div className="mention-head">People</div>
       {rows.map((p, i) => (
         <button key={p.id} type="button" role="option" aria-selected={i === cursor} className={`mention-row${i === cursor ? ' cursor' : ''}`}
           onMouseDown={(e) => { e.preventDefault(); pick(p); }} onMouseEnter={() => setMenuAt(i)}>
