@@ -2957,9 +2957,6 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
   const [text, setText] = useState(() => (talkTo?.length ? dropHalfMention(readDraft(item)) : readDraft(item)));
   const [attachments, setAttachments] = useState<PendingAttachment[]>(() => readDraftAttachments(item));
   const { attaching, collect } = useAttaching();
-  // WHEN IT GOES, 0 for now (w-54cdf7c768). Only a work thread's reply waits:
-  // a message to a person or into a terminal has no row to hold it.
-  const canWait = !item.agent && !talkTo?.length;
   // A reply already waiting on the thread lends the box its time, so a line
   // added to it goes with it unless the time is taken off.
   const [sendAt, setSendAt] = useState(() => readDraftWhen(item) || replyWaitsUntil(item));
@@ -3117,6 +3114,9 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
   // @ TAGS A TEAMMATE IN A REPLY TO AN AGENT (w-d4fd997910): the words go to them, not to the agent.
   const tags = useReplyTags({ on: !!onTag && !richBox && !item.agent, text, setText, input: ref, people: tagPeople ?? [] });
   const tagging = tags.tagged.length > 0;
+  // WHEN IT GOES, 0 for now (w-54cdf7c768). Only a work thread's reply waits:
+  // a message to a person or into a terminal has no row to hold it.
+  const canWait = !item.agent && !talkTo?.length && !tagging;
   // WHAT THIS ONE MESSAGE MAY DO.So it is not a project setting and not a
   // workspace one; it rides on the send.
   //
@@ -3756,7 +3756,7 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
             exactly the footer it had. */}
         {talkTo?.length ? <FormatBar box={ref} onChange={changeText} onAttach={pickFiles} marksAt={marksAt} onFromFiles={(f) => setAttachments((a) => [...a, f])} onVoice={addVoice} onNotice={onNotice}
           voiceKey={`direct:${item.product}:${item.id}`} voice={voiceCtl} onRecording={setRecording} /> : null}
-        {item.agent ? <span className="compose-clauses"><span className="dim">Goes straight into {item.agent.name}.</span></span> : talkTo?.length || tagging ? null : <span className="dock-chips" ref={chipsRef}>
+        {item.agent ? <span className="compose-clauses"><span className="dim">Goes straight into {item.agent.name}.</span></span> : talkTo?.length ? null : <span className="dock-chips" ref={chipsRef} style={tagging ? { display: 'none' } : undefined}>
             <PriorityPicker variant="chip" value={shown} set={!!prio} onChange={setPrio} title="Priority" />
             {repeat && <WhenPicker value={{ runAt: 0, repeat }} onChange={(v) => setRepeat(v.repeat)} only="repeat" empty="Runs once" />}
             {canSetMode && (
@@ -3849,22 +3849,22 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
             rather than sitting side by side. A stop next to a live Send is two
             things to choose between; a stop INSTEAD of a dead Send is one
             thing that is always the thing she can do. */}
-        {!talkTo?.length && !tagging && (
-          <button type="button" className="tc-icon dock-clip" title="Attach files" aria-label="Attach files" onClick={pickFiles}><ClipGlyph /></button>
+        {!talkTo?.length && (
+          <button type="button" className="tc-icon dock-clip" title="Attach files" aria-label="Attach files" onClick={pickFiles} style={tagging ? { display: 'none' } : undefined}><ClipGlyph /></button>
         )}
         {!talkTo?.length && talk.allowed && <MicButton talk={talk} />}
         {/* Stop gives way to Send, which would leave focus on the page and the next words typed nowhere. */}
         {stop && !hasDraft ? <span style={{ display: 'contents' }} onClick={() => requestAnimationFrame(() => ref.current?.focus())}>{stop}</span> : (talkTo?.length ? (
           <ChatSend ready={hasDraft} busy={saving} sending="Sending…" onSend={() => send()} />
         ) : (
-        <span className={`dock-send-pair${canWait && !tagging ? '' : ' solo'}`}>
+        <span className={`dock-send-pair${canWait ? '' : ' solo'}`}>
         <button
           className="dock-send"
           onClick={() => send()}
           disabled={!hasDraft || saving}
           title={`Send · ${sendKeyFor(enterSends)}`}
-        >{saving ? 'Sending…' : tagging ? <>{sendToWords(tags.tagged)} <kbd>{sendKeyFor(enterSends)}</kbd></> : <>Send <kbd>{sendKeyFor(enterSends)}</kbd></>}<SendGlyph /></button>
-        {canWait && !tagging && <ReplyLater at={sendAt} onPick={pickSendAt} onClosed={() => ref.current?.focus()} />}
+        >{saving ? 'Sending…' : !tagging ? <>Send <kbd>{sendKeyFor(enterSends)}</kbd></> : <>{sendToWords(tags.tagged)} <kbd>{sendKeyFor(enterSends)}</kbd></>}<SendGlyph /></button>
+        {canWait && <ReplyLater at={sendAt} onPick={pickSendAt} onClosed={() => ref.current?.focus()} />}
         </span>
         ))}
         </>}
