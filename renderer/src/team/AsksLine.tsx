@@ -73,7 +73,7 @@ export function AsksChip({ item, items, now = Date.now(), onTakeBack, onMessage 
           return (
             <div key={a.row.id} className="asks-pop-one">
               <p className="asks-pop-what">{a.ask.kind === 'help'
-                ? <><b>{first}</b> can write to your agent until they hand it back.</>
+                ? <><b>{first}</b> can write to your agent until they reply to you.</>
                 : <><b>{first}</b> reviews this and hands it back.</>}</p>
               {a.ask.note && <p className="asks-note">{a.ask.note}</p>}
               <div className="asks-pop-foot">

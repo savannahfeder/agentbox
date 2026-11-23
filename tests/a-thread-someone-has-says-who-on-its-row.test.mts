@@ -17,14 +17,15 @@ const nameOf = (id: string) => (id === 'theo' ? 'Theo Okafor' : 'Lena Fischer');
 describe('the word for a thread out with someone you asked', () => {
   it('names them and what they are doing', () => {
     expect(askedOutWord([ask({})] as never, 'sam', 'w-1', nameOf)).toBe('Theo is reviewing');
-    expect(askedOutWord([ask({ ask: { kind: 'help', owner: 'sam', thread: 'w-1', product: 'api' } })] as never, 'sam', 'w-1', nameOf)).toBe('Theo is helping');
+    // A help ask is what tagging someone makes, and the thread stays yours (w-d4fd997910).
+    expect(askedOutWord([ask({ ask: { kind: 'help', owner: 'sam', thread: 'w-1', product: 'api' } })] as never, 'sam', 'w-1', nameOf)).toBe('Waiting on Theo');
   });
   // Round eleven: the board said "Theo is reviewing" while his own page said
   // "Review · Not opened"; Sam could not tell whether Theo had seen it.
   it('says it is asked, not being done, until they open it', () => {
     const seen = (at: number) => () => at;
     expect(askedOutWord([ask({})] as never, 'sam', 'w-1', nameOf, seen(0))).toBe('Asked Theo for a review');
-    expect(askedOutWord([ask({ ask: { kind: 'help', owner: 'sam', thread: 'w-1', product: 'api' } })] as never, 'sam', 'w-1', nameOf, seen(4))).toBe('Asked Theo for help');
+    expect(askedOutWord([ask({ ask: { kind: 'help', owner: 'sam', thread: 'w-1', product: 'api' } })] as never, 'sam', 'w-1', nameOf, seen(4))).toBe('Waiting on Theo');
     expect(askedOutWord([ask({})] as never, 'sam', 'w-1', nameOf, seen(5))).toBe('Theo is reviewing');
     expect(askedOutWord([ask({})] as never, 'sam', 'w-1', nameOf, seen(9))).toBe('Theo is reviewing');
   });
