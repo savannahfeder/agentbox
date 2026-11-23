@@ -1207,6 +1207,11 @@ export class Store {
     return workItemsDisk.updateWorkItem(dir, id, { status: 'blocked' }, { source: 'system' });
   }
 
+  /** In Later on the person's word, after the comments a file they brought in came with: those wait on nobody. */
+  keptInLater(slug: string, id: string) {
+    return this.modules.workItemsDisk.updateWorkItem(this.productDir(slug), id, { start: 'later' }, { source: 'founder' });
+  }
+
   repliedOnALink(slug: string, id: string, linkReply: { file: string; text: string }) {
     if (!this.readItem(slug, id)) return null;
     return this.modules.workItemsDisk.updateWorkItem(this.productDir(slug), id, { linkReply }, { source: 'founder' });

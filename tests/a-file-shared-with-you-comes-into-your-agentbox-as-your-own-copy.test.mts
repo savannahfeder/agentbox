@@ -72,6 +72,7 @@ describe('bringing it in', () => {
     token, product: slug, read: (t) => jun.readFileLink(t), productDir: store.productDir(slug),
     compose: (fields) => store.composeItem(slug, fields),
     note: (id, words, comment) => store.commentOnASharedFile(slug, id, words, comment),
+    later: (id) => store.keptInLater(slug, id),
   });
   // Who sent it and what was said come in as notes from the link
   // (tests/a-link-strangers-words-come-in-as-notes-not-as-yours).

@@ -56,15 +56,16 @@ export function whereSaid(place: NotePlace | null | undefined): string {
 
 export interface BroughtIn { product: string; id: string; src: string }
 
-type LinkNote = { name: string; file: string; text: string; place?: NotePlace };
+type LinkNote = { name: string; file: string; text: string; place?: NotePlace; shared?: true };
 
-export async function bringSharedFile({ token, product, read, productDir, compose, note }: {
+export async function bringSharedFile({ token, product, read, productDir, compose, note, later }: {
   token: string;
   product: string;
   read: (token: string) => Promise<{ file: SharedLinkFile; bytes: Buffer; comments?: FileLinkComment[] }>;
   productDir: string;
   compose: (fields: { title: string; body: string; start: 'later'; outsiderTitle: true }) => { id: string } | null | undefined;
   note: (id: string, words: string, comment: LinkNote | null) => unknown;
+  later: (id: string) => unknown;
 }): Promise<BroughtIn> {
   const { file, bytes, comments = [] } = await read(token);
   // Through a file rather than base64, since a film is up to 200 MB.
@@ -88,10 +89,12 @@ export async function bringSharedFile({ token, product, read, productDir, compos
   // Written down and not begun, so no agent starts on it until they write.
   const made = compose({ title: oneLine(sharedFileTitle(file)), body, start: 'later', outsiderTitle: true });
   if (!made?.id) throw new Error('The thread for this file could not be made.');
-  note(made.id, oneLine(`${who} shared ${saved.name} by its link.`), null);
+  note(made.id, oneLine(`${who} shared ${saved.name} by its link.`), { name: who, file: saved.name, text: '', shared: true });
   for (const c of comments) {
     const text = oneLine(c.text);
     note(made.id, oneLine(`${c.byName} commented on ${saved.name}${whereSaid(c.place)}. "${text}"`), { name: oneLine(c.byName), file: saved.name, text, ...(c.place ? { place: c.place } : {}) });
   }
+  // They brought it in themselves, so the comments it came with are not news.
+  later(made.id);
   return { product, id: made.id, src: saved.rel };
 }

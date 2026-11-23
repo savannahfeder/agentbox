@@ -36,6 +36,7 @@ async function broughtIn(f: SharedLinkFile, comments: FileLinkComment[]) {
     read: async () => ({ file: f, bytes: Buffer.from(f.body), comments }),
     compose: (fields) => { made = fields; return { id: 'w-1' }; },
     note: (_id, words) => { notes.push(words); },
+    later: () => {},
   });
   fs.rmSync(productDir, { recursive: true, force: true });
   // Since 2026-11-16 the sharer and the comments come in as notes from the link.

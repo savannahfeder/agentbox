@@ -59,7 +59,8 @@ export interface AskPatch { kind: 'help' | 'review'; owner: string; thread: stri
 export type Verdict = 'done' | 'yes' | 'changes';
 export type MessageEditPatch = { on: string; gone: true; text?: undefined } | { on: string; text: string; gone?: undefined };
 /** `place`: where in the file it points, as an in-app note does (shared/artifact-marks.mts). */
-export interface LinkComment { name: string; file: string; text: string; place?: NotePlace }
+/** `shared`: the line saying who shared the file, which carries no words of theirs. */
+export interface LinkComment { name: string; file: string; text: string; place?: NotePlace; shared?: true }
 export type ArtifactMarkPatch = NonNullable<ReturnType<typeof cleanMark>>;
 
 // A type rather than an interface so a patch passes where `Record<string, unknown>` is asked for.
@@ -846,6 +847,7 @@ function coerceField(field: string, value: Unchecked): PatchValue | undefined {
       const file = str(value.file, MAX_SHORT);
       const text = str(value.text, MAX_TEXT_BYTES);
       const place = cleanPlace(value.place as RawPlace | null | undefined);
+      if (value.shared === true) return name && file ? { name, file, text: '', shared: true as const } : undefined;
       return name && file && text ? { name, file, text, ...(place ? { place } : {}) } : undefined;
     }
     case 'linkReply': {

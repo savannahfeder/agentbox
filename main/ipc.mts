@@ -3071,6 +3071,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
         // Their own copy: a teammate on a shared project sees it only if they share it.
         compose: (fields) => store.composeItem(slug, { ...fields, visibility: 'private' }),
         note: (id, words, comment) => store.commentOnASharedFile(slug, id, words, comment),
+        later: (id) => store.keptInLater(slug, id),
       });
       push();
       return { ok: true, ...out };
