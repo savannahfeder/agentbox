@@ -14,6 +14,9 @@ import type { EngineSetupState } from './plan-setup';
 export type { AgentVoice };
 
 /** A comment on a thread's shared link, waiting for its owner (shared/work-items.mts `linkComments`). */
+/** A session started outside Agentbox, brought in as a thread (main/ipc.mts zero:bring-in-session). */
+export type BringInResult = { ok: true; product: string; id: string } | { ok: false; reason: string };
+
 export interface LinkCommentWaiting { name: string; file: string; text: string; ts: number; place?: NotePlace }
 
 export interface WorkItem {
@@ -29,6 +32,8 @@ export interface WorkItem {
   // PINNED TO THE TOP OF THE LIST (w-20323283e6). Kept by the supervisor, on
   // this Mac, like the place; absent on every row nobody has pinned.
   pinned?: boolean;
+  /** The level a row a teammate sent you has for you. Never stored: the window works it out (`levelForYou`). */
+  levelForYou?: number;
   /** Kept on this Mac whatever the cloud is set to (Supervisor#setThreadOnMac). */
   onMac?: boolean;
   /** What the cloud handed this thread back for, in the run's own words ("your Stripe key"). */
@@ -137,6 +142,12 @@ export interface WorkItem {
   waitEnded?: { said: string; at: number };
   /** Where it went when someone left the team (main/team/departures.mts). */
   handedOver?: { said: string; at: number };
+  /** A task asking for help or a review on someone's thread (shared/thread-asks.mts). */
+  ask?: { kind: 'help' | 'review'; owner: string; thread: string; product: string; step?: string; note?: string };
+  /** How that ask was handed back. */
+  verdict?: 'done' | 'yes' | 'changes';
+  /** The files approved while it was out, by name. */
+  approvedFiles?: string[];
   // Set only on the synthesized rows that stand for a running Claude Code
   // agent. Its presence is what every action path checks: an agent row is drawn
   // by the same list and reached by the same keys, and nothing may write it to
@@ -190,6 +201,9 @@ export interface Product {
 }
 
 /** A person on the team, as the cloud knows them. */
+/** A picture the window shrank to send: base64 bytes and their type. */
+export interface PictureIn { data: string; type: 'image/png' | 'image/jpeg' }
+
 export interface Person {
   id: string;
   email: string;
@@ -307,6 +321,12 @@ export interface PlacedFile {
   key: string;
   project: string | null;
   name: string;
+  /** The name a person gave it in Files; `name` stays its name on disk. */
+  title?: string;
+  /** Its later versions' own names, when they differ from `name`. */
+  versionNames?: string[];
+  /** The icon a person picked for its tile. */
+  icon?: string;
   kind: FileKind | null;
   /** Made in Files and nothing written in it yet. */
   blank?: boolean;
@@ -335,6 +355,8 @@ export interface PlacedFile {
   older?: number;
   /** What this file's own Move to the Trash would move. */
   movable?: number;
+  /** Whether it has one, which an empty document does at 0 bytes. */
+  trashable?: boolean;
   /** The newest version is kept in the cloud and off this computer. */
   cloud?: boolean;
   /** A small picture of it while it is in the cloud. */
@@ -357,7 +379,11 @@ export interface FileFolder { id: string; project: string; name: string; parent:
 export type FileFolderAct =
   | { do: 'make'; project: string; name: string; parent?: string | null }
   | { do: 'rename'; id: string; name: string }
-  | { do: 'move'; key: string; folder: string | null };
+  | { do: 'move'; key: string; folder: string | null }
+  | { do: 'name'; key: string; name: string }
+  | { do: 'icon'; key: string; icon: string }
+  | { do: 'remove'; id: string }
+  | { do: 'restore'; ids: string[] };
 
 export interface FilesUploaded { ok: boolean; error?: string; added?: number; refused?: string[]; keys?: string[] }
 export interface FilesPlaceList { files: PlacedFile[]; projects: string[]; folders?: FileFolder[]; mine?: string[] }
@@ -392,6 +418,9 @@ export interface FilesPlaceView {
   key: string;
   project: string | null;
   name: string;
+  title?: string;
+  /** The project folder it lives in, for a file no thread was sent. */
+  product?: string;
   /** Its newest version is on its way back from the cloud. */
   coming?: boolean;
   sentIn: FileSentIn[];
@@ -404,7 +433,7 @@ export interface FilesPlaceView {
 type LedgerLineShape = { ts: number; by?: string | null; source?: string; patch?: Record<string, unknown> };
 
 /** What a comment or approval in the thread links to. */
-export interface FileMarkLink { kind: 'note' | 'approved' | 'edited'; file: string; id?: string; place?: string; /** The file's one name and version, for the words. */ shown?: string; /** A comment still waiting for Send. */ unsent?: true }
+export interface FileMarkLink { kind: 'note' | 'approved' | 'edited'; file: string; id?: string; place?: string; /** The file's one name and version, for the words. */ shown?: string; /** A comment still waiting for Send. */ unsent?: true; /** A reply under a comment, not a comment of its own. */ reply?: true }
 
 /** A comment on a thread, or a note on one of its files (main/team/thread-share.mts `talk`), for the person's page. */
 export interface ThreadTalk {
@@ -468,7 +497,7 @@ export interface FoundWhere {
   updatedAt: number;
 }
 export interface FoundLine extends FoundWhere { uid: string; by: string | null; source: 'founder' | 'agent' | 'system'; at: number; comment: boolean; text: string }
-export interface FoundFile extends FoundWhere { how: 'name' | 'contents'; src: string; name: string; by: string | null; at: number; text: string }
+export interface FoundFile extends FoundWhere { how: 'name' | 'contents'; src: string; name: string; by: string | null; agent?: string; at: number; text: string }
 export interface FoundComment extends FoundWhere { src: string; name: string; by: string | null; at: number; resolved: boolean; noteId: string; fileId: string; text: string }
 /** What the finder in main answers (main/everything-found.mts). */
 export interface FoundInThreads {
@@ -477,6 +506,8 @@ export interface FoundInThreads {
   files: FoundFile[];
   comments: FoundComment[];
   total: { lines: number; files: number; comments: number };
+  /** The threads you opened lately that the words are inside, each with the first line found. */
+  threads?: { product: string; id: string; text: string }[];
 }
 
 export type ThreadStateWord ='waiting' | 'running' | 'scheduled' | 'done';
@@ -535,7 +566,7 @@ export interface TeamState {
   /** A Google sign-in waiting on the browser, with the link it opened. */
   signingIn?: { url: string } | null;
   me: Person | null;
-  team: { id: string; name: string } | null;
+  team: { id: string; name: string; logoUrl?: string | null } | null;
   /** Invites waiting for your confirmed email, while you are in no team. Joining one needs your yes. */
   invites?: TeamInvite[];
   people: Person[];
@@ -552,6 +583,8 @@ export interface TeamState {
   error: string | null;
   /** False only when the cloud said this person's team is not let into multiplayer yet. */
   multiplayer?: boolean | null;
+  /** False only when the cloud said this person's team has no Pro and no free days, so it neither invites nor shares. */
+  pro?: boolean | null;
   /** Rooms (alpha), while switched on in Alpha features (main/team/rooms.mts). */
   rooms?: RoomsState | null;
 }
@@ -583,6 +616,8 @@ export interface RoomCard {
   status: string | null;
   workingOn: string | null;
   workingPrivate: boolean;
+  /** The thread `workingOn` names, when you can open it: a teammate's shared card, or your own. */
+  workingThread?: string | null;
 }
 
 export interface RoomActivity {
@@ -699,6 +734,8 @@ export interface RoomsState {
   ranks: Record<string, number>;
   invites: { roomId: string; roomName: string; invitedBy: string | null; invitedByName: string | null }[];
   mentions: RoomMention[];
+  /** Rows put off with L, soonest back first. */
+  later?: (RoomMention & { until: number })[];
   error: string | null;
 }
 
@@ -709,6 +746,8 @@ export interface TeammateWorks { every: 'day' | 'weekday' | 'week'; at: string; 
 export interface TeammateRef { id: string; product: string; title: string }
 export interface Teammate {
   id: string; name: string; letter: string; role: string | null; job: string | null; goal: string | null;
+  /** The face picked for it; absent, its face follows its id (shared/teammate-face.mts). */
+  face?: string | null;
   counted: string | null; asksFirst: string | null; works: TeammateWorks | null; worksLabel: string | null;
   product: string; engine: string | null; model: string | null; effort: string | null; limit: number;
   paused: boolean; status: 'draft' | 'active'; memory: TeammateMemory[]; createdAt: number; starter?: string | null;
@@ -789,6 +828,8 @@ export interface RunningSession {
   startedAt: number;
   /** When the reply this cloud run is working on went in; absent on its first turn. Timers read `runningSince`. */
   turnStartedAt?: number;
+  /** How long its next command has waited for memory on this computer; absent while none waits. */
+  memoryHeldMs?: number;
   /**
    * WHICH CODING AGENT REALLY STARTED THIS RUN, written at the spawn — a fact,
    *  where `snapshot.engines.byItem` is the supervisor's answer for the NEXT
@@ -915,10 +956,14 @@ export interface CloudPlan {
   trial?: { hours: number; usedSeconds: number };
   /** Before any subscription: every paid plan's free week and its hours, the same on each. */
   trialOffer?: { days: number; hours: number };
+  /** On a team: the free days its Pro would start with now. */
+  teamFreeDays?: number;
   /** The team's hours: a trial until `endsAt`, or `seats` paid for; `seats` in a trial means the card is in and not yet charged. */
   /** Hours are this person's own, with no limit at once; `people` is every member's own use (names come from the team). */
   team?: {
     trial: boolean; endsAt: number | null; seats: number; members: number; owner: boolean; agents?: null; running: number; hours: number; usedSeconds: number;
+    /** What Stripe charges a seat, a code taken off. Absent from servers before 2026-11-21. */
+    dollarsPerSeat?: number;
     people?: { id: string; usedSeconds: number; running: number; name?: string }[];
   };
   /** Who bills the plan: Stripe, or nobody because it was set by hand. Absent from older servers. */
@@ -967,6 +1012,8 @@ export interface SupervisorStatus {
   queued?: string[];
   // Of those, the ones being set up or asked for by name, which count as In progress.
   starting?: string[];
+  // Of those, only the ones whose folder is being made now.
+  settingUp?: string[];
   // Sessions this app holds open between Remote Control turns, which `running` leaves out.
   remoteHeld?: string[];
   // With the cloud on Everything, why a thread runs locally or waits (Supervisor#status).
@@ -977,6 +1024,8 @@ export interface SupervisorStatus {
   // Rows nothing can start because every login of their tool is out of usage,
   // id -> the tool's name and when it resets (0 when no login said).
   atLimit?: Record<string, { tool: string; until: number }>;
+  // Engine -> its tool's name and reset, for each tool whose work account is out of usage now.
+  outOfUsage?: Record<string, { tool: string; until: number }>;
   // Queued rows the last pass could not start, id -> why and the tool's name.
   cannotStart?: Record<string, { why: string; tool: string }>;
   // Rows the app's ship queue still owes a ship (main/ship-queue.mts). Waiting
@@ -1112,6 +1161,16 @@ export interface AgentSession {
   repliedAt?: number;
   /** The session's own stamp on its own status. */
   statusAt?: number;
+  /** When its newest answer began, which tells her later words from earlier ones. */
+  saidAt?: number;
+  /** Claude Code when absent. A Codex session has no process here (`pid` is 0). */
+  engine?: 'claude' | 'codex';
+  /** The tool's own question it is stopped on, with its choices. */
+  question?: { question: string; options: string[] }[];
+  /** Where it runs, in words: "Codex app", "Codex in a terminal". */
+  app?: string | null;
+  /** A command it is waiting on permission to run, with its own reason. */
+  approval?: { command: string; reason: string } | null;
   // the app's own workers, folded out of everything she sees: they are already in
   // her inbox as work items, and a second row about the same agent is a
   // rejected duplicate picture.
@@ -1135,12 +1194,16 @@ export interface AgentTurn {
   /** An agent teammate that handed this thread work: drawn as an agent's
    *  message under that teammate's name, never as yours. */
   from?: string;
+  /** Whose words those were, by id: a person you asked to help draws with their face. */
+  fromId?: string;
   /** The agent that wrote this message on its owner's behalf (`by`). */
   voice?: AgentVoice;
   /** A comment on a file: the link that opens the file at it. */
   fileMark?: FileMarkLink;
-  /** A teammate's comment, or an agent's checkpoint (thread-history.ts). */
-  says?: 'comment' | 'progress';
+  /** A teammate's comment, an agent's checkpoint, the app's own note, or an ask handed back (thread-history.ts). */
+  says?: 'comment' | 'progress' | 'to-agent' | 'app' | 'hand-back';
+  /** On a hand-back, what the asker had asked, drawn under it. */
+  asked?: string;
   // THE MESSAGE'S OWN NAME, the uid of the ledger line it was written as. A
   // reaction is stored against it (w-560647d4db), so only a message that has
   // one can wear chips: a message still on its way has not been written down
@@ -1358,6 +1421,8 @@ export interface Snapshot {
    *  typechecks. */
   engines?: {
     choices: Engine[];
+    /** Any harness on offer besides Claude Code and Codex, each with its models. Read by the model menu and nothing else. */
+    further?: Engine[];
     workspace: string;
     byItem: Record<string, string>;
   };
@@ -1450,6 +1515,8 @@ export interface AccountSetting {
   // emails.
   email: string | null;
   accountUuid: string | null;
+  /** Main's answer. A login with no email on file can still be signed in. */
+  signedIn?: boolean;
   /**
    * Whether her work runs on THIS account and no other. False on every row
    * until she picks one, and then every account runs as it always has. */
@@ -1746,6 +1813,10 @@ declare global {
       // The thread on screen, or null anywhere that is not one thread. Optional:
       // a preload from before this channel existed simply never says.
       looking?(p: { product: string | null; id: string | null }): Promise<boolean>;
+      // How long this window's own thread held (./window-holds.ts).
+      windowHeld?(ms: number): Promise<boolean>;
+      // Its long tasks and slow answers to input over the last minute (./window-lag.ts).
+      windowLag?(lag: { longMs: number; longest: number; slow: number; worst: number }): Promise<boolean>;
       refreshUsage?(p?: { engine?: 'claude' | 'codex'; ask?: boolean }): Promise<{ ok: boolean; reading?: Usage; error?: string }>;
       accountUsage?(p: { refresh?: boolean; engine?: 'claude' | 'codex' }): Promise<{ readings: AccountUsageReading[] }>;
       // Whether a screen reader is running, which is what decides xterm's
@@ -1756,13 +1827,15 @@ declare global {
       crash?(p: { name: string; message: string; stack: string }): Promise<unknown>;
       draftCopy?: { read(): string | null; write(text: string): void };
       glassTone?(p: { tone: 'light' | 'dark' | 'system' }): Promise<unknown>;
+      windowButtons?(p: { dark: boolean }): Promise<unknown>;
       blankCheck?(p: { thread: string; facts: Record<string, unknown>; lateMs: number; longTaskMs: number }): Promise<string | null>;
       // A count. The name is checked against the approved list in the main
       // process, which attaches everything else; nothing from this side rides along.
       track?(name: string, count?: number): Promise<boolean>;
-      agentReply(p: { pid: number; text: string }): Promise<{ ok: boolean; delivered?: boolean; working?: boolean; name?: string; reason?: string }>;
-      agentReveal(p: { pid: number }): Promise<{ ok: boolean; name?: string; reason?: string }>;
-      agentConversation(p: { pid: number; sessionId: string | null; cwd: string }): Promise<AgentConversation>;
+      agentReply(p: { pid: number; text: string; engine?: string }): Promise<{ ok: boolean; delivered?: boolean; working?: boolean; name?: string; reason?: string }>;
+      agentReveal(p: { pid: number; engine?: string; sessionId?: string | null }): Promise<{ ok: boolean; name?: string; reason?: string }>;
+      bringInSession?(p: { pid: number; engine?: string; sessionId?: string | null }): Promise<BringInResult>;
+      agentConversation(p: { pid: number; sessionId: string | null; cwd: string; engine?: string }): Promise<AgentConversation>;
       dashboard(slug: string): Promise<ProductDashboard | null>;
       terminal<A extends TerminalAction>(p: TerminalAsk<A>): Promise<TerminalAnswer<A>>;
       // Null from the phone's own site, which has no coding agents to update.
@@ -1772,7 +1845,7 @@ declare global {
       compact(p: { product: string; id: string }): Promise<{state: string; at: number}>;
       remoteControl(p: {product: string; id: string; action?: string}): Promise<{state: string; at: number; text?: string; url?: string; mayBeActive?: boolean} | null>;
       compactionStatus(p: {product: string; id: string}): Promise<{state: string; at: number} | null>;
-      answer(p: { product: string; id: string; answer?: string; status?: string; priority?: number; permissionMode?: string | null; model?: string | null; effort?: string | null; now?: boolean; inReplyTo?: string; closeUnshipped?: boolean; runAt?: number; putAway?: boolean; reopenAs?: { status?: string; mine?: boolean } }): Promise<WorkItem>;
+      answer(p: { product: string; id: string; answer?: string; status?: string; priority?: number; permissionMode?: string | null; model?: string | null; effort?: string | null; now?: boolean; inReplyTo?: string; closeUnshipped?: boolean; runAt?: number; putAway?: boolean; reopenAs?: { status?: string; mine?: boolean }; reopen?: boolean }): Promise<WorkItem>;
       sendNow(p: { product: string; id: string }): Promise<{ ok: boolean; interrupted: boolean }>;
       setProductOrder(p: { order: string[] }): Promise<unknown>;
       setThreadPlaces(p: { places: Record<string, number | null> }): Promise<unknown>;
@@ -1794,6 +1867,8 @@ declare global {
       teamSignOut(): Promise<TeamCallResult>;
       teamSignInEmail(p: { email: string; password: string }): Promise<TeamCallResult>;
       teamRename(p: { name: string }): Promise<TeamCallResult>;
+      teamUpdateMe?(p: { name?: string; photo?: PictureIn | null }): Promise<TeamCallResult>;
+      teamSetLogo?(p: { photo: PictureIn | null }): Promise<TeamCallResult>;
       teamRemoveMember(p: { personId: string; handTo?: string | null; mates?: { id: string; to: string | null }[] }): Promise<TeamCallResult>;
       teamLeave(): Promise<TeamCallResult>;
       teamCancelInvite(p: { email: string }): Promise<TeamCallResult>;
@@ -1808,7 +1883,7 @@ declare global {
       teamSync(): Promise<TeamCallResult>;
       teamRoute(p: { product: string; id: string; route: 'agent' | 'me' | 'back' }): Promise<TeamCallResult>;
       teamThreadWork(p: { personId: string; threadId: string }): Promise<TeammateThreadWork>;
-      findInThreads(p: { query: string; limit?: { lines?: number; files?: number; comments?: number } }): Promise<FoundInThreads>;
+      findInThreads(p: { query: string; limit?: { lines?: number; files?: number; comments?: number }; opened?: Record<string, number> }): Promise<FoundInThreads>;
       warmFindInThreads(): Promise<boolean>;
       fileMark(p: { product: string; id: string; mark: ArtifactMark }): Promise<{ ok: boolean; error?: string }>;
       fileNewVersion?(p: { product: string; id: string; path: string; text: string; since?: string | null }): Promise<{ ok: boolean; path?: string; error?: string }>;
@@ -1822,11 +1897,11 @@ declare global {
       connectionsCheck?(p: { id: string }): Promise<ConnectionTile | null>;
       connectionsDisconnect?(p: { id: string }): Promise<boolean>;
       connectionsAccept?(p: { id: string }): Promise<boolean>;
-      filesPlace?(): Promise<FilesPlaceList>;
+      filesPlace?(opts?: { soon?: boolean }): Promise<FilesPlaceList>;
       filesPlaceOpen?(p: { key: string }): Promise<FilesPlaceView | null>;
       filesPlaceEdit?(p: { key: string; text: string }): Promise<{ ok: boolean; error?: string; goes?: 'sent'; to?: string }>;
       filesPlaceMark?(p: { key: string; mark: ArtifactMark }): Promise<{ ok: boolean; error?: string }>;
-      filesPlaceFolder?(p: FileFolderAct): Promise<{ ok: boolean; error?: string; folder?: string | null }>;
+      filesPlaceFolder?(p: FileFolderAct): Promise<{ ok: boolean; error?: string; folder?: string | null; ids?: string[] }>;
       filesPlaceNew?(p: { project: string; name: string; kind: 'document' | 'table'; folder: string | null }): Promise<{ ok: boolean; error?: string; key?: string }>;
       filesPlaceUpload?(p: { project: string; folder: string | null }): Promise<FilesUploaded>;
       filesPlaceTrash?(p: { keys: string[]; older?: boolean }): Promise<FilesTrashed>;
@@ -1846,6 +1921,8 @@ declare global {
       teamGiveTask(p: { to: string; title?: string; body: string; priority?: number; due?: string; files?: TeamMessageFile[]; visibility?: 'team' | 'people' | 'private'; visibleTo?: string[]; blockedBy?: string[] }): Promise<TeamCallResult>;
       teamMessageMate(p: { owner: string; mate: string; text: string }): Promise<TeamCallResult>;
       teamHandOn(p: { product: string; id: string; to: string; note?: string }): Promise<TeamCallResult>;
+      teamAsk(p: { product: string; id: string; to: string; kind: 'help' | 'review'; note?: string; step?: string }): Promise<TeamCallResult>;
+      teamHandBack(p: { product: string; id: string; verdict?: 'done' | 'yes' | 'changes'; words?: string }): Promise<TeamCallResult>;
       teamTaskBrief(p: { product: string; id: string }): Promise<{ title: string; body: string; files: { name: string; srcPath: string }[] }>;
       rooms?(p: { op: string; args?: unknown[] }): Promise<RoomsResult>;
       teammates?(p: { op: string; args?: unknown }): Promise<TeammatesResult>;
@@ -1929,8 +2006,6 @@ declare global {
         ready: { id: string; title: string; says: string; since?: number; open?: string | null }[];
         working: number;
       }): Promise<void>;
-      // The corner tag's "Turn off…": open Settings on this page.
-      onOpenSettings?(fn: (p: { pane?: string }) => void): () => void;
       // screenDetail is which set of theme pictures this screen wants, 'soft' or
       // 'sharp' (main/screen-detail.mts). It rides here rather than being
       // pushed because the answer is needed on the first paint.
@@ -1976,8 +2051,10 @@ declare global {
       phoneLink?(p: { action: 'status' | 'on' | 'off' | 'reset' | 'via' | 'stop-alerts'; via?: PhoneRoute; device?: string }): Promise<PhoneLink>;
       sessionTrace?(p: { product: string; id: string; whole?: boolean; have?: Record<string, string> }): Promise<{ sessions: Array<{ startedAt: number; text: string }> }>;
       itemHistory?(p: { product: string; id: string; before?: number }): Promise<{ ok: boolean; lines: LedgerLine[]; error?: string }>;
-      // `mode`: 'resolve' finds the file without opening it, 'source' opens it in the editor.
-      openArtifact?(p: { product: string; src: string; mode?: string; thread?: string }): Promise<OpenedFile>;
+      // `mode`: 'resolve' finds the file without opening it, 'source' opens it in the editor,
+      // 'reveal' shows it in Finder. `app` is one `openWith` listed for the file.
+      openArtifact?(p: { product: string; src: string; mode?: string; thread?: string; app?: string }): Promise<OpenedFile>;
+      openWith?(p: { product: string; src: string; thread?: string }): Promise<AppsThatOpen>;
       folderPictures?(p: { product: string; src: string }): Promise<{ ok: boolean; folder?: string; pictures?: string[]; total?: number; error?: string }>;
       readDoc?(p: { product: string; src: string; thread?: string }): Promise<{ ok: boolean; text?: string; mtime?: number; error?: string; coming?: boolean; waits?: boolean; carry?: CarryState }>;
       writeDoc?(p: { product: string; src: string; text: string; mtime: number; thread?: string }): Promise<{ ok: boolean; mtime?: number; error?: string; stale?: boolean }>;
@@ -2070,6 +2147,9 @@ export interface AgentUpdate { engine: string; state: string; message?: string; 
 
 /** Where a path in a message resolved to (main/ipc.mts zero:open-artifact). */
 export interface OpenedFile { ok: boolean; opened?: string; url?: string; error?: string; coming?: boolean; waits?: boolean; note?: string; carry?: CarryState }
+/** What main/ipc.mts zero:open-with answers: the apps, default first, and whether the file can be shown in its folder. */
+export interface OpenWithApp { path: string; name: string; isDefault: boolean; icon?: string | null }
+export interface AppsThatOpen { ok: boolean; apps: OpenWithApp[]; reveal?: boolean; finder?: boolean }
 export interface AddedAccount { ok: boolean; command?: string; home?: string; error?: string }
 export interface EngineSetupAnswer {
   ok: boolean; error?: string; phase?: EngineSetupState['phase']; log?: string;

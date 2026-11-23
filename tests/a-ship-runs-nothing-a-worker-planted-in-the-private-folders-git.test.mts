@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pushPrivateFolder } from '../scripts/lib/private-folder.mjs';
+import { plantedIn } from '../scripts/lib/private-folder-check.mjs';
 
 const made: string[] = [];
 afterEach(() => { for (const d of made.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
@@ -36,6 +37,7 @@ function world() {
   const named = JSON.stringify({ path: '.claude/skills', url: remote });
   const app = path.join(dir, 'app');
   put(path.join(app, '.agentbox/private.json'), named);
+  fs.symlinkSync(path.resolve(import.meta.dirname, '..', 'scripts'), path.join(app, 'scripts'));
   git(dir, 'clone', '-q', remote, path.join(app, '.claude/skills'));
   git(path.join(app, '.claude/skills'), 'config', 'commit.gpgsign', 'false');
   const folder = path.join(dir, 'task');
@@ -102,6 +104,19 @@ describe('a ship and a private folder a worker could write', () => {
     expect(fs.existsSync(w.marker)).toBe(false);
   });
 
+  // A Mac's and a Windows disk open `.GIT` when git asks for `.git`, so a nested
+  // repository under any spelling of the name is still one (security review, 2026-11-21).
+  it('sees a nested repository whatever case its .git is spelt in', () => {
+    for (const name of ['.GIT', '.Git', 'GIT~1', '.git.']) {
+      const w = world();
+      fs.mkdirSync(path.join(w.at, 'inner', name), { recursive: true });
+      expect(plantedIn(w.at, path.join(w.app, '.claude/skills')), name).toMatch(/repository of its own at inner/);
+    }
+    const w = world();
+    fs.mkdirSync(path.join(w.at, 'inner', 'git'), { recursive: true });
+    expect(plantedIn(w.at, path.join(w.app, '.claude/skills'))).toBeNull();
+  });
+
   it('follows no .git file a worker pointed somewhere else', () => {
     const w = world();
     const elsewhere = path.join(w.dir, 'elsewhere.git');
@@ -118,6 +133,16 @@ describe('a ship and a private folder a worker could write', () => {
     fs.cpSync(path.join(w.at, '.git'), common, { recursive: true });
     git(w.dir, '--git-dir', common, 'config', 'core.fsmonitor', `touch '${w.marker}'; false`);
     fs.writeFileSync(path.join(w.at, '.git/commondir'), `${common}\n`);
+    expect(ship(w).pushed).toBe(false);
+    expect(fs.existsSync(w.marker)).toBe(false);
+  });
+
+  // A sparse checkout in the app folder's copy writes config.worktree there, so the worker's may hold anything.
+  it('reads no worktree settings that differ from the app folder\'s', () => {
+    const w = world();
+    for (const at of [path.join(w.app, '.claude/skills'), w.at]) git(at, 'config', 'extensions.worktreeConfig', 'true');
+    put(path.join(w.app, '.claude/skills/.git/config.worktree'), '[core]\n\tsparseCheckout = false\n');
+    put(path.join(w.at, '.git/config.worktree'), `[core]\n\tfsmonitor = touch '${w.marker}'; false\n`);
     expect(ship(w).pushed).toBe(false);
     expect(fs.existsSync(w.marker)).toBe(false);
   });
