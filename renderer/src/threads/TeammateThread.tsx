@@ -113,7 +113,7 @@ export function CommentBox({ owner, helping, replyTo = null, notes = 0, draft, s
     <form className="dock-card tp-compose tp-dock-form" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
       {tags.menu}
       {tags.chips}
-      <textarea ref={field} className={`dock-input ${tags.over}`} value={draft} placeholder={box} aria-label={box}
+      <textarea ref={field} className="dock-input" value={draft} placeholder={box} aria-label={box}
         onChange={(e) => { setDraft(e.target.value); tags.track(e.target); }}
         onSelect={(e) => tags.track(e.currentTarget)}
         onScroll={(e) => tags.track(e.currentTarget)}

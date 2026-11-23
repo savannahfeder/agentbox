@@ -476,6 +476,8 @@ body:has(.tm-tab[data-clicked]:hover) .hint-plate { display: none !important; }
 .ts-tk-fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ts-tk-notes { flex: none; font-size: 12px; color: var(--text-faint); }
 .tp-dock-form .compose-clauses { margin-right: auto; }
+/* Over the mirror that draws a tag's chip behind its words (team/ReplyTags.tsx). */
+.tp-dock-form .dock-input { position: relative; z-index: 1; }
 .th-back { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 6px; margin-left: -6px; border: 0; border-radius: var(--radius); background: none; color: var(--text-dim); font: inherit; font-size: 13.5px; cursor: pointer; }
 .th-back:hover { background: var(--wash); color: var(--text); }
 
