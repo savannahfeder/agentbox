@@ -73,11 +73,11 @@ export function AsksChip({ item, items, now = Date.now(), onTakeBack, onMessage 
           return (
             <div key={a.row.id} className="asks-pop-one">
               <p className="asks-pop-what">{a.ask.kind === 'help'
-                ? <><b>{first}</b> can write to your agent until they reply to you.</>
+                ? <><b>{first}</b> has your message.</>
                 : <><b>{first}</b> reviews this and hands it back.</>}</p>
               {a.ask.note && <p className="asks-note">{a.ask.note}</p>}
               <div className="asks-pop-foot">
-                <span className="asks-when">{seenAt >= a.at ? `Seen ${updatedWords(seenAt, now)}` : `Asked ${updatedWords(a.at, now)}, not opened yet`}</span>
+                <span className="asks-when">{seenAt >= a.at ? `Seen ${updatedWords(seenAt, now)}` : `${a.ask.kind === 'help' ? 'Sent' : 'Asked'} ${updatedWords(a.at, now)}, not opened yet`}</span>
                 {onMessage && <button type="button" className="asks-take" onClick={() => { setOpen(false); onMessage(a.to); }}>Message {first}</button>}
                 <button type="button" className="asks-take" onClick={() => { setOpen(false); onTakeBack(a.row as WorkItem); }}>Take it back</button>
               </div>

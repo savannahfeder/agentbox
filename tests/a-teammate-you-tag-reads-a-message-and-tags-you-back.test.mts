@@ -151,6 +151,20 @@ describe('her answer on his thread', () => {
     expect(focus).toMatch(/const back = tagPeople\?\.find\(\(p\) => p\.id === handedBackBy\(item\)\);[\s\S]{0,160}setText\(tagWords\(back\)\)/);
     expect(focus).toMatch(/\/\^\\S\+ handed this back\\\.\/\.test\(String\(item\.answer \?\? ''\)\)/);
   });
+  // Round two, both testers: the answer landed with the box open and it stayed a box for the agent, and folded
+  // it read "Reply… GPT-6.2-Sol", so "the payment thread points my reply at Codex".
+  it('starts with her tag even when her answer lands while his box is open, and folded says so', () => {
+    const focus = fs.readFileSync(new URL('../renderer/src/components/Focus.tsx', import.meta.url), 'utf8');
+    expect(focus).toMatch(/setText\(tagWords\(back\)\);[\s\S]{0,120}\}, \[item\.product, item\.id, handedBackBy\(item\)\]\)/);
+    expect(focus).toMatch(/if \(!said\.draft && answeredBy\) return \{ \.\.\.said, text: `Reply to \$\{answeredBy\.name\}…` \};/);
+    expect(focus).toMatch(/\{modelWord && \(folded\.draft \|\| !answeredBy\) && \(/);
+  });
+  // Round two: "The panel leads with Priya can write to your agent until they reply to you. I was trying to ask Priya directly."
+  it('says in the header\'s panel that she has his message, not what she can do with his agent', () => {
+    const line = fs.readFileSync(new URL('../renderer/src/team/AsksLine.tsx', import.meta.url), 'utf8');
+    expect(line).toContain('<b>{first}</b> has your message.');
+    expect(line).not.toContain('can write to your agent');
+  });
   // Round one: when Dana's ask ended while Priya had the page open, "the reply box became a collapsed @Dana button".
   it('lets go of the tag the box started with once nothing is asked of her', () => {
     const page = fs.readFileSync(new URL('../renderer/src/threads/TeammateThread.tsx', import.meta.url), 'utf8');

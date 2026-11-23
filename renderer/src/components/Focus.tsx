@@ -1171,6 +1171,8 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
     window.addEventListener('zero:reply-restored', back);
     return () => window.removeEventListener('zero:reply-restored', back);
   }, [item.product, item.id]);
+  // Answered by someone you tagged: the box opens with their tag, so folded it says it replies to them.
+  const answeredBy = onTag && /^\S+ handed this back\./.test(String(item.answer ?? '')) ? giveTo.find((p) => p.id === handedBackBy(item)) ?? null : null;
   const folded = useMemo(() => {
     // A voice note kept for this box, and not in the draft, still counts.
     const drafted = readDraftAttachments(item);
@@ -1178,8 +1180,9 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
       .filter((v) => !drafted.some((a) => a.draftId === v.id))
       .map((v) => ({ name: voiceNoteName(v.ms ?? 1000), image: false }));
     const said = foldedReply(readDraft(item), [...drafted, ...kept], agent?.name);
+    if (!said.draft && answeredBy) return { ...said, text: `Reply to ${answeredBy.name}…` };
     return !said.draft && talkNames?.length ? { ...said, text: `Reply to ${talkAnswer ?? joinNames(talkNames)}` } : said;
-  }, [replyOpen, item.product, item.id, agent?.name, inChats, talkNames?.join(), talkAnswer]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [replyOpen, item.product, item.id, agent?.name, inChats, talkNames?.join(), talkAnswer, answeredBy?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A TASK OPENS AT ITS END, NOT AT ITS BEGINNING.
   //
@@ -2712,7 +2715,7 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
             <button className={`dock-pill${folded.draft ? ' dock-pill-kept' : ''}`} onClick={onReply}>
               <span className="dock-pill-text">{folded.text}</span>
               {folded.files && <span className="dock-pill-files">{folded.files}</span>}
-              {modelWord && (
+              {modelWord && (folded.draft || !answeredBy) && (
                 <span
                   className="ts-model"
                   title="Which model this conversation runs on"
@@ -3127,7 +3130,8 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
     if (!onTag || text.trim()) return;
     const back = tagPeople?.find((p) => p.id === handedBackBy(item));
     if (back && /^\S+ handed this back\./.test(String(item.answer ?? ''))) setText(tagWords(back));
-  }, [item.product, item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Again when the answer lands while the box is open.
+  }, [item.product, item.id, handedBackBy(item)]); // eslint-disable-line react-hooks/exhaustive-deps
   // WHEN IT GOES, 0 for now (w-54cdf7c768). Only a work thread's reply waits:
   // a message to a person or into a terminal has no row to hold it.
   const canWait = !item.agent && !talkTo?.length && !tagging;
