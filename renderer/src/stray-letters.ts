@@ -108,6 +108,8 @@ export function installStrayLetters(win: Window = window, replay: Replay = copyK
     // A table's key box takes arrows and Enter for the table; a letter pressed in it is handed on to the app, not typed.
     if ((e.target as HTMLElement | null)?.dataset?.keysOnly !== undefined) return;
     if (editable(e.target)) {
+      // Enter in ⌘K runs a row and closes it, which leaves the box as Escape does.
+      if (e.key === 'Enter' && kindOf(e.target) === 'palette') { strayLetters.reset(); return; }
       // Plain Enter is a new line in a brief; ⌘↵ sends, so the next letter starts something new.
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { strayLetters.sent(now); lastBox = e.target; return; }
       if (!chord && e.key.length === 1) { strayLetters.typed(now); lastBox = e.target; }

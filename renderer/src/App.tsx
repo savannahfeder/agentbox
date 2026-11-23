@@ -5877,6 +5877,8 @@ export default function App() {
   const goToPage = (page: GoPage): void => {
     if (modal === 'reply') setModal(null);
     setSettingsOpen(false); setSettingsPane(null);
+    // A sidebar button Tab had reached would otherwise take the next Enter.
+    (document.activeElement as HTMLElement | null)?.blur?.();
     const tab = goesToTab(page, { team: !!teamTabs });
     if (tab) {
       const card = boardCols ? boardColumnStart(boardCols, page) : null;

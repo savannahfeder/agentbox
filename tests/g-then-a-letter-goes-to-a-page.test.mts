@@ -8,11 +8,11 @@
 // only when none comes.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import { boardColumnStart, goesToTab, goToKey, pageForKey, goKeyHint, GO_TO, GO_WAITS_MS } from '../renderer/src/go-to-keys';
 import { Palette } from '../renderer/src/components/Palette';
-import { StrayLetters } from '../renderer/src/stray-letters';
+import { StrayLetters, strayLetters, installStrayLetters } from '../renderer/src/stray-letters';
 
 const app = fs.readFileSync(new URL('../renderer/src/App.tsx', import.meta.url), 'utf8');
 const at = 1_000_000;
@@ -115,6 +115,53 @@ describe('a quick G then a letter is not taken for typing', () => {
   });
 });
 
+// Driven in the browser copy: ⌘K, "shortcuts", Enter, then G then I a second
+// later did nothing. The letters typed into ⌘K made the next 1.5 s typing too.
+describe('choosing a ⌘K row with Enter ends the typing', () => {
+  let off: (() => void) | undefined;
+  afterEach(() => { off?.(); vi.restoreAllMocks(); strayLetters.reset(); });
+  const page = () => {
+    const keydown: ((e: object) => void)[] = [];
+    const win = {
+      document: { querySelector: () => null },
+      addEventListener: (t: string, fn: (e: object) => void) => { if (t === 'keydown') keydown.push(fn); },
+      removeEventListener: () => {},
+    };
+    const press = (key: string, target: object) => {
+      let stopped = false;
+      for (const fn of keydown) fn({ key, target, metaKey: false, ctrlKey: false, altKey: false, preventDefault() {}, stopImmediatePropagation() { stopped = true; } });
+      return !stopped;
+    };
+    return { win, press };
+  };
+  const box = (cls: string) => ({ tagName: 'INPUT', isContentEditable: false, matches: (s: string) => s === `.${cls}` });
+  const body = { tagName: 'BODY' };
+
+  it('G reaches the app a moment after Enter in ⌘K', () => {
+    let now = 50_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const { win, press } = page();
+    off = installStrayLetters(win as unknown as Window);
+    const palette = box('palette-input');
+    for (const k of 'shortcuts') { press(k, palette); now += 60; }
+    press('Enter', palette);
+    now += 400;
+    expect(press('g', body)).toBe(true);
+  });
+
+  it('but Enter in a reply box is a new line, and the letters after it are still typing', () => {
+    let now = 50_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const { win, press } = page();
+    off = installStrayLetters(win as unknown as Window);
+    const reply = box('dock-input');
+    for (const k of 'hello') { press(k, reply); now += 60; }
+    press('Enter', reply);
+    now += 400;
+    expect(press('g', body)).toBe(false);
+  });
+});
+
 describe('the app answers it', () => {
   const HANDLER = app.indexOf('    const onKey = (e: KeyboardEvent) => {');
   const seq = app.indexOf('const goMeans = goToKey(', HANDLER);
@@ -143,6 +190,12 @@ describe('the app answers it', () => {
     for (const call of ["if (modal === 'reply') setModal(null);", 'setSettingsOpen(false); setSettingsPane(null);', 'const tab = goesToTab(page, { team: !!teamTabs });', 'openView(tab);', "if (homeOn) goHome();", 'if (roomsUi.live) roomsUi.openTab();', 'openFiles(null)', 'openConnectionsPage(null)', "if (teammatesUi.live) teammatesUi.go('team');"]) {
       expect(go, call).toContain(call);
     }
+  });
+
+  // A tester Shift-Tabbed to the sidebar's Codex button, pressed G then I, and Enter opened Codex settings.
+  it('lets go of a button the keyboard was on, so Enter means the new page', () => {
+    const go = app.slice(app.indexOf('const goToPage = (page: GoPage)'), app.indexOf('const goToPageNow'));
+    expect(go).toContain('(document.activeElement as HTMLElement | null)?.blur?.();');
   });
 
   it('on the board, lands on the first card of the column it names', () => {
