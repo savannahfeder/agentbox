@@ -69,7 +69,9 @@ describe('what the system draws for the app', () => {
     expect(config).toMatch(new RegExp(`\\['expo-splash-screen', \\{[^}]*backgroundColor: '${LIGHT.bg}'`));
     expect(config).not.toMatch(/'expo-splash-screen'[^\]]*dark:/);
     // With no image, expo-splash-screen writes the colour but leaves the storyboard on the system background.
-    expect(config).toContain('systemColor="systemBackgroundColor"');
-    expect(config).toContain('name="SplashScreenBackground"');
+    const plugin = fs.readFileSync('mobile/plugins/with-launch-ground.js', 'utf8');
+    expect(config).toContain(`'./plugins/with-launch-ground'`);
+    expect(plugin).toContain('systemColor="systemBackgroundColor"');
+    expect(plugin).toContain('name="SplashScreenBackground"');
   });
 });
