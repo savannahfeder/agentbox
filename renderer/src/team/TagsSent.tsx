@@ -5,9 +5,22 @@ import { useContext } from 'react';
 import { asksOnThread } from '../../../shared/thread-asks.mts';
 import { clock, dayHeading } from '../thread-history';
 import type { WorkItem } from '../types';
-import { TeamContext } from './people';
+import { Face, TeamContext } from './people';
 import { withTagChips } from './AskBar';
+import type { Answer } from './reply-tags';
 import './chat.css';
+
+/** What a teammate's answer was asked with, as the asker's own message: "You" to them, their name to the teammate. */
+export function AskedBefore({ answer }: { answer: Answer | null }) {
+  const team = useContext(TeamContext);
+  if (!answer?.asked) return null;
+  const mine = answer.asker === 'You';
+  const person = mine || !team ? null : [...team.byId.values()].find((p) => (p.name || '').split(/\s+/)[0] === answer.asker) ?? null;
+  return <div className={`msg asked-before${mine ? ' yours' : ''}`}>
+    <div className="msg-head"><span className="msg-who">{mine ? 'You' : <><Face person={person} name={answer.asker ?? ''} />{answer.asker}</>}</span></div>
+    <div className="msg-body typed">{withTagChips(answer.asked, team)}</div>
+  </div>;
+}
 
 export function TagsSent({ item, items }: { item: WorkItem; items: readonly WorkItem[] }) {
   const team = useContext(TeamContext);

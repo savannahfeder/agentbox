@@ -19,7 +19,8 @@ import { AskBar } from '../renderer/src/team/AskBar.tsx';
 import { CommentBox } from '../renderer/src/threads/TeammateThread.tsx';
 import { TeamContext } from '../renderer/src/team/people.tsx';
 import { taskWords } from '../renderer/src/team/company.ts';
-import { answerAsRead, goesBackTo } from '../renderer/src/team/reply-tags.ts';
+import { goesBackTo, splitAnswer, withoutAsked } from '../renderer/src/team/reply-tags.ts';
+import { AskedBefore } from '../renderer/src/team/TagsSent.tsx';
 import { GIVEN_TASK } from '../shared/team-rules.mts';
 import { messageKind } from '../renderer/src/threads/message-kind.ts';
 globalThis.React = React;
@@ -93,33 +94,53 @@ describe('her inbox and Home', () => {
 });
 
 describe('her answer on his thread', () => {
-  it('reads as her reply under what he asked, not as a hand-back', () => {
-    expect(answerAsRead('Margaret handed this back.\n\nYou asked: “@Margaret can you check it?”\n\n@Jordan looks good'))
-      .toBe('> @Margaret can you check it?\n\n@Jordan looks good');
+  // Round one of the team testers: with his words quoted inside her message, "my note and Dana's reply
+  // read as one message from Dana". So what he asked is his message, and her answer hers, under it.
+  it('splits into what he asked, who asked it, and her words', () => {
+    expect(splitAnswer('Margaret handed this back.\n\nYou asked: “@Margaret can you check it?”\n\n@Jordan looks good'))
+      .toEqual({ asker: 'You', asked: '@Margaret can you check it?', words: '@Jordan looks good' });
   });
-  it('reads the same on her page, where the line names him', () => {
-    expect(answerAsRead('You handed this back.\n\nJordan asked: “@Margaret can you check it?”\n\n@Jordan looks good'))
-      .toBe('> @Margaret can you check it?\n\n@Jordan looks good');
+  it('names him on her page, where the line says who asked', () => {
+    expect(splitAnswer('You handed this back.\n\nJordan asked: “@Margaret can you check it?”\n\n@Jordan looks good'))
+      .toEqual({ asker: 'Jordan', asked: '@Margaret can you check it?', words: '@Jordan looks good' });
   });
-  it('quotes every line of what he asked', () => {
-    expect(answerAsRead('Margaret handed this back.\n\nYou asked: “one\ntwo”\n\nDone.')).toBe('> one\n> two\n\nDone.');
+  it('keeps every line of what he asked', () => {
+    expect(splitAnswer('Margaret handed this back.\n\nYou asked: “one\ntwo”\n\nDone.')?.asked).toBe('one\ntwo');
   });
   it('is her words alone when nothing was asked in words', () => {
-    expect(answerAsRead('Margaret handed this back.\n\nLooks good')).toBe('Looks good');
+    expect(splitAnswer('Margaret handed this back.\n\nLooks good')).toEqual({ asker: null, asked: null, words: 'Looks good' });
   });
-  it('keeps the line when she sent no words, which is then all there is to say', () => {
-    expect(answerAsRead('Margaret handed this back.')).toBe('Margaret handed this back.');
-    expect(answerAsRead('Margaret handed this back.\n\nYou asked: “X”')).toBe('Margaret handed this back.\n\nYou asked: “X”');
+  it('is nothing to split when she sent no words, so the stored line is drawn', () => {
+    expect(splitAnswer('Margaret handed this back.')).toBeNull();
+    expect(splitAnswer('Margaret handed this back.\n\nYou asked: “X”')).toBeNull();
   });
-  it('is rewritten only where it is drawn, so it still reads as an answer to him and not "To the agent"', () => {
+  it('leaves a review and anything that is not a hand-back alone', () => {
+    expect(splitAnswer('Theo reviewed this and it looks good.\n\nShip it')).toBeNull();
+    expect(splitAnswer('The new hero is in.')).toBeNull();
+  });
+  it('does not repeat what was asked under the message that asked it', () => {
+    expect(withoutAsked('You handed this back.\n\nJordan asked: “X”\n\nYes')).toBe('You handed this back.\n\nYes');
+    expect(withoutAsked('The new hero is in.')).toBe('The new hero is in.');
+    const page = fs.readFileSync(new URL('../renderer/src/threads/TeammateThread.tsx', import.meta.url), 'utf8');
+    expect(page).toMatch(/const underAsk = [^\n]*withoutAsked\(/);
+  });
+  it('is split only where it is drawn, so it still reads as an answer to him and not "To the agent"', () => {
     const thread = fs.readFileSync(new URL('../renderer/src/components/Thread.tsx', import.meta.url), 'utf8');
-    expect(thread).toMatch(/md\(helperOf\(e\) \? answerAsRead\(e\.text \?\? ''\) : e\.text \?\? ''\)/);
+    expect(thread).toMatch(/helperOf\(e\) && <AskedBefore answer=\{splitAnswer\(e\.text \?\? ''\)\} \/>/);
+    expect(thread).toMatch(/md\(helperOf\(e\) \? splitAnswer\(e\.text \?\? ''\)\?\.words \?\? e\.text \?\? '' : e\.text \?\? ''\)/);
     const back = 'Margaret handed this back.\n\nYou asked: “@Margaret can you check it?”\n\n@Jordan looks good';
     expect(messageKind({ text: back }, { helper: true })).toBeNull();
     expect(messageKind({ text: 'make the headline shorter' }, { helper: true })?.word).toBe('To the agent');
   });
-  it('leaves a review and anything that is not a hand-back as they are', () => {
-    expect(answerAsRead('Theo reviewed this and it looks good.\n\nShip it')).toBe('Theo reviewed this and it looks good.\n\nShip it');
-    expect(answerAsRead('The new hero is in.')).toBe('The new hero is in.');
+  it('draws what he asked as his: You to him, his name and face to her', () => {
+    const asked = (asker: string) => text(inTeam(h(AskedBefore, { answer: { asker, asked: '@Margaret can you check it?', words: 'x' } })));
+    expect(asked('You')).toBe('You@Margaret can you check it?');
+    expect(asked('Jordan')).toBe('JLJordan@Margaret can you check it?');
+    expect(renderToStaticMarkup(h(AskedBefore, { answer: null }))).toBe('');
+  });
+  // Round one: "the confirmation said Handed back to Priya. I could not tell whether I had also changed who was responsible."
+  it('says the answer was sent, not handed back', () => {
+    const app = fs.readFileSync(new URL('../renderer/src/App.tsx', import.meta.url), 'utf8');
+    expect(app).toMatch(/task\.ask\?\.kind === 'help' \? `Sent to \$\{first\}\.` : `Handed back to \$\{first\}\.`/);
   });
 });

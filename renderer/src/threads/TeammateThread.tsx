@@ -39,7 +39,7 @@ import { agoWords } from './summary-rules';
 import { applyDockHeight } from '../dock-height';
 import { foldedReply } from '../folded-reply';
 import { keyInTheReplyBox, sendKeyFor } from '../reply-keys';
-import { goesBackTo, sendToWords, tagWords, type Taggable } from '../team/reply-tags';
+import { goesBackTo, sendToWords, tagWords, withoutAsked, type Taggable } from '../team/reply-tags';
 import { useReplyTags } from '../team/ReplyTags';
 import { SendGlyph } from '../components/reply-glyphs';
 import { QueueAnswer } from '../components/OneThingAtATime';
@@ -413,7 +413,8 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   // The ask is drawn where it came in, so what you said since it came sits under it.
   const askAt = shownAsk && onHandBack ? shownAsk.createdAt ?? 0 : null;
   const underAnswer = askAt == null ? after : after.filter((e: AgentEvent) => e.at <= askAt);
-  const underAsk = askAt == null ? [] : after.filter((e: AgentEvent) => e.at > askAt);
+  // Under the asking message, an answer to it does not say again what was asked.
+  const underAsk = askAt == null ? [] : after.filter((e: AgentEvent) => e.at > askAt).map((e: AgentEvent): AgentEvent => (!e.kind && (e as AgentSaid).text ? { ...(e as AgentSaid), text: withoutAsked((e as AgentSaid).text ?? '') } : e));
   const [earlierOpen, setEarlierOpen] = useState(false);
   useEffect(() => { setEarlierOpen(false); }, [personId, threadId]);
   const earlierCount = before.filter((e: AgentEvent) => !e.kind).length;

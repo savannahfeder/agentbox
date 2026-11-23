@@ -41,19 +41,28 @@ export function taggedPeople(text: string, people: readonly Taggable[]): Taggabl
 /** Whether a reply on a thread you were tagged on tags its owner back, which answers them. */
 export const goesBackTo = (text: string, owner: Taggable | null): boolean => !!owner && findTags(text, [owner]).length > 0;
 
-const HANDED_BACK = /^\S+ handed this back\.\n\n(?:\S+ asked: “([\s\S]*?)”(?:\n\n|$))?([\s\S]*)$/;
+const HANDED_BACK = /^\S+ handed this back\.\n\n(?:(\S+) asked: “([\s\S]*?)”(?:\n\n|$))?([\s\S]*)$/;
+
+export interface Answer {
+  /** "You" or the asker's first name, as shared/thread-asks.mts handBackReadBy wrote it for this reader. */
+  asker: string | null;
+  asked: string | null;
+  words: string;
+}
 
 /**
- * A help hand-back as either of the two reads it (shared/thread-asks.mts
- * handBackReadBy): the words under a quote of what was asked. With no words
- * the stored line is all there is to say, so it stays.
+ * A help hand-back split into what was asked, by whom, and the answer, so each
+ * is drawn as its own person's message. Null for anything else, and for an
+ * answer with no words, whose stored line is then all there is to say.
  */
-export function answerAsRead(text: string): string {
+export function splitAnswer(text: string): Answer | null {
   const m = HANDED_BACK.exec(String(text ?? ''));
-  if (!m || !m[2].trim()) return text;
-  const asked = m[1] ? `${m[1].split('\n').map((l) => `> ${l}`).join('\n')}\n\n` : '';
-  return `${asked}${m[2]}`;
+  if (!m || !m[3].trim()) return null;
+  return { asker: m[1] ?? null, asked: m[2] ?? null, words: m[3] };
 }
+
+/** A hand-back without what was asked, for a page that already shows the asking message. */
+export const withoutAsked = (text: string): string => String(text ?? '').replace(/^(\S+ handed this back\.)\n\n\S+ asked: “[\s\S]*?”(?=\n\n|$)/, '$1');
 
 /** The send button while someone is tagged. */
 export function sendToWords(people: readonly Taggable[]): string {

@@ -7108,7 +7108,8 @@ export default function App() {
   const handAskBack = async (task: WorkItem, verdict: 'done' | 'yes' | 'changes', words: string) => {
     const out = await api.teamHandBack({ product: task.product, id: task.id, verdict, ...(words ? { words } : {}) });
     const first = firstName(team?.byId.get(task.ask?.owner ?? '') ?? null) || 'them';
-    showToast(out.ok ? `Handed back to ${first}.` : out.error ?? 'That did not work.');
+    // Answering a tag is a reply to them, and nothing about whose the thread is changes.
+    showToast(out.ok ? (task.ask?.kind === 'help' ? `Sent to ${first}.` : `Handed back to ${first}.`) : out.error ?? 'That did not work.');
     if (out.ok) await refresh();
     return !!out.ok;
   };
