@@ -142,7 +142,7 @@ import { HELD_IN, heldThere } from '../shared/carried-on-outside.mts';
 import { isShared } from '../shared/team-rules.mts';
 import { appSessionFolders } from './agent-homes.mts';
 import { planStamp, readPlan } from './claude-plan.mts';
-import { troubleCause, refineCause, needsHerHands, accountRefused, troubleSentence, troubleRemedy, deadRunSentence, deadRunCause, deadRunPromisesARetry, undeliveredAnswerSentence, stoppedStartingSentence, limitResetsAt, limitResetMoment, strandedSentence, strandedRemedy, causeBreakdown, modelForAnotherEngineSentence } from '../shared/spawn-trouble.mts';
+import { troubleCause, refineCause, needsHerHands, accountRefused, troubleSentence, troubleRemedy, deadRunSentence, deadRunCause, deadRunPromisesARetry, undeliveredAnswerSentence, endedOnANonAnswer, nonAnswerSentence, stoppedStartingSentence, limitResetsAt, limitResetMoment, strandedSentence, strandedRemedy, causeBreakdown, modelForAnotherEngineSentence } from '../shared/spawn-trouble.mts';
 import { readDeadRunTrace, traceShowsASilentDeath, tracesAToolCall, STOPPED_ON_REQUEST, MOVED_HERE } from '../shared/dead-run-trace.mts';
 import { commandPrompt } from '../shared/claude-commands.mts';
 import { machineryPath, storeRootEnv } from './store/home.mts';
@@ -1122,6 +1122,9 @@ const HUNG_REPEAT_WINDOW_MS = 2 * 3_600_000;
 // with it. Past this the item stops respawning and reads as stopped, which is
 // then a report of three real failures rather than of one unnoticed death.
 const MAX_DELIVERY_ATTEMPTS = 3;
+// A run that ended on a non-answer (`endedOnANonAnswer`) is started once more,
+// then the row says so.
+const NON_ANSWER_ATTEMPTS = 2;
 // NO THREAD IS STARTED OVER AND OVER WITHOUT A WORD (`_heldFromStarting`).
 // This many starts inside the window, each ending before its agent began,
 // and the thread is not started again until she writes on it. Every other
@@ -4658,7 +4661,8 @@ export class Supervisor {
     const key = this._answerKey(item, answerAtSpawn);
     const ranClean = session?.result != null && !session.resultIsError;
     const carried = this.carriedThrough(item, session);
-    const finished = ranClean && (command || this.spokeOnTheRow(item, carried));
+    const nonAnswer = !command && endedOnANonAnswer(session);
+    const finished = ranClean && (command || (!nonAnswer && this.spokeOnTheRow(item, carried)));
     // Handed back by the cloud: run again here, whatever it wrote on the row.
     if (finished && !session.handedBack) {
       delete this._deliveryAttempts[key];
@@ -4697,7 +4701,7 @@ export class Supervisor {
     }
     const attempts = (this._deliveryAttempts[key] ?? 0) + 1;
     this._deliveryAttempts[key] = attempts;
-    if (attempts < MAX_DELIVERY_ATTEMPTS) {
+    if (attempts < (nonAnswer ? NON_ANSWER_ATTEMPTS : MAX_DELIVERY_ATTEMPTS)) {
       this.redeliverAnswer(item, answerAtSpawn);
       return 'retrying';
     }
@@ -4738,6 +4742,7 @@ export class Supervisor {
     // with a word on it, and it read like a row nobody had got to yet, forever,
     // after she did something. That is the failure this whole file is named for.
     if (saidNothingSheCanUse(session)) this.sayTheRunDied(item, session, { gaveUp: true });
+    else if (!command && endedOnANonAnswer(session)) this.sayItAnsweredNothing(item, session, answerAtSpawn);
     else this.sayHerAnswerNeverLanded(item, session, answerAtSpawn);
     return settled;
   }
@@ -4763,6 +4768,16 @@ export class Supervisor {
         status: 'open',
       });
     } catch (e) { console.warn('zero: could not say that her answer never landed:', (e as Error).message); }
+  }
+
+  sayItAnsweredNothing(item: WorkItem, session: RunState, answerAtSpawn: string | null) {
+    try {
+      const attempts = this._deliveryAttempts?.[this._answerKey(item, answerAtSpawn)] ?? NON_ANSWER_ATTEMPTS;
+      this.store.recordSessionResult(item.product, item.id, {
+        result: nonAnswerSentence({ engineWord: engineLabel(session?.engine as string | null), said: String(session.result), attempts }),
+        status: 'open',
+      });
+    } catch (e) { console.warn('zero: could not say that a run answered nothing:', (e as Error).message); }
   }
 
   /* ------------------------- fresh work that moved nothing ---------------- */
@@ -7680,9 +7695,11 @@ export class Supervisor {
     const refused = accountRefusedTheRun(session);
     // Claude Code names its session before it refuses the model, so the id proves nothing.
     const modelRefused = !!session.resultIsError && troubleCause(session.result) === 'model-not-on-plan';
+    // Nor did one that only said there was nothing to do.
+    const didNothing = endedOnANonAnswer(session);
     this._heldStarts ??= {};
     const held = this._heldStarts[key];
-    if (!refused && !modelRefused && (session.sessionId != null || session.result != null)) {
+    if (!refused && !modelRefused && !didNothing && (session.sessionId != null || session.result != null)) {
       delete this._deadStarts[key];
       if (held) { delete this._heldStarts[key]; this._saveState(); }
       return;
@@ -7691,12 +7708,12 @@ export class Supervisor {
     // Turned away while this Mac's other cloud runs fill the plan: it waits for
     // one of them to end, and they all do.
     if (session.stoppedByUs || (session.cloudFull && this._cloudFullOfOurs(session))) return;
-    if (!refused && !modelRefused && now - (session.startedAt ?? now) >= FAST_EXIT_MS) {
+    if (!refused && !modelRefused && !didNothing && now - (session.startedAt ?? now) >= FAST_EXIT_MS) {
       if (held?.trying) { delete this._heldStarts[key]; this._saveState(); }
       return;
     }
     const said = (session.tail ?? []).filter((l) => typeof l === 'string' && l.startsWith('stderr:'))
-      .flatMap((l) => l.slice('stderr:'.length).split('\n')).map((l) => l.trim()).filter((l) => l && !l.startsWith(CLOUD_SENT)).at(-1) ?? (modelRefused ? String(session.result) : null);
+      .flatMap((l) => l.slice('stderr:'.length).split('\n')).map((l) => l.trim()).filter((l) => l && !l.startsWith(CLOUD_SENT)).at(-1) ?? (modelRefused || didNothing ? String(session.result) : null);
     // The login that refused it, so a sign-in on it can bring the next try forward (`_noticeSignIns`).
     const account = refused && !session.cloud ? this._accountKey(session.engine, session.profile || 'default') : null;
     if (account) (this._refusedOn ??= {})[key] = { account, at: now };
@@ -14415,7 +14432,7 @@ export class Supervisor {
   closingMessageIsTheAnswer(session: RunState): session is RunState & { result: string } {
     if (!this.storeMcpCommand() || session?.command || session?.handedBack) return false;
     if (!this.runFinished(session) || !String(session.result).trim()) return false;
-    if (session.claimRefused) return false;
+    if (session.claimRefused || endedOnANonAnswer(session)) return false;
     try {
       const fresh = this.store.readItem?.(session.product!, session.itemId!);
       if (!fresh) return false;
@@ -14489,6 +14506,8 @@ export class Supervisor {
   _mayWaitForNextReply(row: WorkItem | null, session: WorkerSession) {
     if (!row || row.status === 'done' || (row.labels ?? []).includes(SHIP_LABEL)) return false;
     if (session.result == null || session.resultIsError || handsBack(session.result)) return false;
+    // Its try again is a fresh run, whose tools connect anew.
+    if (endedOnANonAnswer(session)) return false;
     const ranOn = session.ranOn;
     if (ranOn && ((row.model || null) !== ranOn.model || (row.effort || null) !== ranOn.effort)) return false;
     return true;
