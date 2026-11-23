@@ -1005,6 +1005,9 @@ export function fileNewsFor(item: FileNewsRow | null | undefined, me: string | n
   return news.filter((n) => n.ts > close).sort((x, y) => x.ts - y.ts);
 }
 
+/** News meant for you: a note that names you, or an approval. Plain notes on your file are not. */
+export const callsForYou = (news: readonly FileNews[]): boolean => news.some((n) => n.kind === 'named' || n.kind === 'approved');
+
 const visibleName = (id: string | null | undefined): string => String(id ?? '').replace(/#\d+$/, '');
 
 /** A row's line for what waits: "Maya approved onboarding-a.png". */

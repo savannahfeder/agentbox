@@ -349,7 +349,7 @@
 .chat-at.tag-at { border-radius: var(--radius); }
 /* What you sent a teammate, under the conversation it follows: the 34px two messages stand apart. */
 .thread.tags-sent { margin-top: 34px; }
-.msg.asked-before { margin-bottom: 34px; }
+.msg.asked-before { margin-bottom: 22px; } /* the gap .thread puts between messages */
 
 /* The agent's answer, under the message that asked for it. */
 .thread-block .chat-agent { margin-top: 20px; }

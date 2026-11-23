@@ -19,8 +19,10 @@ import { AskBar } from '../renderer/src/team/AskBar.tsx';
 import { CommentBox } from '../renderer/src/threads/TeammateThread.tsx';
 import { TeamContext } from '../renderer/src/team/people.tsx';
 import { taskWords } from '../renderer/src/team/company.ts';
-import { goesBackTo, splitAnswer, withoutAsked, wordsBeyondTags } from '../renderer/src/team/reply-tags.ts';
+import { askedAtFor, withWhom, goesBackTo, splitAnswer, withoutAsked, wordsBeyondTags } from '../renderer/src/team/reply-tags.ts';
+import { ItemsContext } from '../renderer/src/items-context.ts';
 import { AskedBefore } from '../renderer/src/team/TagsSent.tsx';
+import { Thread } from '../renderer/src/components/Thread.tsx';
 import { GIVEN_TASK } from '../shared/team-rules.mts';
 import { messageKind } from '../renderer/src/threads/message-kind.ts';
 globalThis.React = React;
@@ -149,8 +151,8 @@ describe('her answer on his thread', () => {
   });
   it('is split only where it is drawn, so it still reads as an answer to him and not "To the agent"', () => {
     const thread = fs.readFileSync(new URL('../renderer/src/components/Thread.tsx', import.meta.url), 'utf8');
-    expect(thread).toMatch(/helperOf\(e\) && <AskedBefore answer=\{splitAnswer\(e\.text \?\? ''\)\} \/>/);
-    expect(thread).toMatch(/md\(helperOf\(e\) \? splitAnswer\(e\.text \?\? ''\)\?\.words \?\? e\.text \?\? '' : e\.text \?\? ''\)/);
+    expect(thread).toMatch(/helperOf\(e\) && <AskedBefore answer=\{splitAnswer\(e\.text \?\? ''\)\} helper=\{helperOf\(e\)\?\.id \?\? null\} before=\{e\.at\} \/>/);
+    expect(thread).toMatch(/typedParts\(helperOf\(e\) \? splitAnswer\(e\.text \?\? ''\)\?\.words \?\? e\.text \?\? '' : e\.text \?\? ''\)/);
     const back = 'Margaret handed this back.\n\nYou asked: “@Margaret can you check it?”\n\n@Jordan looks good';
     expect(messageKind({ text: back }, { helper: true })).toBeNull();
     expect(messageKind({ text: 'make the headline shorter' }, { helper: true })?.word).toBe('To the agent');
@@ -161,20 +163,49 @@ describe('her answer on his thread', () => {
     expect(asked('Jordan')).toBe('JLJordan@Margaret can you check it?');
     expect(renderToStaticMarkup(h(AskedBefore, { answer: null }))).toBe('');
   });
+  // Seen in the pictures: every message on his thread had its time but this one.
+  it('gives what he asked the time he sent it', () => {
+    const row = (assignee: string, createdAt: number, note: string) => ({ assignee, createdAt, ask: { kind: 'help', note } });
+    const rows = [row(margaret.id, 10, 'check it'), row(margaret.id, 50, 'check it'), row(margaret.id, 90, 'check it'), row(jordan.id, 55, 'check it'), row(margaret.id, 52, 'other')];
+    expect(askedAtFor(rows, ' check it', margaret.id, 60)).toBe(50);
+    expect(askedAtFor(rows, 'check it', margaret.id, 5)).toBeNull();
+    expect(askedAtFor(rows, 'never sent', margaret.id, 60)).toBeNull();
+    expect(askedAtFor(rows, 'check it', null, 60)).toBeNull();
+    const at = Date.parse('2026-11-23T09:25:00');
+    const html = inTeam(h(ItemsContext.Provider, { value: [row(margaret.id, at, '@Margaret can you check it?')] as never },
+      h(AskedBefore, { answer: { asker: 'You', asked: '@Margaret can you check it?', words: 'x' }, helper: margaret.id, before: at + 60_000 })));
+    expect(text(html)).toMatch(/^You.*9:25am@Margaret can you check it\?$/);
+  });
   // Round one: Priya opened Dana's answer and pressed Reply: "The box is empty and says What should the
   // agent do next? I held off sending until I picked Dana again." Her own box starts with the tag, so his does.
   it('starts his reply box with her tag while her answer is the newest thing on his thread', () => {
     const focus = fs.readFileSync(new URL('../renderer/src/components/Focus.tsx', import.meta.url), 'utf8');
-    expect(focus).toMatch(/const back = tagPeople\?\.find\(\(p\) => p\.id === handedBackBy\(item\)\);[\s\S]{0,160}setText\(tagWords\(back\)\)/);
-    expect(focus).toMatch(/\/\^\\S\+ handed this back\\\.\/\.test\(String\(item\.answer \?\? ''\)\)/);
+    expect(focus).toMatch(/const back = tagPeople\?\.find\(\(p\) => p\.id === them\);[\s\S]{0,60}setText\(tagWords\(back\)\)/);
+  });
+  // Round three, nine times: after "Send to Dana" the header said Waiting on Dana and the folded box "Reply GPT-6.2-Sol",
+  // so "I cannot tell from the button who would get my next note". While she has it, the box starts with her tag too.
+  it('is with the teammate who answered last, else the one who has your tag', () => {
+    const helpAsk = (to: string, at: number, open = true) => ({ id: `a${at}`, assignee: to, createdBy: jordan.id, createdAt: at, status: open ? 'open' : 'done', labels: [GIVEN_TASK], ask: { kind: 'help', owner: jordan.id, thread: 'w', product: 'website' }, wrote: { ask: { by: jordan.id, ts: at }, ...(open ? {} : { status: { ts: at + 5 } }) } });
+    const thread = { id: 'w', product: 'website', status: 'open', answer: 'Done.', wrote: { result: { ts: 10 } } };
+    expect(withWhom(thread, [], jordan.id)).toBeNull();
+    expect(withWhom(thread, [helpAsk(margaret.id, 20)], jordan.id)).toBe(margaret.id);
+    expect(withWhom(thread, [helpAsk(margaret.id, 20), helpAsk('p-dana', 30)], jordan.id)).toBe('p-dana');
+    expect(withWhom(thread, [helpAsk(margaret.id, 20, false)], jordan.id)).toBeNull();
+    expect(withWhom(thread, [helpAsk(margaret.id, 20)], margaret.id)).toBeNull();
+    const back = { ...thread, status: 'blocked', answer: 'Margaret handed this back.\n\nLooks good', wrote: { answer: { ts: 40, source: 'system', teammate: margaret.id }, status: { ts: 41, source: 'system' } } };
+    expect(withWhom(back, [helpAsk(margaret.id, 20, false)], jordan.id)).toBe(margaret.id);
+    // A review's verdict is not a tag's answer.
+    expect(withWhom({ ...back, answer: 'Margaret reviewed this and it looks good.' }, [], jordan.id)).toBeNull();
   });
   // Round two, both testers: the answer landed with the box open and it stayed a box for the agent, and folded
   // it read "Reply… GPT-6.2-Sol", so "the payment thread points my reply at Codex".
   it('starts with her tag even when her answer lands while his box is open, and folded says so', () => {
     const focus = fs.readFileSync(new URL('../renderer/src/components/Focus.tsx', import.meta.url), 'utf8');
-    expect(focus).toMatch(/setText\(tagWords\(back\)\);[\s\S]{0,120}\}, \[item\.product, item\.id, handedBackBy\(item\)\]\)/);
-    expect(focus).toMatch(/if \(!said\.draft && answeredBy\) return \{ \.\.\.said, text: `Reply to \$\{answeredBy\.name\}…` \};/);
-    expect(focus).toMatch(/\{modelWord && \(folded\.draft \|\| !answeredBy\) && \(/);
+    expect(focus).toMatch(/setText\(tagWords\(back\)\);[\s\S]{0,120}\}, \[item\.product, item\.id, them, lastSaid\]\)/);
+    // Each message either way starts it again, though it is with the same person: a second tag, a second answer.
+    expect(focus).toMatch(/const lastSaid = them \? `\$\{Math\.max\(0, \.\.\.asksOnThread\(items, me, item\.id\)\.map\(\(a\) => a\.at\)\)\}:\$\{item\.wrote\?\.answer\?\.ts \?\? 0\}` : '';/);
+    expect(focus).toMatch(/if \(!said\.draft && withThem\) return \{ \.\.\.said, text: `Reply to \$\{withThem\.name\}…` \};/);
+    expect(focus).toMatch(/\{modelWord && \(folded\.draft \|\| !withThem\) && \(/);
   });
   // Round two: "The panel leads with Priya can write to your agent until they reply to you. I was trying to ask Priya directly."
   it('says in the header\'s panel that she has his message, not what she can do with his agent', () => {
@@ -188,6 +219,17 @@ describe('her answer on his thread', () => {
     expect(page).toMatch(/if \(replyTo \|\| !person\) return;[\s\S]{0,120}setDraftHere\(''\)/);
   });
   // Round one: "the confirmation said Handed back to Priya. I could not tell whether I had also changed who was responsible."
+  // Seen in the pictures: "@Margaret" in his message was a tag, "@Jordan" in her answer just under it plain text.
+  it('draws her words as typed, with her tags drawn as tags', () => {
+    const back = 'Margaret handed this back.\n\nYou asked: “@Margaret can you check it?”\n\n@Jordan reads *well*, ship it';
+    const html = inTeam(h(Thread, { events: [{ at: 1, who: 'it', fromId: margaret.id, text: back }], name: 'Claude', md: (t: string) => `MD:${t}` }));
+    const said = html.slice(html.lastIndexOf('msg-body'));
+    expect(said).toContain('typed');
+    expect(said).toMatch(/<span class="chat-at tag-at">@Jordan<\/span> reads \*well\*, ship it/);
+    expect(said).not.toContain('MD:');
+    // An agent's answer is still markdown.
+    expect(inTeam(h(Thread, { events: [{ at: 1, who: 'it', text: 'Done **now**' }], name: 'Claude', md: (t: string) => `MD:${t}` }))).toContain('MD:Done **now**');
+  });
   it('says the answer was sent, not handed back', () => {
     const app = fs.readFileSync(new URL('../renderer/src/App.tsx', import.meta.url), 'utf8');
     expect(app).toMatch(/task\.ask\?\.kind === 'help' \? `Sent to \$\{first\}\.` : `Handed back to \$\{first\}\.`/);

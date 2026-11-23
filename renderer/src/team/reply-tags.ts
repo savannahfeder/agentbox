@@ -2,6 +2,7 @@
 // headline?" goes to Margaret, not to the agent, and lands in her inbox
 // (w-d4fd997910). The words go to the thread's agent unless they tag someone.
 import { matchesQuery, mentionQuery } from './agent-mentions';
+import { asksOnThread, handedBackBy, type AskRow } from '../../../shared/thread-asks.mts';
 
 export interface Taggable { id: string; name: string }
 export interface Tag { start: number; end: number; person: Taggable }
@@ -66,6 +67,19 @@ export function splitAnswer(text: string): Answer | null {
   const m = HANDED_BACK.exec(String(text ?? ''));
   if (!m || !m[3].trim()) return null;
   return { asker: m[1] ?? null, asked: m[2] ?? null, words: m[3] };
+}
+
+/** When what a teammate answered was sent to them: the newest ask to them with those words before their answer. */
+export function askedAtFor(rows: readonly { assignee?: string | null; createdAt?: number; ask?: { note?: string } | null }[], asked: string, helper: string | null, before: number): number | null {
+  const times = rows.filter((r) => helper && r.assignee === helper && r.ask?.note?.trim() === asked.trim() && (r.createdAt ?? 0) <= before).map((r) => r.createdAt ?? 0);
+  return times.length ? Math.max(...times) : null;
+}
+
+/** Who your thread is with, so its box starts with their tag: whoever answered your tag last, else whoever has it now. */
+export function withWhom(item: NonNullable<Parameters<typeof handedBackBy>[0]> & { id: string; answer?: string | null }, rows: readonly AskRow[], me: string | null): string | null {
+  const open = asksOnThread(rows, me, item.id).filter((a) => a.open && a.ask.kind === 'help').sort((x, y) => y.at - x.at)[0];
+  const back = /^\S+ handed this back\./.test(String(item.answer ?? '')) ? handedBackBy(item, open?.at ?? 0) : null;
+  return back ?? open?.to ?? null;
 }
 
 /** A hand-back without what was asked, for a page that already shows the asking message. */

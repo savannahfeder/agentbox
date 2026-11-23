@@ -156,8 +156,8 @@ import { ChatAgentsContext, useChatMentions } from '../team/ChatAgents';
 import { useThreadMentions } from './ThreadMentions';
 import { useReplyTags } from '../team/ReplyTags';
 import { TagsSent } from '../team/TagsSent';
-import { sendToWords, tagWords, wordsBeyondTags, type Taggable } from '../team/reply-tags';
-import { handedBackBy } from '../../../shared/thread-asks.mts';
+import { asksOnThread } from '../../../shared/thread-asks.mts';
+import { sendToWords, tagWords, withWhom, wordsBeyondTags, type Taggable } from '../team/reply-tags';
 import { AGENT_SCHEME } from '../team/agent-mentions';
 import { defaultModelFor, engineModelLabel, furtherHarnesses } from '../models';
 import { defaultEffortFor, effortChoicesFor, effortShown } from '../effort';
@@ -1171,8 +1171,8 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
     window.addEventListener('zero:reply-restored', back);
     return () => window.removeEventListener('zero:reply-restored', back);
   }, [item.product, item.id]);
-  // Answered by someone you tagged: the box opens with their tag, so folded it says it replies to them.
-  const answeredBy = onTag && /^\S+ handed this back\./.test(String(item.answer ?? '')) ? giveTo.find((p) => p.id === handedBackBy(item)) ?? null : null;
+  // With someone you tagged, the box opens with their tag, so folded it says it replies to them.
+  const withThem = onTag ? giveTo.find((p) => p.id === withWhom(item, items ?? [], teamCtx?.me ?? null)) ?? null : null;
   const folded = useMemo(() => {
     // A voice note kept for this box, and not in the draft, still counts.
     const drafted = readDraftAttachments(item);
@@ -1180,9 +1180,9 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
       .filter((v) => !drafted.some((a) => a.draftId === v.id))
       .map((v) => ({ name: voiceNoteName(v.ms ?? 1000), image: false }));
     const said = foldedReply(readDraft(item), [...drafted, ...kept], agent?.name);
-    if (!said.draft && answeredBy) return { ...said, text: `Reply to ${answeredBy.name}…` };
+    if (!said.draft && withThem) return { ...said, text: `Reply to ${withThem.name}…` };
     return !said.draft && talkNames?.length ? { ...said, text: `Reply to ${talkAnswer ?? joinNames(talkNames)}` } : said;
-  }, [replyOpen, item.product, item.id, agent?.name, inChats, talkNames?.join(), talkAnswer, answeredBy?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [replyOpen, item.product, item.id, agent?.name, inChats, talkNames?.join(), talkAnswer, withThem?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A TASK OPENS AT ITS END, NOT AT ITS BEGINNING.
   //
@@ -2715,7 +2715,7 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
             <button className={`dock-pill${folded.draft ? ' dock-pill-kept' : ''}`} onClick={onReply}>
               <span className="dock-pill-text">{folded.text}</span>
               {folded.files && <span className="dock-pill-files">{folded.files}</span>}
-              {modelWord && (folded.draft || !answeredBy) && (
+              {modelWord && (folded.draft || !withThem) && (
                 <span
                   className="ts-model"
                   title="Which model this conversation runs on"
@@ -3126,13 +3126,16 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
   const tags = useReplyTags({ on: !!onTag && !richBox && !item.agent, text, setText, input: ref, people: tagPeople ?? [] });
   const tagging = tags.tagged.length > 0;
   const bareTag = tagging && !wordsBeyondTags(text, tags.tagged);
-  // Answered by someone you tagged, the box starts with their tag, as theirs started with yours.
+  // With someone you tagged, the box starts with their tag, as theirs starts with yours.
+  const me = useContext(TeamContext)?.me ?? null;
+  const them = withWhom(item, items, me);
+  const lastSaid = them ? `${Math.max(0, ...asksOnThread(items, me, item.id).map((a) => a.at))}:${item.wrote?.answer?.ts ?? 0}` : '';
   useEffect(() => {
     if (!onTag || text.trim()) return;
-    const back = tagPeople?.find((p) => p.id === handedBackBy(item));
-    if (back && /^\S+ handed this back\./.test(String(item.answer ?? ''))) setText(tagWords(back));
-    // Again when the answer lands while the box is open.
-  }, [item.product, item.id, handedBackBy(item)]); // eslint-disable-line react-hooks/exhaustive-deps
+    const back = tagPeople?.find((p) => p.id === them);
+    if (back) setText(tagWords(back));
+    // Again after each message either way, while the box is open too.
+  }, [item.product, item.id, them, lastSaid]); // eslint-disable-line react-hooks/exhaustive-deps
   // WHEN IT GOES, 0 for now (w-54cdf7c768). Only a work thread's reply waits:
   // a message to a person or into a terminal has no row to hold it.
   const canWait = !item.agent && !talkTo?.length && !tagging;
@@ -3242,9 +3245,13 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
     if (tagging && onTag) {
       if (bareTag) return;
       if (attachments.length) { onNotice('Files cannot go with a message to a teammate yet. Your draft has been kept.'); return; }
+      const said = (spoken ?? text).trim();
+      // Forgotten now, not when it lands, or leaving mid-send brings it back to send twice.
       setSaving(true);
-      const ok = await onTag(tags.tagged, (spoken ?? text).trim()).finally(() => setSaving(false));
-      if (ok) { setText(''); clearDraft(item); onClose(); }
+      clearDraft(item);
+      const ok = await onTag(tags.tagged, said).finally(() => setSaving(false));
+      if (!ok) { saveDraft(item, text); return; }
+      setText(''); onClose();
       return;
     }
     // An agent with no project does not go out: its project list opens instead.

@@ -295,9 +295,10 @@ describe('the wiring', () => {
   const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   it('a thread someone you asked has is out of your Needs you until it comes back', () => {
     const app = read('renderer/src/App.tsx');
-    expect(app).toContain("if (askedOut.has(i.id) && !asking(i)) return false;");
+    // Unless a note on it names you (a-note-that-names-you-reaches-you-while-they-have-the-thread).
+    expect(app).toContain('if (askedOut.has(i.id) && !asking(i) && !callsForYou(fileNewsFor(i, team?.me ?? null, { myName }))) return false;');
     // Unless one ask has come back and waits on you (an-ask-that-comes-back-reaches-needs-you-while-another-is-out).
-    expect(app).toMatch(/const askedOut = useMemo\(\(\) => new Set\(items\.flatMap\(\(r\) => \{\s*const a = askIGave\(r, team\?\.me \?\? null\);\s*const thread = a \? byId\.get\(a\.thread\) : null;\s*return a && askIsOpen\(r\) && !\(thread && heldForHer\(thread\)\) \? \[a\.thread\] : \[\];/);
+    expect(app).toMatch(/const askedOut = useMemo\(\(\) => new Set\(items\.flatMap\(\(r\) => \{\s*const a = askIGave\(r, team\?\.me \?\? null\);\s*const thread = a \? byId\.get\(a\.thread\) : null;\s*return a && askIsOpen\(r\) && !\(thread && heldSinceBefore\(thread, r\.wrote\?\.ask\?\.ts \?\? r\.createdAt \?\? 0\)\) \? \[a\.thread\] : \[\];/);
   });
   // Round two: Dana handed Priya a task, Priya started it in a thread of her own, and Dana could not find it.
   it('a thread started from a task someone handed you leaves its link on that task', () => {

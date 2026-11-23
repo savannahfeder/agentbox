@@ -7,17 +7,20 @@ import { clock, dayHeading } from '../thread-history';
 import type { WorkItem } from '../types';
 import { Face, TeamContext } from './people';
 import { withTagChips } from './AskBar';
-import type { Answer } from './reply-tags';
+import { askedAtFor, type Answer } from './reply-tags';
+import { ItemsContext } from '../items-context';
 import './chat.css';
 
 /** What a teammate's answer was asked with, as the asker's own message: "You" to them, their name to the teammate. */
-export function AskedBefore({ answer }: { answer: Answer | null }) {
+export function AskedBefore({ answer, helper = null, before = Infinity }: { answer: Answer | null; helper?: string | null; before?: number }) {
   const team = useContext(TeamContext);
+  const rows = useContext(ItemsContext);
   if (!answer?.asked) return null;
   const mine = answer.asker === 'You';
   const person = mine || !team ? null : [...team.byId.values()].find((p) => (p.name || '').split(/\s+/)[0] === answer.asker) ?? null;
+  const at = askedAtFor(rows, answer.asked, helper, before);
   return <div className={`msg asked-before${mine ? ' yours' : ''}`}>
-    <div className="msg-head"><span className="msg-who">{mine ? 'You' : <><Face person={person} name={answer.asker ?? ''} />{answer.asker}</>}</span></div>
+    <div className="msg-head"><span className="msg-who">{mine ? 'You' : <><Face person={person} name={answer.asker ?? ''} />{answer.asker}</>}</span>{at ? <span className="msg-when">{`${dayHeading(at)} ${clock(at)}`}</span> : null}</div>
     <div className="msg-body typed">{withTagChips(answer.asked, team)}</div>
   </div>;
 }
@@ -25,7 +28,7 @@ export function AskedBefore({ answer }: { answer: Answer | null }) {
 export function TagsSent({ item, items }: { item: WorkItem; items: readonly WorkItem[] }) {
   const team = useContext(TeamContext);
   if (!team) return null;
-  const sent = asksOnThread(items, team.me, item.id).filter((a) => a.open && a.ask.kind === 'help' && a.ask.note?.trim());
+  const sent = asksOnThread(items, team.me, item.id).filter((a) => a.open && a.ask.kind === 'help' && a.ask.note?.trim()).sort((x, y) => x.at - y.at);
   // One message tagging two people made two asks with the same words.
   const once = sent.filter((a, i) => sent.findIndex((b) => b.ask.note === a.ask.note) === i);
   if (!once.length) return null;

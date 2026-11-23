@@ -364,10 +364,11 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
     if ((!text && !held?.ids.length) || sending) return;
     if (!toAgent && goesBackTo(text, replyTo)) {
       setSending(true);
+      saveDraft(draftAt, ''); // forgotten now, or leaving mid-send brings it back to send twice
       const at = Date.now();
       const ok = await handBack('done', text);
       setSending(false);
-      if (!ok) return;
+      if (!ok) { saveDraft(draftAt, draft); return; }
       setDraft('');
       setBoxOpen(false);
       setSentBack({ at, text });

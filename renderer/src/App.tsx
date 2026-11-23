@@ -107,7 +107,7 @@ import { approvalAnswered, approvalAsker, approvalView, KEY_CARD_TOOL } from './
 import { sentLine, sendingLine } from './compose-says';
 import { wearJustMade, type JustMade } from './just-made';
 import { agentOnOrComing, askPutOff, asideBesides, belongsInInbox, belongsInProgress, belongsOnTheRail, byRunningOrder, clipToSentence, commentsWaitOnYou, deferredUntil,heldRowStarts, hiddenUntil, inProgressTab, isProposal, notStarted, parkedByAgent, putOffInLater, waitCameBack, replyClearsSchedule, replyKeyWorksIn, rowTitle, statusForReply, stillAsksYou, stoppable, threadsOwedAnAnswer, waitsInLater, waitsThatCanEnd, withdrawReply } from './list-rules';
-import { filedByThePerson, heldForHer, laterHerWordLifts, wordWaits } from '../../shared/answers.mts';
+import { filedByThePerson, heldSinceBefore, laterHerWordLifts, wordWaits } from '../../shared/answers.mts';
 import { agentKey, agentRow, asksSomething, byRecency, listed as agentIsListed, onTheRail, railLine, reachesInbox, progressAfterReply, replyReaches, whereItRuns } from '../../shared/agents.mts';
 import { focusAtEnd, focusTheReplyBox } from './focus-at-end';
 import { strayLetters } from './stray-letters';
@@ -248,7 +248,7 @@ import { shippedAtOf, shownToTeam } from '../../shared/thread-cards.mts';
 import { setByPerson, waitChoices as waitChoicesOf, waitWords } from '../../shared/thread-waits.mts';
 import { blockChoices, blockedWords, dayDeadline, dueSaid, lateForMe } from '../../shared/team-tasks.mts';
 import type { ArtifactOpen } from './components/ArtifactView';
-import { fileNewsFor, newestOfFamily, stillWaiting } from '../../shared/artifact-marks.mts';
+import { callsForYou, fileNewsFor, newestOfFamily, stillWaiting } from '../../shared/artifact-marks.mts';
 import { helpedWhen, isTheAskOn, teammateThreadsFound } from './threads/teammate-thread';
 import { chatsFound } from './team/chats-found';
 import { insideGroups, NOTHING_INSIDE, type InsideFound, type InsideGroupKey, type InsideRow } from './found-inside';
@@ -1760,7 +1760,7 @@ export default function App() {
   const askedOut = useMemo(() => new Set(items.flatMap((r) => {
     const a = askIGave(r, team?.me ?? null);
     const thread = a ? byId.get(a.thread) : null;
-    return a && askIsOpen(r) && !(thread && heldForHer(thread)) ? [a.thread] : [];
+    return a && askIsOpen(r) && !(thread && heldSinceBefore(thread, r.wrote?.ask?.ts ?? r.createdAt ?? 0)) ? [a.thread] : [];
   })), [items, team?.me, byId]);
   // Threads you handed over that the other person still has: in progress, not done.
   const handedOut = useMemo(() => new Set(items.flatMap((r) => {
@@ -1773,7 +1773,7 @@ export default function App() {
   const myName = team?.byId.get(team.me ?? '')?.name ?? null;
   const inboxCandidates = useMemo(() => items.filter((i) => {
     if (pendingIds.has(i.id)) return false; // action held in the grace window: already sent, as far as the inbox is concerned
-    if (askedOut.has(i.id) && !asking(i)) return false;
+    if (askedOut.has(i.id) && !asking(i) && !callsForYou(fileNewsFor(i, team?.me ?? null, { myName }))) return false;
     if (commentsWaitOnYou(i, seenAt[i.id] ?? unreadSince)) return true;
     if (i.linkComments?.length) return true;
     if (fileNewsFor(i, team?.me ?? null, { myName }).length) return true;
@@ -1951,7 +1951,7 @@ export default function App() {
   const progress = useMemo(() => [
     ...items.filter((i) => {
       if (sentAwayByMe(i, team?.me ?? null)) return false;
-      if (askedOut.has(i.id) && i.status !== 'done') return true;
+      if (askedOut.has(i.id) && i.status !== 'done') return !callsForYou(fileNewsFor(i, team?.me ?? null, { myName }));
       if (handedOut.has(i.id)) return true;
       const deferredUntil = dueAt(i);
       if (hiddenAt(i) > now && !liveIds.has(i.id)) return false;

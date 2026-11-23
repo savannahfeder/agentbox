@@ -24,10 +24,10 @@
 // Round three: consecutive tool calls fold into one line, and what is never
 // folded is a failure.
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Face, TeamContext, firstName } from '../team/people';
+import { Face, TeamContext, firstName, type TeamView } from '../team/people';
 import { Name } from '../../../shared/product-name.mjs';
 import { LINE_MISSING } from '../reveal-line';
 import { activitySummary, keepActivityKeyLocal } from '../activity-summary';
@@ -47,6 +47,7 @@ import { DecideContext } from '../team/TeamLists';
 import { ChatFold } from '../team/ChatFold';
 import { splitAnswer } from '../team/reply-tags';
 import { AskedBefore } from '../team/TagsSent';
+import { withTagChips } from '../team/AskBar';
 import { MessageActions, Reactions } from '../team/ChatActions';
 import { DeleteMessage, MessageEditor } from '../team/MessageMore';
 import { EDIT_LAST } from '../team/chat-events';
@@ -75,11 +76,11 @@ export type ThreadNode =
   | Indexed<AgentEvent>
   | { kind: 'run'; at: number; items: Indexed<AgentWork>[]; i?: undefined };
 
-// A person's words as typed, with each thread they named drawn as the thread.
-const asTyped = (text: string): ReactNode => {
+// A person's words as typed, with each thread and teammate they named drawn as the thread or the tag.
+const asTyped = (text: string, team: TeamView | null): ReactNode => {
   const pieces = threadPieces(text);
-  if (pieces.length === 1 && !('thread' in pieces[0])) return text;
-  return pieces.map((q, j) => ('thread' in q ? <TicketLink key={j} id={q.thread}>{q.text}</TicketLink> : q.text));
+  if (pieces.length === 1 && !('thread' in pieces[0])) return withTagChips(text, team);
+  return pieces.map((q, j) => ('thread' in q ? <TicketLink key={j} id={q.thread}>{q.text}</TicketLink> : <Fragment key={j}>{withTagChips(q.text, team)}</Fragment>));
 };
 
 const cutIndex = (nodes: ThreadNode[], gapAfter: number) =>
@@ -562,7 +563,7 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
               // the half she cannot see.
               <>
               {/* A teammate's answer to your tag: what was asked is drawn as the asker's own message above it. */}
-              {helperOf(e) && <AskedBefore answer={splitAnswer(e.text ?? '')} />}
+              {helperOf(e) && <AskedBefore answer={splitAnswer(e.text ?? '')} helper={helperOf(e)?.id ?? null} before={e.at} />}
               <div className={`msg ${e.who === 'you' && !teammateOf(e) && !voiceOf(e) ? 'yours' : ''} ${turnStarts[n] ? 'turn' : ''} ${turnEnds[n] ? 'turn-end' : ''}${e.same && !e.resumed ? 'same' : ''} ${e.pending ? 'sending' : ''}`}>
                 {(!e.same || e.resumed) && (
                   <div className="msg-head">
@@ -589,11 +590,11 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
                     attached to the message is a markdown line the app added,
                     and drawn as typed a pasted screenshot read as its own
                     brackets (typed-message.ts). Those lines are drawn. */}
-                {e.who === 'you'
-                  ? <div className="msg-body typed">{typedParts(e.text ?? '').map((p, k, all) => ('embed' in p
+                {e.who === 'you' || helperOf(e)
+                  ? <div className="msg-body typed">{typedParts(helperOf(e) ? splitAnswer(e.text ?? '')?.words ?? e.text ?? '' : e.text ?? '').map((p, k, all) => ('embed' in p
                     ? <div key={k} className="typed-embed">{md(p.embed)}</div>
-                    : all.length === 1 ? asTyped(p.text) : <span key={k}>{asTyped(p.text)}</span>))}</div>
-                  : <div className="msg-body"><NeedOlder.Provider value={n !== asking}>{md(helperOf(e) ? splitAnswer(e.text ?? '')?.words ?? e.text ?? '' : e.text ?? '')}</NeedOlder.Provider></div>}
+                    : all.length === 1 ? asTyped(p.text, team) : <span key={k}>{asTyped(p.text, team)}</span>))}</div>
+                  : <div className="msg-body"><NeedOlder.Provider value={n !== asking}>{md(e.text ?? '')}</NeedOlder.Provider></div>}
               </div>
               </>
             )}
