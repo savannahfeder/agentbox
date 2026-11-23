@@ -206,6 +206,8 @@ describe('her answer on his thread', () => {
     expect(focus).toMatch(/const lastSaid = them \? `\$\{Math\.max\(0, \.\.\.asksOnThread\(items, me, item\.id\)\.map\(\(a\) => a\.at\)\)\}:\$\{item\.wrote\?\.answer\?\.ts \?\? 0\}` : '';/);
     expect(focus).toMatch(/if \(!said\.draft && withThem\) return \{ \.\.\.said, text: `Reply to \$\{withThem\.name\}…` \};/);
     expect(focus).toMatch(/\{modelWord && \(folded\.draft \|\| !withThem\) && \(/);
+    // Round four: behind Search the folded box read "@Dana" over "GPT-6.2-Sol". Their tag alone is no draft.
+    expect(focus).toMatch(/const onlyTheirTag = !!withThem && draft\.trim\(\) === tagWords\(withThem\)\.trim\(\);\s*const said = foldedReply\(onlyTheirTag \? '' : draft,/);
   });
   // Round two: "The panel leads with Priya can write to your agent until they reply to you. I was trying to ask Priya directly."
   it('says in the header\'s panel that she has his message, not what she can do with his agent', () => {

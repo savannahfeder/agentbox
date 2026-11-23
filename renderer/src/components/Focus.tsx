@@ -1179,7 +1179,9 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
     const kept = voiceDraftsFor(`direct:${item.product}:${item.id}`)
       .filter((v) => !drafted.some((a) => a.draftId === v.id))
       .map((v) => ({ name: voiceNoteName(v.ms ?? 1000), image: false }));
-    const said = foldedReply(readDraft(item), [...drafted, ...kept], agent?.name);
+    const draft = readDraft(item);
+    const onlyTheirTag = !!withThem && draft.trim() === tagWords(withThem).trim();
+    const said = foldedReply(onlyTheirTag ? '' : draft, [...drafted, ...kept], agent?.name);
     if (!said.draft && withThem) return { ...said, text: `Reply to ${withThem.name}…` };
     return !said.draft && talkNames?.length ? { ...said, text: `Reply to ${talkAnswer ?? joinNames(talkNames)}` } : said;
   }, [replyOpen, item.product, item.id, agent?.name, inChats, talkNames?.join(), talkAnswer, withThem?.id]); // eslint-disable-line react-hooks/exhaustive-deps
