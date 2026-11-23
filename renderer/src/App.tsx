@@ -39,7 +39,8 @@ import { isTroubleRow, troubleRow } from './trouble-row';
 import { importAnswer, isImportRow, isNotImportedRow, justImported, type ImportChoice } from './import-row';
 import { lookedAtNow, needsYouLit } from './needs-you';
 import { arrivedAt, isUnread, readMoves, seenElsewhere, waitingSince } from './unread';
-import { readWhenTheySeeIt } from './read-what-you-saw';
+import { readWhenTheySeeIt, threadPane } from './read-what-you-saw';
+import { aControlHasTheKeys, scrollTheThread } from './thread-scroll-keys';
 import { Focus } from './components/Focus';
 import { TicketItems } from './components/TicketReference';
 import type { PendingSaid } from './item-thread';
@@ -6261,6 +6262,7 @@ export default function App() {
             return i <= 0 ? null : opts[i - 1].n; // above the first → nothing selected
           });
         }
+        else if (!fullScreenDoc && scrollTheThread(document.querySelector<HTMLElement>(threadPane(focused.id)), { key: e.key, shift: e.shiftKey, hasOptions: opts.length > 0, onAControl: aControlHasTheKeys(e.target), repeat: e.repeat })) e.preventDefault();
         else if (e.key === 'Enter') { e.preventDefault(); if (optionSel !== null) pickOption(focused, optionSel); }
         // J/K walk the inbox from inside a task (Superhuman): read one, jump
         // to the next, leave the arrows to scroll the document and options.
@@ -6324,6 +6326,7 @@ export default function App() {
         // The guard above leaves L alone here, since the list behind counts as covered.
         else if ((e.key === 'l' || e.key === 'L') && asked) { e.preventDefault(); openSnooze(asked); }
         else if ((e.key === 'e' || e.key === 'E') && asked) { e.preventDefault(); void markDone(asked); }
+        else if (!fullScreenDoc && scrollTheThread(document.querySelector<HTMLElement>(threadPane(openCard.threadId)), { key: e.key, shift: e.shiftKey, onAControl: aControlHasTheKeys(e.target), repeat: e.repeat })) e.preventDefault();
         return;
       }
       // On the page J and K move the keyboard and open nothing: onto a

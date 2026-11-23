@@ -87,6 +87,9 @@ const HANDLED = {
   ],
 
   // --- answering an agent ---
+  // A screen down or up, on your own thread and on a teammate's.
+  'Space': [[focused, 'scrollTheThread(document.querySelector<HTMLElement>(threadPane(focused.id))'], [focused, 'scrollTheThread(document.querySelector<HTMLElement>(threadPane(openCard.threadId))']],
+  '⇧Space': [[focused, 'shift: e.shiftKey']],
   'R': [[focused, "e.key === 'r' || e.key === 'R') { e.preventDefault(); setModal('reply');"], [list, "case 'r': case 'R':"]],
   // The send chord lives in the two boxes she types in, not on the window.
   '⌘↵': [

@@ -16,7 +16,7 @@ const PLAIN: Record<string, string> = {
 };
 
 /** The keys written as a word rather than a glyph on both keyboards. */
-const WORDS: string[] = ['esc', 'Ctrl', 'Alt', 'Shift', 'Enter', 'Tab', 'Backspace'];
+const WORDS: string[] = ['esc', 'Ctrl', 'Alt', 'Shift', 'Enter', 'Tab', 'Backspace', 'Space'];
 
 /**
  * One cap per key. Anything that is one physical key stays whole however many
@@ -29,6 +29,9 @@ export function capsOf(key: string, mac: boolean = true): string[] {
   // Something already written out for this keyboard, such as the Ctrl+K the
   // shortcuts page lists beside ⌘K.
   if (!mac && key.includes('+')) return key.split('+');
+  // A chord ending in a key written as a word, such as ⇧Space.
+  const word = WORDS.find((w) => key.length > w.length && key.endsWith(w));
+  if (word) return [...capsOf(key.slice(0, -word.length), mac), word];
   return [...key].map((c) => (mac ? c : PLAIN[c] ?? c));
 }
 
