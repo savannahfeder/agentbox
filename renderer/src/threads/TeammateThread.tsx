@@ -352,6 +352,11 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
     startedWith.current = threadId;
     if (!readDraft(draftAt).trim()) setDraftHere(tagWords(replyTo));
   }, [threadId, !!replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The ask ended (taken back, or the thread handed over): the tag it started with is nobody's words.
+  useEffect(() => {
+    if (replyTo || !person) return;
+    if (draft.trim().toLowerCase() === `@${firstName(person)}`.toLowerCase()) setDraftHere('');
+  }, [!!replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async (said?: string, toAgent = false) => {
     const text = (said ?? draft).trim();
     if ((!text && !held?.ids.length) || sending) return;

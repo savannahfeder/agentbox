@@ -138,6 +138,18 @@ describe('her answer on his thread', () => {
     expect(asked('Jordan')).toBe('JLJordan@Margaret can you check it?');
     expect(renderToStaticMarkup(h(AskedBefore, { answer: null }))).toBe('');
   });
+  // Round one: Priya opened Dana's answer and pressed Reply: "The box is empty and says What should the
+  // agent do next? I held off sending until I picked Dana again." Her own box starts with the tag, so his does.
+  it('starts his reply box with her tag while her answer is the newest thing on his thread', () => {
+    const focus = fs.readFileSync(new URL('../renderer/src/components/Focus.tsx', import.meta.url), 'utf8');
+    expect(focus).toMatch(/const back = tagPeople\?\.find\(\(p\) => p\.id === handedBackBy\(item\)\);[\s\S]{0,160}setText\(tagWords\(back\)\)/);
+    expect(focus).toMatch(/\/\^\\S\+ handed this back\\\.\/\.test\(String\(item\.answer \?\? ''\)\)/);
+  });
+  // Round one: when Dana's ask ended while Priya had the page open, "the reply box became a collapsed @Dana button".
+  it('lets go of the tag the box started with once nothing is asked of her', () => {
+    const page = fs.readFileSync(new URL('../renderer/src/threads/TeammateThread.tsx', import.meta.url), 'utf8');
+    expect(page).toMatch(/if \(replyTo \|\| !person\) return;[\s\S]{0,120}setDraftHere\(''\)/);
+  });
   // Round one: "the confirmation said Handed back to Priya. I could not tell whether I had also changed who was responsible."
   it('says the answer was sent, not handed back', () => {
     const app = fs.readFileSync(new URL('../renderer/src/App.tsx', import.meta.url), 'utf8');

@@ -156,7 +156,8 @@ import { ChatAgentsContext, useChatMentions } from '../team/ChatAgents';
 import { useThreadMentions } from './ThreadMentions';
 import { useReplyTags } from '../team/ReplyTags';
 import { TagsSent } from '../team/TagsSent';
-import { sendToWords, type Taggable } from '../team/reply-tags';
+import { sendToWords, tagWords, type Taggable } from '../team/reply-tags';
+import { handedBackBy } from '../../../shared/thread-asks.mts';
 import { AGENT_SCHEME } from '../team/agent-mentions';
 import { defaultModelFor, engineModelLabel, furtherHarnesses } from '../models';
 import { defaultEffortFor, effortChoicesFor, effortShown } from '../effort';
@@ -3121,6 +3122,12 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
   // @ TAGS A TEAMMATE IN A REPLY TO AN AGENT (w-d4fd997910): the words go to them, not to the agent.
   const tags = useReplyTags({ on: !!onTag && !richBox && !item.agent, text, setText, input: ref, people: tagPeople ?? [] });
   const tagging = tags.tagged.length > 0;
+  // Answered by someone you tagged, the box starts with their tag, as theirs started with yours.
+  useEffect(() => {
+    if (!onTag || text.trim()) return;
+    const back = tagPeople?.find((p) => p.id === handedBackBy(item));
+    if (back && /^\S+ handed this back\./.test(String(item.answer ?? ''))) setText(tagWords(back));
+  }, [item.product, item.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // WHEN IT GOES, 0 for now (w-54cdf7c768). Only a work thread's reply waits:
   // a message to a person or into a terminal has no row to hold it.
   const canWait = !item.agent && !talkTo?.length && !tagging;
