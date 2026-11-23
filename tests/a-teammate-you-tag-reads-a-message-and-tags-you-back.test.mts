@@ -21,6 +21,7 @@ import { TeamContext } from '../renderer/src/team/people.tsx';
 import { taskWords } from '../renderer/src/team/company.ts';
 import { answerAsRead, goesBackTo } from '../renderer/src/team/reply-tags.ts';
 import { GIVEN_TASK } from '../shared/team-rules.mts';
+import { messageKind } from '../renderer/src/threads/message-kind.ts';
 globalThis.React = React;
 
 const jordan = { id: 'p-jordan', name: 'Jordan Lee', email: '', avatarUrl: null };
@@ -105,6 +106,13 @@ describe('her answer on his thread', () => {
   it('keeps the line when she sent no words, which is then all there is to say', () => {
     expect(answerAsRead('Margaret handed this back.')).toBe('Margaret handed this back.');
     expect(answerAsRead('Margaret handed this back.\n\nYou asked: “X”')).toBe('Margaret handed this back.\n\nYou asked: “X”');
+  });
+  it('is rewritten only where it is drawn, so it still reads as an answer to him and not "To the agent"', () => {
+    const thread = fs.readFileSync(new URL('../renderer/src/components/Thread.tsx', import.meta.url), 'utf8');
+    expect(thread).toMatch(/md\(helperOf\(e\) \? answerAsRead\(e\.text \?\? ''\) : e\.text \?\? ''\)/);
+    const back = 'Margaret handed this back.\n\nYou asked: “@Margaret can you check it?”\n\n@Jordan looks good';
+    expect(messageKind({ text: back }, { helper: true })).toBeNull();
+    expect(messageKind({ text: 'make the headline shorter' }, { helper: true })?.word).toBe('To the agent');
   });
   it('leaves a review and anything that is not a hand-back as they are', () => {
     expect(answerAsRead('Theo reviewed this and it looks good.\n\nShip it')).toBe('Theo reviewed this and it looks good.\n\nShip it');

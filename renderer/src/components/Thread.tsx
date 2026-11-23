@@ -45,6 +45,7 @@ import { laterHint } from '../threads/composer-rules';
 import { chatLayout, newestSaid } from '../team/chat-layout';
 import { DecideContext } from '../team/TeamLists';
 import { ChatFold } from '../team/ChatFold';
+import { answerAsRead } from '../team/reply-tags';
 import { MessageActions, Reactions } from '../team/ChatActions';
 import { DeleteMessage, MessageEditor } from '../team/MessageMore';
 import { EDIT_LAST } from '../team/chat-events';
@@ -586,7 +587,7 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
                   ? <div className="msg-body typed">{typedParts(e.text ?? '').map((p, k, all) => ('embed' in p
                     ? <div key={k} className="typed-embed">{md(p.embed)}</div>
                     : all.length === 1 ? asTyped(p.text) : <span key={k}>{asTyped(p.text)}</span>))}</div>
-                  : <div className="msg-body"><NeedOlder.Provider value={n !== asking}>{md(e.text ?? '')}</NeedOlder.Provider></div>}
+                  : <div className="msg-body"><NeedOlder.Provider value={n !== asking}>{md(helperOf(e) ? answerAsRead(e.text ?? '') : e.text ?? '')}</NeedOlder.Provider></div>}
               </div>
             )}
           {/* WHAT THIS TURN CARRIES, under the last thing it said and above
