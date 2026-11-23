@@ -15,7 +15,7 @@ import { Markdown } from '../../../ui/Markdown';
 import { IconButton, Sheet, SheetHead, SheetRow, SheetSep, T, TopBar, Wall } from '../../../ui/parts';
 import { color, corner, font, size } from '../../../ui/theme';
 
-const label = { fontFamily: font.mono, fontSize: 11, letterSpacing: 0.88, textTransform: 'uppercase' as const, get color() { return color.faint; } };
+const label = () => ({ fontFamily: font.semibold, fontSize: 13, color: color.faint });
 
 export default function RepeatPage() {
   const c = useCloud();
@@ -46,7 +46,7 @@ export default function RepeatPage() {
 
   return (
     <Wall>
-      <TopBar left={<IconButton label="Back" width={34} onPress={back}><Back /></IconButton>} title={<T numberOfLines={1} style={{ fontSize: 15, paddingHorizontal: 6 }}>{rule.title}</T>} />
+      <TopBar left={<IconButton label="Back" onPress={back}><Back /></IconButton>} title={<T numberOfLines={1} style={{ fontSize: 15, paddingHorizontal: 6 }}>{rule.title}</T>} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: size.inset, paddingTop: 22, paddingBottom: 48 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 8 }}>
           <Repeat size={15} tint={color.dim} />
@@ -57,10 +57,10 @@ export default function RepeatPage() {
         </T>
         {rule.waiting && <T style={{ fontSize: 13, lineHeight: 20, color: color.faint, marginTop: 6 }}>Waiting for your computer to take this change.</T>}
 
-        <T style={{ ...label, marginTop: 28, marginBottom: 8 }}>Every run reads</T>
+        <T style={{ ...label(), marginTop: 28, marginBottom: 8 }}>Every run reads</T>
         <Markdown text={rule.body || rule.title} />
 
-        <T style={{ ...label, marginTop: 28, marginBottom: 4 }}>Runs</T>
+        <T style={{ ...label(), marginTop: 28, marginBottom: 4 }}>Runs</T>
         {runs.length === 0 && <T style={{ fontSize: 14, lineHeight: 21, color: color.dim, paddingVertical: 8 }}>It has not run yet.</T>}
         {runs.map((run, i) => {
           const live = run.status === 'open' || run.status === 'claimed';
@@ -76,7 +76,7 @@ export default function RepeatPage() {
 
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 32 }}>
           <Pressable onPress={() => setSheet('when')} accessibilityRole="button"
-            style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1, borderRadius: corner.small, borderColor: color.lineStrong, backgroundColor: pressed ? color.picked : 'transparent' })}>
+            style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, justifyContent: 'center', borderRadius: corner.pill, backgroundColor: pressed ? color.lineStrong : color.picked })}>
             <T style={{ fontSize: 14 }}>Change when</T>
           </Pressable>
           <Pressable onPress={() => setSheet('end')} accessibilityRole="button"

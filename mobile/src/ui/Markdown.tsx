@@ -38,8 +38,8 @@ export interface MessageFiles {
 // The thread's reading type (`.focus-body .markdown`): 16px on 25.6px; a
 // document opened on its own reads at 15 on 24 (`.doc-card .markdown`).
 // The colour is a getter so it is read as the text draws, in the look worn then.
-const BODY: TextStyle = { fontSize: 16, lineHeight: 25.6, get color() { return color.text; } };
-const DOC_BODY: TextStyle = { fontSize: 15, lineHeight: 24, get color() { return color.text; } };
+const BODY: TextStyle = { fontSize: 16, lineHeight: 25.6 };
+const DOC_BODY: TextStyle = { fontSize: 15, lineHeight: 24 };
 // A picture's box and a code span sit on the theme's `--bg-raised`, `color.raised`.
 const WEB = /^https?:/i;
 
@@ -218,7 +218,7 @@ function Media({ src, label }: { src: string; label: string }) {
   const film = FILM.test(src);
   return (
     <View>
-      <Text onPress={() => open(src, files)} onLongPress={() => hold(src, files)} accessibilityRole="link" style={[BODY, { alignSelf: 'flex-start', marginBottom: 6, textDecorationLine: 'underline', textDecorationColor: color.lineStrong }]}>
+      <Text onPress={() => open(src, files)} onLongPress={() => hold(src, files)} accessibilityRole="link" style={[BODY, { color: color.text, alignSelf: 'flex-start', marginBottom: 6, textDecorationLine: 'underline', textDecorationColor: color.lineStrong }]}>
         <MentionIcon kind="media" tint={color.faint} />{label}
       </Text>
       {link && (film
@@ -324,22 +324,20 @@ function Table({ block }: { block: Extract<Block, { kind: 'table' }> }) {
   );
 }
 
-// `.markdown h2, h3` are the site's small capitals; the others are the browser's own sizes.
-const SMALL_CAPS: TextStyle = { fontSize: 12, lineHeight: 19.2, letterSpacing: 0.84, textTransform: 'uppercase', get color() { return color.faint; }, fontFamily: font.semibold };
 const HEADING: Record<number, TextStyle> = {
-  1: { fontSize: 32, lineHeight: 51.2, fontFamily: font.semibold },
-  2: SMALL_CAPS,
-  3: SMALL_CAPS,
-  4: { fontSize: 16, lineHeight: 25.6, fontFamily: font.semibold },
-  5: { fontSize: 13.28, lineHeight: 21.25, fontFamily: font.semibold },
-  6: { fontSize: 10.72, lineHeight: 17.15, fontFamily: font.semibold },
+  1: { fontSize: 24, lineHeight: 31, fontFamily: font.semibold, letterSpacing: -0.5 },
+  2: { fontSize: 19, lineHeight: 26, fontFamily: font.semibold, letterSpacing: -0.2 },
+  3: { fontSize: 17, lineHeight: 24, fontFamily: font.semibold },
+  4: { fontSize: 16, lineHeight: 24, fontFamily: font.semibold },
+  5: { fontSize: 14.5, lineHeight: 22, fontFamily: font.semibold },
+  6: { fontSize: 13.5, lineHeight: 20, fontFamily: font.semibold },
 };
 
-// A document's own headings (`.doc-card h1, h2`).
+// A document's own headings.
 const DOC_HEADING: Record<number, TextStyle> = {
-  1: { fontSize: 23, lineHeight: 36.8, fontFamily: font.semibold, letterSpacing: -0.23 },
-  2: { fontSize: 17, lineHeight: 27.2, fontFamily: font.semibold, letterSpacing: 1.19, textTransform: 'uppercase' },
-  3: { fontSize: 17, lineHeight: 27.2, fontFamily: font.semibold, letterSpacing: 1.19, textTransform: 'uppercase' },
+  1: { fontSize: 24, lineHeight: 31, fontFamily: font.semibold, letterSpacing: -0.5 },
+  2: { fontSize: 19, lineHeight: 26, fontFamily: font.semibold, letterSpacing: -0.2 },
+  3: { fontSize: 17, lineHeight: 24, fontFamily: font.semibold },
   4: { fontSize: 15, lineHeight: 24, fontFamily: font.semibold },
 };
 
@@ -434,7 +432,7 @@ export function Markdown({ text, dir, files, doc = false }: { text: string; dir?
   const media = files?.media;
   const blocks = useMemo(() => messageBlocks(text, { dir, playable: media ? (src) => !!media(src) : undefined }), [text, dir, media]);
   const drawing = useMemo(() => ({
-    files, italics, doc, body: doc ? DOC_BODY : BODY, pictures: picturesIn(blocks),
+    files, italics, doc, body: { ...(doc ? DOC_BODY : BODY), color: color.text }, pictures: picturesIn(blocks),
     quiet: referencedFiles(text, { dir: dir ?? null }).some(isImagePath),
   }), [files, italics, doc, blocks, text, dir]);
   return (
@@ -449,7 +447,7 @@ export function InlineMarkdown({ text, style, numberOfLines, dir, files }: { tex
   const italics = useItalics();
   const spans = useMemo(() => inlineSpans(text, { dir }), [text, dir]);
   return (
-    <Draw.Provider value={{ files, italics, body: BODY, doc: false, pictures: [], quiet: false }}>
+    <Draw.Provider value={{ files, italics, body: { ...BODY, color: color.text }, doc: false, pictures: [], quiet: false }}>
       <T style={style} numberOfLines={numberOfLines}><Words spans={spans} /></T>
     </Draw.Provider>
   );

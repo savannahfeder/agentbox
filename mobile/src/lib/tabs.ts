@@ -7,18 +7,17 @@
 // one module both read is the follow-up that retires this file.
 
 import {
-  belongsInInbox, belongsInProgress, hiddenUntil, inProgressTab, isProposal, notStarted, rowTitle, stillAsksYou, threadsOwedAnAnswer, waitsInLater, waitsThatCanEnd,
+  asideBesides, belongsInInbox, clipToSentence, belongsInProgress, hiddenUntil, inProgressTab, isProposal, notStarted, rowSummary, rowTitle, stillAsksYou, threadsOwedAnAnswer, waitsInLater, waitsThatCanEnd,
 } from '../../../renderer/src/list-rules';
 import { backWords, boardColumns, DEFAULT_DISPLAY, keeps, sentAt, sorted, updatedWords, type Display } from '../../../renderer/src/threads/page-rules';
 import { searchThreads } from '../../../renderer/src/threads/search';
 import { parseQuery, splitHits } from '../../../renderer/src/search';
-import { stamp } from '../../../renderer/src/format';
+import { firstRealLine, stamp } from '../../../renderer/src/format';
 import { isUrgentRow } from '../../../renderer/src/urgent-arrival';
 import { priorityIdOf } from '../../../renderer/src/priority';
 import { toApproveWords, waitingCounts } from '../../../renderer/src/threads-made';
 import { phoneSlug, type phoneView } from '../../../renderer/src/phone-rows';
 import type { ThreadStateWord, WorkItem } from '../../../renderer/src/types';
-import { teammateIdOf } from '../../../shared/teammates.mts';
 import { keepsAgent, type Harness } from './agent-filter';
 import { harnessOf } from '../../../renderer/src/box-filter';
 
@@ -67,41 +66,31 @@ export interface Row {
   priority: 'high' | 'urgent' | null;
   /** "Claude Code" or "Codex", only when a row of the same title runs on the other one. */
   agent: string | null;
+  /** The line the desktop prints under the title, or nothing when it only says the title again. */
+  summary: string;
+  /** Whose row it is when no person wrote it: Claude Code's unless it is marked Codex. */
+  harness: Harness;
   item: WorkItem;
 }
 
-/** The gaps between the inbox's tabs, and before a tab's count; tight when the loose ones do not fit. */
 /** The select bar's button, which says what it closes so it does not read as closing the bar beside Cancel. */
 export const closeWords = (n: number) => (n === 1 ? 'Close 1 thread' : n > 1 ? `Close ${n} threads` : 'Close');
 
-export const TAB_GAP = { loose: 22, tight: 12 };
-export const COUNT_GAP = { loose: 13, tight: 6 };
+/** The gap between the inbox's tabs, and before a tab's count. */
+export const TAB_GAP = 4;
+export const COUNT_GAP = 7;
 
-/**
- * Whether the tabs take their tight gaps. `content` was measured with the gaps
- * `tight` gave it, so it is put back to its loose width before asking whether
- * that fits: the answer does not flip once the tight row fits.
- */
-export function tabsTighten({ view, content }: { view: number; content: number }, tight: boolean, { tabs, counted }: { tabs: number; counted: number }) {
-  if (view <= 0 || content <= 0) return tight;
-  const saved = (tabs - 1) * (TAB_GAP.loose - TAB_GAP.tight) + counted * (COUNT_GAP.loose - COUNT_GAP.tight);
-  return content + (tight ? saved : 0) > view + 1;
+/** The tab words never shrink to fit: the row scrolls. */
+export const TAB_WORDS = { fontSize: 17, count: 13.5 };
+
+/** Where the tab row scrolls so the picked tab sits in its middle, held to the row's two ends. */
+export function tabScrollTo(tab: { x: number; width: number }, { view, content }: { view: number; content: number }) {
+  if (view <= 0 || content <= view) return 0;
+  return Math.round(Math.min(content - view, Math.max(0, tab.x + tab.width / 2 - view / 2)));
 }
 
-/** The smallest the tab words go before the row is left to scroll. */
-export const TABS_SMALLEST = 0.7;
-
-/**
- * How much the tab words shrink so the tight row fits: large text on a narrow
- * phone pushed Done off the edge. Only ever down for one width, so it settles;
- * `measuredAt` is the width it was worked out for, and a new width starts over.
- */
-export function tabsScale({ view, content }: { view: number; content: number }, tight: boolean, now: { scale: number; measuredAt: number }) {
-  if (view <= 0 || content <= 0) return now;
-  const from = now.measuredAt === view ? now.scale : 1;
-  if (!tight || content <= view + 1) return { scale: from, measuredAt: view };
-  return { scale: Math.max(TABS_SMALLEST, Math.floor(from * (view / content) * 100) / 100), measuredAt: view };
-}
+/** Whether a sideways row has scrolled past its left edge (iOS bounces below zero). */
+export const moreToTheLeft = ({ x }: { x: number }) => x > 1;
 
 /** Whether a sideways row runs on past its right edge (a 1px slack for rounding). */
 export const moreToTheRight = ({ view, content, x }: { view: number; content: number; x: number }) =>
@@ -114,6 +103,17 @@ const DELIVERED_THROUGH = 0;
 
 /** The moment a thread's row is dated by, in the list and in search: when it was closed, else when you last wrote. */
 export const rowTime = (i: WorkItem): number => (i.status === 'done' ? i.wrote?.status?.ts ?? i.updatedAt : sentAt(i));
+
+/** The line under a row's title. The desktop reads title and summary as one sentence; the phone sets them on two lines, so the tail of the title's own sentence gives way to what the agent last told you. */
+function summaryUnder(i: WorkItem, tab: TabId): string {
+  const view = tab === 'done' ? 'done' : 'inbox';
+  const whole = asideBesides(rowTitle(i), rowSummary(i, view)) ?? '';
+  if (whole === rowSummary({ ...i, title: '' }, view)) return whole;
+  // The mark that ended the title's sentence is left at the front of the cut.
+  const said = whole.replace(/^[.!?…]+(\s+|$)/u, '');
+  if (!/^[\p{Ll},;:]/u.test(said)) return said;
+  return clipToSentence(firstRealLine(i.note ?? ''));
+}
 
 export function phoneTabs(view: View, now = Date.now()): Record<TabId, Row[]> {
   const items: WorkItem[] = view.items;
@@ -158,6 +158,7 @@ export function phoneTabs(view: View, now = Date.now()): Record<TabId, Row[]> {
     when: (tab === 'snoozed' && backWords(i, now)) || updatedWords(rowTime(i), now), running: live.has(i.id), cloud: inCloud.has(i.id),
     held: notStarted(i), toApprove: toApproveWords(toApprove.get(`${i.product}/${i.id}`)), queued: tab !== 'snoozed' && queued.has(i.id) && !live.has(i.id) && !stranded.has(i.id), away: stranded.has(i.id), item: i,
     priority: ((p) => (p === 'high' || p === 'urgent' ? p : null))(priorityIdOf(i.priority)), agent: agentOf(i),
+    summary: summaryUnder(i, tab), harness: harnessOf(i),
   });
   const drawn = (list: WorkItem[], tab: TabId) => sorted(list, DEFAULT_DISPLAY.inbox, tab, order).map((i) => row(i, tab));
   return { inbox: drawn(inbox, 'inbox'), progress: drawn(progress, 'progress'), snoozed: drawn(snoozed, 'snoozed'), done: drawn(done, 'done') };
@@ -180,16 +181,15 @@ export function shownTabs(tabs: Record<TabId, Row[]>, display: Display, now: num
  * would draw with no filter on. `above` is the rows drawn over the list that no
  * filter hides (mentions, questions, repeating tasks).
  */
-export function filterCount({ rows, whole, mineOnly = false, above = 0, board = null, wholeBoard = null }: {
-  rows: Pick<Row, 'item'>[]; whole: Pick<Row, 'item'>[]; mineOnly?: boolean; above?: number;
+export function filterCount({ rows, whole, above = 0, board = null, wholeBoard = null }: {
+  rows: Pick<Row, 'item'>[]; whole: Pick<Row, 'item'>[]; above?: number;
   board?: { rows: unknown[] }[] | null; wholeBoard?: { rows: unknown[] }[] | null;
 }) {
   if (board && wholeBoard) {
     const cards = (b: { rows: unknown[] }[]) => b.reduce((n, c) => n + c.rows.length, 0);
     return { shown: cards(board), total: cards(wholeBoard) };
   }
-  const counted = (list: Pick<Row, 'item'>[]) => (mineOnly ? list.filter((r) => !teammateIdOf(r.item)) : list).length;
-  return { shown: counted(rows) + above, total: counted(whole) + above };
+  return { shown: rows.length + above, total: whole.length + above };
 }
 
 /** The board, column by column, as the site draws it (page-rules.ts `boardColumns`). */

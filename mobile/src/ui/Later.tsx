@@ -3,7 +3,7 @@
 // already put off. And the box a time is typed into, which Send later on a new
 // thread uses too.
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
+import { Platform, Pressable, TextInput, View } from 'react-native';
 import { parseWhen } from '../../../renderer/src/format';
 import { laterRows, typedLater, typedLine, type LaterRow } from '../lib/later';
 import { Sheet, SheetHead, SheetRow, SheetSep, T } from './parts';
@@ -13,7 +13,7 @@ import { color, corner, font } from './theme';
 export function TypingSheet({ open, close, children }: { open: boolean; close: () => void; children: React.ReactNode }) {
   return (
     <Sheet open={open} close={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ gap: 1 }}>{children}</KeyboardAvoidingView>
+      <View style={{ gap: 1 }}>{children}</View>
     </Sheet>
   );
 }
@@ -32,10 +32,10 @@ export function TimeBox({ value, onChange, placeholder, onSubmit, line, onLine, 
       {lead}
       <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={color.faint}
         returnKeyType="done" onSubmitEditing={onSubmit} autoCorrect={false} autoCapitalize="none" accessibilityLabel="A time, in words"
-        style={[{ flex: 1, minWidth: 110, height: 40, paddingHorizontal: 10, borderWidth: 1, borderRadius: corner.small, borderColor: color.line, backgroundColor: color.field, fontFamily: font.regular, fontSize: 15, color: color.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
+        style={[{ flex: 1, minWidth: 110, height: 40, paddingHorizontal: 10, borderRadius: corner.small, backgroundColor: color.field, fontFamily: font.regular, fontSize: 15, color: color.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
       {line && (
         <Pressable disabled={!ok || !onLine} onPress={onLine} accessibilityRole={ok ? 'button' : 'text'} hitSlop={8}
-          style={[{ flexShrink: 1 }, ok && { minHeight: 32, paddingHorizontal: 10, paddingVertical: 6, justifyContent: 'center', borderWidth: 1, borderRadius: corner.small, borderColor: color.lineStrong }]}>
+          style={[{ flexShrink: 1 }, ok && { minHeight: 32, paddingHorizontal: 10, paddingVertical: 6, justifyContent: 'center', borderRadius: corner.small, backgroundColor: color.fill }]}>
           <T style={{ fontFamily: font.mono, fontSize: 12, color: line.tone === 'unread' ? color.faint : ok ? color.text : color.dim, fontStyle: line.tone === 'ok' ? 'normal' : 'italic' }}>{line.text}</T>
         </Pressable>
       )}

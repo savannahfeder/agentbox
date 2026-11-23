@@ -1,16 +1,14 @@
-// A new thread, a whole page as the phone layout draws it (phone.css `.tc-card`):
-// a cross and the page's name, Send and its Send later caret at the right, and
-// the form (ui/NewThreadForm.tsx) under them.
+// A new thread, a whole page: a cross and the page's name, then the form
+// (ui/NewThreadForm.tsx), which opens on the message and sends from its foot.
 import { Redirect } from 'expo-router';
 import { router } from '../lib/router';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { screenGate } from '../lib/thread-gate';
 import { useCloud } from '../state/cloud';
 import { Cross } from '../ui/icons';
 import { NewThreadFields, NewThreadFoot, NewThreadSheets, SendButtons, useNewThread } from '../ui/NewThreadForm';
-import { footRoom, IconButton, T, TopBar, Wall } from '../ui/parts';
-import { font } from '../ui/theme';
+import { footRoom, IconButton, TopBar, Wall } from '../ui/parts';
 
 export default function NewThread() {
   const c = useCloud();
@@ -23,16 +21,13 @@ export default function NewThread() {
 
   return (
     <Wall>
-      <TopBar
-        left={<IconButton label="Close" onPress={close}><Cross /></IconButton>}
-        title={<T style={{ fontFamily: font.medium, fontSize: 19, letterSpacing: -0.19, paddingLeft: 4 }}>New thread</T>}
-        right={<View style={{ marginRight: 12 }}><SendButtons form={form} /></View>}
-      />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <TopBar left={<IconButton label="Close" onPress={close}><Cross /></IconButton>} title="New thread" />
+      {/* A permission card floats over the foot; the chips and Send stay above it. */}
+      <KeyboardAvoidingView style={{ flex: 1, paddingBottom: c.approvalRoom ? Math.max(0, c.approvalRoom + 6 - footRoom(inset)) : 0 }} behavior="padding">
         <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
           <NewThreadFields form={form} />
         </ScrollView>
-        <NewThreadFoot form={form} foot={footRoom(inset)} />
+        <NewThreadFoot form={form} foot={footRoom(inset)} send={<SendButtons form={form} />} />
       </KeyboardAvoidingView>
       <NewThreadSheets form={form} now={c.now} />
     </Wall>
