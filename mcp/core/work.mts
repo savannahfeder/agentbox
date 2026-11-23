@@ -252,10 +252,12 @@ export function herRow(item: Pick<WorkItem, 'labels' | 'routed'> | null | undefi
   return !!item!.routed || !labels.some((l) => String(l).startsWith('repeat:') || String(l).startsWith('teammate:'));
 }
 
-export function saidToClose(item: Pick<WorkItem, 'answer' | 'body' | 'title'> | null | undefined, words: unknown): boolean {
+export function saidToClose(item: (Pick<WorkItem, 'answer' | 'body' | 'title'> & { wrote?: WorkItem['wrote'] }) | null | undefined, words: unknown): boolean {
   const quote = plainly(words).replace(/^["'\s]+|["'.,!?\s]+$/g, '');
   if (quote.length < 4) return false;
-  return [item?.answer, item?.body, item?.title].some((t) => plainly(t).includes(quote));
+  // Only what the person wrote: a title a shared link gave the thread is not their say-so.
+  const theirs = (f: 'answer' | 'body' | 'title') => !item?.wrote || item.wrote[f]?.source === 'founder';
+  return (['answer', 'body', 'title'] as const).some((f) => theirs(f) && plainly(item?.[f]).includes(quote));
 }
 
 // A THREAD THEY ASKED FOR STARTS WHEN IT IS FILED: the filing quotes their

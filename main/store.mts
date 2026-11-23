@@ -152,6 +152,8 @@ export interface ComposeInput {
   fromPhone?: unknown;
   voice?: unknown;
   forAgent?: unknown;
+  /** The title is someone else's words (a shared link's file), kept on the app's line and never as the person's. */
+  outsiderTitle?: boolean;
 }
 
 export interface RepeatInput {
@@ -938,7 +940,7 @@ export class Store {
     return this.modules.workItemsDisk.updateWorkItem(this.productDir(slug), id, allowed, { source: 'founder' });
   }
 
-  composeItem(slug: string, { id = null, title, body, kind = 'directive', priority = 0, labels, runAt, start, engine, model, effort, assignee, due, people, visibility, visibleTo, blockedBy, fromPhone, voice, forAgent, ask }: ComposeInput) {
+  composeItem(slug: string, { id = null, title, body, kind = 'directive', priority = 0, labels, runAt, start, engine, model, effort, assignee, due, people, visibility, visibleTo, blockedBy, fromPhone, voice, forAgent, ask, outsiderTitle = false }: ComposeInput) {
     const { workItemsDisk } = this.modules;
     const dir = this.productDir(slug);
     // The 'founder' label is the human-in-the-loop marker: only items the
@@ -963,7 +965,7 @@ export class Store {
     // A runAt sent with the compose is "send later": the item exists now and
     // starts then, which is why it rides in with her content rather than after.
     const contentPatch = {
-      title,
+      ...(outsiderTitle ? {} : { title }),
       ...(body ? { body } : {}),
       ...(voice ? { voice } : {}),
       ...(forAgent ? { forAgent } : {}),

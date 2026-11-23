@@ -56,12 +56,15 @@ export function whereSaid(place: NotePlace | null | undefined): string {
 
 export interface BroughtIn { product: string; id: string; src: string }
 
-export async function bringSharedFile({ token, product, read, productDir, compose }: {
+type LinkNote = { name: string; file: string; text: string; place?: NotePlace };
+
+export async function bringSharedFile({ token, product, read, productDir, compose, note }: {
   token: string;
   product: string;
   read: (token: string) => Promise<{ file: SharedLinkFile; bytes: Buffer; comments?: FileLinkComment[] }>;
   productDir: string;
-  compose: (fields: { title: string; body: string; start: 'later' }) => { id: string } | null | undefined;
+  compose: (fields: { title: string; body: string; start: 'later'; outsiderTitle: true }) => { id: string } | null | undefined;
+  note: (id: string, words: string, comment: LinkNote | null) => unknown;
 }): Promise<BroughtIn> {
   const { file, bytes, comments = [] } = await read(token);
   // Through a file rather than base64, since a film is up to 200 MB.
@@ -77,11 +80,18 @@ export async function bringSharedFile({ token, product, read, productDir, compos
   if (!saved) throw new Error('This file could not be saved.');
   const who = oneLine(file.ownerName ?? '') || 'Someone';
   const shown = saved.image ? `![${saved.name}](${saved.rel})` : `[${saved.name}](${saved.rel})`;
+  // Their own message holds no word a stranger chose: the gates that need the
+  // person's words read it. The title, the sharer and the comments are the
+  // link's, as notes, the way a comment made later comes in.
   // The link stays off the message: a person's own message draws no markdown link, and a raw one fills it.
-  const said = comments.map((c) => `- ${oneLine(`${c.byName}${whereSaid(c.place)}`)}: ${oneLine(c.text)}`);
-  const body = [`${who} shared this with me.`, '', shown, ...(said.length ? ['', 'Comments on the link:', ...said] : [])].join('\n');
+  const body = ['Shared with me by its link.', '', shown].join('\n');
   // Written down and not begun, so no agent starts on it until they write.
-  const made = compose({ title: oneLine(sharedFileTitle(file)), body, start: 'later' });
+  const made = compose({ title: oneLine(sharedFileTitle(file)), body, start: 'later', outsiderTitle: true });
   if (!made?.id) throw new Error('The thread for this file could not be made.');
+  note(made.id, oneLine(`${who} shared ${saved.name} by its link.`), null);
+  for (const c of comments) {
+    const text = oneLine(c.text);
+    note(made.id, oneLine(`${c.byName} commented on ${saved.name}${whereSaid(c.place)}. "${text}"`), { name: oneLine(c.byName), file: saved.name, text, ...(c.place ? { place: c.place } : {}) });
+  }
   return { product, id: made.id, src: saved.rel };
 }

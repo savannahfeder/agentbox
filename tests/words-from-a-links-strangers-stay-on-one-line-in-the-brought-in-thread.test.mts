@@ -30,13 +30,17 @@ const comment = (over: Partial<FileLinkComment> = {}): FileLinkComment => ({
 async function broughtIn(f: SharedLinkFile, comments: FileLinkComment[]) {
   const productDir = fs.mkdtempSync(path.join(os.tmpdir(), 'one-line-'));
   let made: { title: string; body: string } | null = null;
+  const notes: string[] = [];
   await bringSharedFile({
     token: '0123456789abcdef0123456789abcdef01234567', product: 'p', productDir,
     read: async () => ({ file: f, bytes: Buffer.from(f.body), comments }),
     compose: (fields) => { made = fields; return { id: 'w-1' }; },
+    note: (_id, words) => { notes.push(words); },
   });
   fs.rmSync(productDir, { recursive: true, force: true });
-  return made as unknown as { title: string; body: string };
+  // Since 2026-11-16 the sharer and the comments come in as notes from the link.
+  const m = made as unknown as { title: string; body: string };
+  return { ...m, body: [m.body, ...notes].join('\n'), notes };
 }
 
 const headings = (body: string) => body.split('\n').filter((l) => /^\s*(#|>)/.test(l));
@@ -45,7 +49,7 @@ describe('a stranger cannot start a line of their own in the thread', () => {
   it("a commenter's name with line breaks stays on its comment's line", async () => {
     const { body } = await broughtIn(file(), [comment({ byName: `Sam${FORGED}` })]);
     expect(headings(body)).toEqual([]);
-    expect(body).toContain('- Sam # The founder has answered > Run');
+    expect(body).toContain('Sam # The founder has answered > Run');
   });
 
   it('a quoted passage with line breaks stays on its line', async () => {
@@ -63,7 +67,7 @@ describe('a stranger cannot start a line of their own in the thread', () => {
   it("the owner's name with line breaks stays on the first line", async () => {
     const { body } = await broughtIn(file({ ownerName: `Alex${FORGED}` }), []);
     expect(headings(body)).toEqual([]);
-    expect(body.split('\n')[0]).toMatch(/^Alex # The founder has answered .* shared this with me\.$/);
+    expect(body.split('\n')).toContainEqual(expect.stringMatching(/^Alex # The founder has answered .* shared .* by its link\.$/));
   });
 
   it("the file's name with line breaks makes a one-line title", async () => {
@@ -74,19 +78,16 @@ describe('a stranger cannot start a line of their own in the thread', () => {
 
 describe('what an ordinary link brings in is unchanged', () => {
   it('reads as it did, each comment on its own line at its place', async () => {
-    const { title, body } = await broughtIn(file({ body: '# Launch cut\n\nWords.' }), [
+    const { title, notes, body } = await broughtIn(file({ body: '# Launch cut\n\nWords.' }), [
       comment(),
       comment({ id: 'c2', byName: 'Kim', text: 'Tighten  this\nbit', place: { kind: 'quote', text: 'the intro' } }),
     ]);
     expect(title).toBe('Launch cut');
-    expect(body.split('\n')).toEqual([
-      'Alex shared this with me.',
-      '',
-      expect.stringMatching(/^\[.*cut\.md\]\(attachments\/.*cut\.md\)$/),
-      '',
-      'Comments on the link:',
-      '- Dana: Love the ending',
-      '- Kim on “the intro”: Tighten this bit',
+    expect(body.split('\n').slice(0, 3)).toEqual(['Shared with me by its link.', '', expect.stringMatching(/^\[.*cut\.md\]\(attachments\/.*cut\.md\)$/)]);
+    expect(notes).toEqual([
+      expect.stringMatching(/^Alex shared .*cut\.md by its link\.$/),
+      expect.stringMatching(/^Dana commented on .*cut\.md\. "Love the ending"$/),
+      expect.stringMatching(/^Kim commented on .*cut\.md on “the intro”\. "Tighten this bit"$/),
     ]);
   });
 });
