@@ -4662,9 +4662,9 @@ export class Supervisor {
     const ranClean = session?.result != null && !session.resultIsError;
     const carried = this.carriedThrough(item, session);
     const nonAnswer = !command && endedOnANonAnswer(session);
-    const finished = ranClean && (command || (!nonAnswer && this.spokeOnTheRow(item, carried)));
+    const finished = ranClean && (command || this.spokeOnTheRow(item, carried));
     // Handed back by the cloud: run again here, whatever it wrote on the row.
-    if (finished && !session.handedBack) {
+    if (finished && !nonAnswer && !session.handedBack) {
       delete this._deliveryAttempts[key];
       this._saveState();
       // AND WRITE IT ON THE ITEM, not only in here. This memory is invisible to
