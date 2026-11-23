@@ -95,9 +95,9 @@ export function CommentBox({ owner, helping, replyTo = null, notes = 0, draft, s
     if (open && drawn.current) field.current?.focus();
     drawn.current = true;
   }, [open]);
-  const box = helping ? `Write to ${owner}'s agent` : `Reply to ${owner}`;
   const tags = useReplyTags({ on: !!replyTo, text: draft, setText: setDraft, input: field, people: replyTo ? [replyTo] : [] });
   const back = goesBackTo(draft, replyTo);
+  const box = helping && !back ? `Write to ${owner}'s agent` : `Reply to ${owner}`;
   if (!open) {
     const said = foldedReply(draft);
     return (

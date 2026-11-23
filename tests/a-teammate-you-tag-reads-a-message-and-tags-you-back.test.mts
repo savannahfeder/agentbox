@@ -56,6 +56,12 @@ describe('her reply box', () => {
     expect(box('@Jordan looks good on my phone')).toContain('Send to Jordan');
     expect(box('@Jordan looks good on my phone')).not.toContain("Goes to Jordan's agent.");
   });
+  // Round two, both testers: "The box is labeled Write to Dana's agent while the button says Send to Dana."
+  it('is labelled as a reply to him while it tags him', () => {
+    const html = (draft: string) => inTeam(h(CommentBox, { owner: 'Jordan', helping: true, replyTo: jordan, draft, setDraft() {}, sending: false, onSend() {}, open: true, onOpen() {}, onFold() {} }));
+    expect(html('@Jordan looks good')).toContain('aria-label="Reply to Jordan"');
+    expect(html('make the headline shorter')).toContain('aria-label="Write to Jordan&#x27;s agent"');
+  });
   it('still goes to his agent without the tag', () => {
     expect(box('make the headline shorter')).toContain("Goes to Jordan's agent.");
     expect(box('make the headline shorter')).not.toContain('Send to Jordan');
