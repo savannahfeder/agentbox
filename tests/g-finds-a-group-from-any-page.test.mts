@@ -82,8 +82,10 @@ describe('the key', () => {
     const block = app.slice(g, app.indexOf("if (typeof goMeans === 'object')", g));
     for (const gate of ['roomsUi.findGroup', '!roomsUi.dialogOpen', '!modal', '!inInput', '!e.metaKey', '!e.ctrlKey', '!e.altKey']) expect(block).toContain(gate);
   });
-  it('is read after Settings has taken the keyboard', () => {
-    expect(app.lastIndexOf('if (settingsOpen) return;', g)).toBeGreaterThan(0);
+  // G then a letter leaves Settings for a page; G alone there opens nothing.
+  it('opens nothing over Settings', () => {
+    const block = app.slice(g, app.indexOf("if (typeof goMeans === 'object')", g));
+    expect(block).toContain('settingsOpen || connectionsShown || filesShown ? null : roomsUi.findGroup');
   });
   it('does nothing while Groups is off', () => {
     expect(hook).toContain('findGroup: live ? findGroup : null');

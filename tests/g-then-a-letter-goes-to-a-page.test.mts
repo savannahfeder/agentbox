@@ -10,7 +10,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
-import { goToKey, pageForKey, goKeyHint, GO_TO, GO_WAITS_MS } from '../renderer/src/go-to-keys';
+import { boardColumnStart, goesToTab, goToKey, pageForKey, goKeyHint, GO_TO, GO_WAITS_MS } from '../renderer/src/go-to-keys';
 import { Palette } from '../renderer/src/components/Palette';
 import { StrayLetters } from '../renderer/src/stray-letters';
 
@@ -59,6 +59,25 @@ describe('what a key means to the go-to sequence', () => {
     for (const k of ['i', 'h', 'j', 'Enter']) expect(press(k)).toBe('pass');
   });
 
+  it('Later and Done are In progress with a team on, where they are its columns', () => {
+    expect(goesToTab('later', { team: false })).toBe('snoozed');
+    expect(goesToTab('done', { team: false })).toBe('done');
+    expect(goesToTab('later', { team: true })).toBe('progress');
+    expect(goesToTab('done', { team: true })).toBe('progress');
+    expect(goesToTab('inbox', { team: true })).toBe('inbox');
+    expect(goesToTab('files', { team: false })).toBeNull();
+  });
+
+  it('on the board, the first card of the column, counted the way J walks', () => {
+    const col = (state: string, n: number, headers = 0) => ({ state, rows: [...Array(headers).fill({}), ...Array(n).fill({ item: {} })] });
+    const board = [col('waiting', 3, 1), col('running', 2), col('scheduled', 0), col('done', 4, 2)];
+    expect(boardColumnStart(board, 'inbox')).toBe(0);
+    expect(boardColumnStart(board, 'progress')).toBe(3);
+    expect(boardColumnStart(board, 'done')).toBe(5);
+    expect(boardColumnStart(board, 'later')).toBeNull();
+    expect(boardColumnStart(board, 'files')).toBeNull();
+  });
+
   it('gives every page its own letter', () => {
     const letters = Object.values(GO_TO);
     expect(new Set(letters).size).toBe(letters.length);
@@ -99,26 +118,37 @@ describe('a quick G then a letter is not taken for typing', () => {
 describe('the app answers it', () => {
   const HANDLER = app.indexOf('    const onKey = (e: KeyboardEvent) => {');
   const seq = app.indexOf('const goMeans = goToKey(', HANDLER);
-  it('above every page that keeps its own keys, and below ⌘K and Settings', () => {
-    expect(seq).toBeGreaterThan(app.indexOf("setModal((m) => (m === 'palette' ? null : 'palette'));", HANDLER));
-    expect(seq).toBeGreaterThan(app.indexOf('if (settingsOpen) return;', HANDLER));
-    for (const page of ['if (roomShown && e.key', 'if (teammatesShown && e.key', 'if (connectionsShown && e.key', 'if (filesShown && e.key', '      if (focused) {']) {
+  // Both testers pressed G then I on Settings > Shortcuts, reading the keys, and stayed there.
+  it('above every page that keeps its own keys, Settings and the sign-in page included', () => {
+    expect(seq).toBeGreaterThan(app.indexOf('if (signInGateRef.current) return;', HANDLER));
+    for (const page of ['if (settingsOpen) return;', 'if (newProject) {', 'if (roomShown && e.key', 'if (teammatesShown && e.key', 'if (connectionsShown && e.key', 'if (filesShown && e.key', '      if (focused) {']) {
       expect(seq, page).toBeLessThan(app.indexOf(page, HANDLER));
     }
   });
 
   it('not while typing, over a card, with a modifier, or while letters are still going into a box', () => {
     const free = app.slice(seq, app.indexOf('});', seq));
-    for (const gate of ['!inInput', '!modal', '!roomsUi.dialogOpen', '!e.metaKey', '!e.ctrlKey', '!e.altKey', '!waitingKey.current', '!chatWaiting.current', 'typedIntoBoxAt.current >= STILL_TYPING_MS', 'nowhereAt.current >= STILL_TYPING_MS']) {
+    for (const gate of ['!inInput', '!newProject', '!roomsUi.dialogOpen', '!e.metaKey', '!e.ctrlKey', '!e.altKey', '!waitingKey.current', '!chatWaiting.current', 'typedIntoBoxAt.current >= STILL_TYPING_MS', 'nowhereAt.current >= STILL_TYPING_MS']) {
       expect(free, gate).toContain(gate);
     }
   });
 
+  // A tester left a reply with Escape, pressed G then H, and the H went into the reply.
+  it('with a reply box open and the caret out of it, as the other keys are', () => {
+    expect(app.slice(seq, app.indexOf('});', seq))).toContain("(!modal || modal === 'reply')");
+  });
+
   it('goes the way ⌘K goes, and only to pages that are there', () => {
     const go = app.slice(app.indexOf('const goToPage = (page: GoPage)'), app.indexOf('const goToPageNow'));
-    for (const call of ["if (homeOn) goHome();", "openView('inbox')", "openView('progress')", "if (!teamTabs) openView('snoozed')", "if (!teamTabs) openView('done')", 'if (roomsUi.live) roomsUi.openTab();', 'openFiles(null)', 'openConnectionsPage(null)', "if (teammatesUi.live) teammatesUi.go('team');"]) {
+    for (const call of ["if (modal === 'reply') setModal(null);", 'setSettingsOpen(false); setSettingsPane(null);', 'const tab = goesToTab(page, { team: !!teamTabs });', 'openView(tab);', "if (homeOn) goHome();", 'if (roomsUi.live) roomsUi.openTab();', 'openFiles(null)', 'openConnectionsPage(null)', "if (teammatesUi.live) teammatesUi.go('team');"]) {
       expect(go, call).toContain(call);
     }
+  });
+
+  it('on the board, lands on the first card of the column it names', () => {
+    const go = app.slice(app.indexOf('const goToPage = (page: GoPage)'), app.indexOf('const goToPageNow'));
+    expect(go).toContain('const card = boardCols ? boardColumnStart(boardCols, page) : null;');
+    expect(go).toContain('if (card !== null) setSelected(card);');
   });
 
   it('G alone still finds a group, or the chat search on Teammates, once no letter came', () => {

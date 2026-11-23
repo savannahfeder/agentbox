@@ -60,7 +60,7 @@ import { continueStart } from './threads/continue-thread';
 import { OpenTeammateThread } from './threads/ContinuedFrom';
 import { handOffStart, joinNames, laterHint, replyWaitsUntil, taskHandOff, tabAfterSending, writingMovesToTheDialog, projectsOffered, projectOnScreen, teammates } from './threads/composer-rules';
 import { keyOnAnOpenThread, keyOnTheList, rowKey as actsOnARow, replyingTo, screenJustChanged, aWordFollows, HELD_AFTER_A_CHANGE, NOWHERE_TO_TYPE, STILL_TYPING_MS, WORD_FOLLOWS_MS } from './reply-keys';
-import { goToKey, GO_WAITS_MS, type GoPage } from './go-to-keys';
+import { boardColumnStart, goesToTab, goToKey, GO_WAITS_MS, type GoPage } from './go-to-keys';
 import { chosenNames, whoSees } from './threads/summary-rules';
 import { shownToPeople } from '../../shared/thread-cards.mts';
 import { SEEN_SENT } from '../../shared/phone-settings.mts';
@@ -5875,11 +5875,15 @@ export default function App() {
   // A G waiting for the letter that names a page (go-to-keys.ts).
   const goWaits = useRef<{ at: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const goToPage = (page: GoPage): void => {
-    if (page === 'home') { if (homeOn) goHome(); }
-    else if (page === 'inbox') openView('inbox');
-    else if (page === 'progress') openView('progress');
-    else if (page === 'later') { if (!teamTabs) openView('snoozed'); }
-    else if (page === 'done') { if (!teamTabs) openView('done'); }
+    if (modal === 'reply') setModal(null);
+    setSettingsOpen(false); setSettingsPane(null);
+    const tab = goesToTab(page, { team: !!teamTabs });
+    if (tab) {
+      const card = boardCols ? boardColumnStart(boardCols, page) : null;
+      openView(tab);
+      if (card !== null) setSelected(card);
+    }
+    else if (page === 'home') { if (homeOn) goHome(); }
     else if (page === 'groups') { if (roomsUi.live) roomsUi.openTab(); }
     else if (page === 'files') openFiles(null);
     else if (page === 'connections') openConnectionsPage(null);
@@ -5926,6 +5930,37 @@ export default function App() {
       // the shift key cancelling the thing it was helping her type.
       if (!HOLDS_A_KEY.has(e.key) && e.key !== 'z' && e.key !== 'Z') undoAskRef.current = null;
       if (!HOLDS_A_KEY.has(e.key) && e.key !== 'o' && e.key !== 'O') oWaits.current = null;
+      // A DOCUMENT IS A TEXT FIELD TOO. The pane's markdown is a
+      // contenteditable, so without this every letter she types into a file is
+      // also a shortcut: E closes the task, S schedules it.
+      const target = e.target as HTMLElement;
+      const inInput = target?.tagName === 'TEXTAREA' || target?.tagName === 'INPUT' || !!target?.isContentEditable;
+      // G THEN A LETTER GOES TO A PAGE, from every page, Settings included. Not
+      // while words are still arriving: a fast typist's letters can land
+      // before the box they are meant for has the keyboard. An open reply box
+      // with the caret out of it is not typing.
+      const goMeans = goToKey({
+        armedAt: goWaits.current?.at ?? null, key: e.key, now: Date.now(), repeat: e.repeat,
+        free: !inInput && (!modal || modal === 'reply') && !newProject && !roomsUi.dialogOpen && !e.metaKey && !e.ctrlKey && !e.altKey
+          && !waitingKey.current && !chatWaiting.current
+          && Date.now() - typedIntoBoxAt.current >= STILL_TYPING_MS && Date.now() - nowhereAt.current >= STILL_TYPING_MS,
+      });
+      if (goMeans !== 'pass') { clearTimeout(goWaits.current?.timer); goWaits.current = null; }
+      if (goMeans === 'arm') {
+        e.preventDefault();
+        // G on its own still does what it did here, once no letter followed.
+        const box = teammatesShown ? document.querySelector<HTMLInputElement>('.cx-search input') : null;
+        const alone = box ? () => box.focus() : settingsOpen || connectionsShown || filesShown ? null : roomsUi.findGroup;
+        const screen = screenWas.current;
+        const w: { at: number; timer: ReturnType<typeof setTimeout> } = { at: Date.now(), timer: setTimeout(() => {
+          if (goWaits.current !== w) return;
+          goWaits.current = null;
+          if (screenWas.current === screen) alone?.();
+        }, GO_WAITS_MS) };
+        goWaits.current = w;
+        return;
+      }
+      if (typeof goMeans === 'object') { e.preventDefault(); goToPageNow.current(goMeans.go); return; }
       // Settings is a SCREEN, not a modal over the list, so every key that acts
       // on the list behind it would act on something she cannot see. It owns
       // the keyboard while it is up; esc (handled inside it) is the way out.
@@ -5936,11 +5971,6 @@ export default function App() {
         if (e.key === 'Escape') { e.preventDefault(); setNewProject(false); }
         return;
       }
-      // A DOCUMENT IS A TEXT FIELD TOO. The pane's markdown is a
-      // contenteditable, so without this every letter she types into a file is
-      // also a shortcut: E closes the task, S schedules it.
-      const target = e.target as HTMLElement;
-      const inInput = target?.tagName === 'TEXTAREA' || target?.tagName === 'INPUT' || !!target?.isContentEditable;
       // Not under the walk's own screens: they are opaque and cover the
       // window, so the palette this opened was drawn where nobody could see it,
       // and the Escape after it closed that rather than anything visible. The
@@ -5954,31 +5984,6 @@ export default function App() {
         setModal((m) => (m === 'palette' ? null : 'palette'));
         return;
       }
-      // G THEN A LETTER GOES TO A PAGE, from every page the keys reach. Not
-      // while words are still arriving: a fast typist's letters can land
-      // before the box they are meant for has the keyboard.
-      const goMeans = goToKey({
-        armedAt: goWaits.current?.at ?? null, key: e.key, now: Date.now(), repeat: e.repeat,
-        free: !inInput && !modal && !roomsUi.dialogOpen && !e.metaKey && !e.ctrlKey && !e.altKey
-          && !waitingKey.current && !chatWaiting.current
-          && Date.now() - typedIntoBoxAt.current >= STILL_TYPING_MS && Date.now() - nowhereAt.current >= STILL_TYPING_MS,
-      });
-      if (goMeans !== 'pass') { clearTimeout(goWaits.current?.timer); goWaits.current = null; }
-      if (goMeans === 'arm') {
-        e.preventDefault();
-        // G on its own still does what it did here, once no letter followed.
-        const box = teammatesShown ? document.querySelector<HTMLInputElement>('.cx-search input') : null;
-        const alone = box ? () => box.focus() : connectionsShown || filesShown ? null : roomsUi.findGroup;
-        const screen = screenWas.current;
-        const w: { at: number; timer: ReturnType<typeof setTimeout> } = { at: Date.now(), timer: setTimeout(() => {
-          if (goWaits.current !== w) return;
-          goWaits.current = null;
-          if (screenWas.current === screen) alone?.();
-        }, GO_WAITS_MS) };
-        goWaits.current = w;
-        return;
-      }
-      if (typeof goMeans === 'object') { e.preventDefault(); goToPageNow.current(goMeans.go); return; }
       const toastsO = oIsTheToasts(e.key, toast, sentAt.current, Date.now(), lastToast.current);
       // A ROOM OWNS THE KEYBOARD WHILE IT IS OPEN, as Settings does: the list
       // behind it is not on the screen. Escape goes back to the threads and

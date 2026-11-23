@@ -136,7 +136,7 @@ const HANDLED = {
   // the summary inside a thread, so the page taught one letter for two
   // different things and an office manager testing the app met both inside a
   // minute. One meaning per letter: L is later.
-  'L': [[focused, "e.key === 'l' || e.key === 'L') openSnooze(focused)"], [list, "case 'l': case 'L':"]],
+  'L': [[focused, "e.key === 'l' || e.key === 'L') openSnooze(focused)"], [list, "case 'l': case 'L':"], [goKeys, "later: 'L'"]],
   'Z': [[focused, "e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); }"], [list, "case 'z': case 'Z': e.preventDefault(); undo(); break;"]],
   '⌘A': [
     [chords, "e.key.toLowerCase() === 'a' && !inInput && !modal"],
@@ -161,11 +161,13 @@ const HANDLED = {
 
   // --- going to a page (w-e3ad11d8e3): G then a letter, read off go-to-keys.ts ---
   'G': [[chords, 'const goMeans = goToKey('], [chords, 'goToPageNow.current(goMeans.go);'], [goKeys, "if (free && !repeat && (key === 'g' || key === 'G')) return 'arm';"]],
-  'H': [[goKeys, "home: 'H'"], [app, "if (page === 'home') { if (homeOn) goHome(); }"]],
-  'I': [[goKeys, "inbox: 'I'"], [app, "else if (page === 'inbox') openView('inbox');"]],
-  'P': [[goKeys, "progress: 'P'"], [app, "else if (page === 'progress') openView('progress');"]],
+  'H': [[goKeys, "home: 'H'"], [app, "else if (page === 'home') { if (homeOn) goHome(); }"]],
+  'I': [[goKeys, "inbox: 'I'"], [goKeys, "inbox: 'inbox'"], [app, 'openView(tab);']],
+  'P': [[goKeys, "progress: 'P'"], [goKeys, "progress: 'progress'"], [app, 'openView(tab);']],
   'F': [[goKeys, "files: 'F'"], [app, "else if (page === 'files') openFiles(null);"]],
   'C': [[goKeys, "connections: 'C'"], [app, "else if (page === 'connections') openConnectionsPage(null);"]],
+  // Later and Done, which are columns of In progress with a team on.
+  'D': [[goKeys, "done: 'D'"], [goKeys, "later: 'snoozed', done: 'done'"], [app, 'const tab = goesToTab(page, { team: !!teamTabs });']],
 };
 
 describe('every key the shortcuts page draws is one the app answers', () => {
@@ -329,15 +331,16 @@ describe('the page stays a page and not a wall', () => {
   // AND A FIFTH GROUP OF FIVE SINCE 2026-11-23, FOR G THEN A LETTER
   // (w-e3ad11d8e3). The argument: asked for by name ("like in superhuman we
   // should def have shortcuts for going to pages. esp inbox"), and a sequence
-  // nobody is told about is one nobody finds. Only the five pages everyone has;
-  // the team-only and solo-only ones are drawn on their ⌘K rows instead.
+  // nobody is told about is one nobody finds. Seven, the pages everyone has;
+  // both power testers looked here for Later and Done and logged them missing.
+  // Groups and Teammates exist only on a team and are drawn on their ⌘K rows.
   it('is five groups, none of them longer than seven keys', () => {
     expect(SHORTCUTS).toHaveLength(5);
     for (const g of SHORTCUTS) expect(g.keys.length).toBeLessThanOrEqual(7);
     // Rows, not caps: everyKey() flattens the caps and a row can draw two.
     // 25 since 2026-10-16, for C, the cloud on or off, which she asked to see
     // here ("it's good, naturally, to have it in the keyboard shortcuts").
-    expect(SHORTCUTS.reduce((n, g) => n + g.keys.length, 0)).toBeLessThanOrEqual(28);
+    expect(SHORTCUTS.reduce((n, g) => n + g.keys.length, 0)).toBeLessThanOrEqual(30);
   });
 
   it('groups by when the keys work, not by which handler runs them', () => {

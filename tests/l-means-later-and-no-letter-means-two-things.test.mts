@@ -43,7 +43,8 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const app = read('renderer/src/App.tsx');
 
 /** Every row of the shortcuts page that draws a given cap. */
-const rowsFor = (cap) => SHORTCUTS.flatMap((g) => g.keys).filter((k) => k.keys.includes(cap));
+// G then a letter (w-e3ad11d8e3) is a key of its own, not a meaning of either letter.
+const rowsFor = (cap) => SHORTCUTS.flatMap((g) => g.keys).filter((k) => k.join !== 'then' && k.keys.includes(cap));
 
 describe('the app answers L for later, and nothing answers S', () => {
   it('binds L in both branches of the key handler and S in neither', () => {
@@ -117,13 +118,12 @@ describe('no letter in the app means two things', () => {
   // and the page's headings are what say which. A LETTER IS NOT LIKE THAT HERE:
   // E closes and R replies wherever you are, so a letter with two meanings is
   // a letter with none, which is exactly what S became.
-  // G THEN A LETTER (w-e3ad11d8e3) is read by its second letter: G alone only
-  // starts it, so five Go to rows are not five meanings of G.
   it('gives every letter on the shortcuts page exactly one sentence', () => {
     const letters = [...new Set(everyKey())].filter((cap) => /^[A-Z]$/.test(cap));
     expect(letters.length).toBeGreaterThan(6);
-    const readBy = (cap) => rowsFor(cap).filter((k) => !(k.join === 'then' && k.keys[0] === cap));
-    const twice = letters.filter((cap) => new Set(readBy(cap).map((k) => k.what)).size > 1);
+    const pairs = SHORTCUTS.flatMap((g) => g.keys).filter((k) => k.join === 'then').map((k) => k.keys.join(' '));
+    expect(new Set(pairs).size).toBe(pairs.length);
+    const twice = letters.filter((cap) => new Set(rowsFor(cap).map((k) => k.what)).size > 1);
     expect(twice).toEqual([]);
     expect(letters).toContain('L');
   });

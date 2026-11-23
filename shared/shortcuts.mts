@@ -238,13 +238,15 @@ export const SHORTCUTS: ShortcutGroup[] = [
   },
   {
     // renderer/src/go-to-keys.ts, answered above every page's own keys in
-    // App.tsx. Only the pages everyone has: G then G, T, L and D exist only on
-    // a team or only without one, and ⌘K draws them on their own rows.
+    // App.tsx. Only the pages everyone has: Groups (G then G) and Teammates
+    // (G then T) exist only on a team, and ⌘K draws them on their own rows.
     label: 'Going to a page',
     keys: [
       { keys: ['G', 'H'], join: 'then', what: 'Go to Home.' },
       { keys: ['G', 'I'], join: 'then', what: 'Go to Inbox.' },
       { keys: ['G', 'P'], join: 'then', what: 'Go to In progress.' },
+      { keys: ['G', 'L'], join: 'then', what: 'Go to Later.' },
+      { keys: ['G', 'D'], join: 'then', what: 'Go to Done.' },
       { keys: ['G', 'F'], join: 'then', what: 'Go to Files.' },
       { keys: ['G', 'C'], join: 'then', what: 'Go to Connections.' },
     ],

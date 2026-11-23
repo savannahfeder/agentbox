@@ -9,7 +9,30 @@ export const GO_TO: Record<GoPage, string> = {
 };
 
 // G on its own still finds a group, so it waits this long for a second letter.
-export const GO_WAITS_MS = 800;
+// Testers who paused to find the letter took 1.1 to 1.3 s.
+export const GO_WAITS_MS = 1500;
+
+type Tab = 'inbox' | 'progress' | 'snoozed' | 'done';
+const TAB: Partial<Record<GoPage, Tab>> = { inbox: 'inbox', progress: 'progress', later: 'snoozed', done: 'done' };
+
+/** The tab a page is. With a team on, Later and Done are columns of In progress. */
+export function goesToTab(page: GoPage, { team }: { team: boolean }): Tab | null {
+  const tab = TAB[page] ?? null;
+  return team && (tab === 'snoozed' || tab === 'done') ? 'progress' : tab;
+}
+
+const COLUMN: Partial<Record<GoPage, string>> = { inbox: 'waiting', progress: 'running', later: 'scheduled', done: 'done' };
+
+/** On the board every tab is a column, so going to one lands on its first card (as J walks them). */
+export function boardColumnStart(columns: readonly { state: string; rows: readonly { item?: unknown }[] }[], page: GoPage): number | null {
+  let before = 0;
+  for (const c of columns) {
+    const cards = c.rows.filter((e) => e.item).length;
+    if (c.state === COLUMN[page]) return cards ? before : null;
+    before += cards;
+  }
+  return null;
+}
 
 /** The caps ⌘K draws beside a Go to row. */
 export const goKeyHint = (page: GoPage): string => `G ${GO_TO[page]}`;
