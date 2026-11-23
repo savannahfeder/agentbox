@@ -15,7 +15,7 @@ import { shownOnTheirThread } from '../renderer/src/threads/teammate-thread.ts';
 const dana = { teammate: 'p-dana', name: 'Dana Whitfield' };
 const back = (ts: number, asked: string, words: string) => ({ id: 'w-1', ts, source: 'system', uid: `l-${ts}`, patch: { answer: `Dana handed this back.\n\nPriya had asked: “${asked}”\n\n${words}`, from: dana } });
 const agent = (ts: number, result: string) => ({ id: 'w-1', ts, source: 'agent', uid: `l-${ts}`, patch: { result } });
-const said = (lines: unknown[]) => (itemThread(lines as never, [], null, { whole: true }).events as Array<{ kind?: string; text?: string; fromId?: string }>)
+const said = (lines: unknown[]) => (itemThread(lines as never, [], null, { whole: true }).events as Array<{ kind?: string; text?: string; fromId?: string; says?: string; askKind?: string }>)
   .filter((e) => !e.kind && e.text);
 
 describe('answers from a teammate one after another', () => {
@@ -24,13 +24,14 @@ describe('answers from a teammate one after another', () => {
     back(2, '@Dana does this read right?', '@Priya Yes, keep the order.'),
     back(3, '@Dana one more check at 390px?', '@Priya Checked, it fits.'),
   ];
-  it('keeps the first line of each, so each still reads as an answer', () => {
+  // Since w-9767199d02 a hand-back reaches the thread as the message itself, marked as a hand-back.
+  it('keeps each one an answer, with its own words', () => {
     const answers = said(lines).filter((e) => e.fromId === 'p-dana');
-    expect(answers.map((e) => e.text?.split('\n')[0])).toEqual(['Dana handed this back.', 'Dana handed this back.']);
+    expect(answers.map((e) => [e.says, e.askKind, e.text])).toEqual([['hand-back', 'help', '@Priya Yes, keep the order.'], ['hand-back', 'help', '@Priya Checked, it fits.']]);
   });
   it('never turns the second into her words to the agent on her own page', () => {
-    const hers = shownOnTheirThread(said(lines) as never, { me: 'p-dana', helping: false, owner: 'Priya' }) as Array<{ who?: string; says?: string; text?: string }>;
+    const hers = shownOnTheirThread(said(lines) as never, { me: 'p-dana', helping: false, owner: 'Priya' }) as Array<{ who?: string; says?: string; text?: string; asked?: string }>;
     expect(hers.filter((e) => e.says === 'to-agent')).toEqual([]);
-    expect(hers.filter((e) => /^You handed this back\./.test(e.text ?? ''))).toHaveLength(2);
+    expect(hers.filter((e) => e.says === 'hand-back').map((e) => e.asked)).toEqual(['Priya asked: “@Dana does this read right?”', 'Priya asked: “@Dana one more check at 390px?”']);
   });
 });

@@ -10,7 +10,7 @@ import { ConnectionLink } from '../connections/ConnectionsPlace';
 import { connectionLinkOf } from '../connections/connections-shown';
 import remarkGfm from 'remark-gfm';
 import { api } from '../api';
-import { filesInLines, lineAsThread, marksOf, opensBigInAGroup, otherFilesInLines, threadFiles } from '../../../shared/artifact-marks.mts';
+import { filesInLines, lineAsThread, marksOf, opensBigInAGroup, otherFilesInLines, shownName, threadFiles } from '../../../shared/artifact-marks.mts';
 import { whereAFileOpens } from '../artifact-layout';
 import { ArtifactView, type ArtifactOpen } from '../components/ArtifactView';
 import { markGoesTo, withElsewhere } from '../components/ThreadArtifacts';
@@ -22,6 +22,7 @@ import { docKind } from '../doc-pane';
 import { itemThread } from '../item-thread';
 import { mentionKind } from '../mentions';
 import { artifactUrlTransform, isMediaPath } from '../remark-artifact-paths';
+import { JUST_ITS_NAME } from '../media-row';
 import { firstName, Face, TeamContext } from '../team/people';
 import { FollowContext } from '../team/following';
 import type { LedgerLine } from '../thread-history';
@@ -31,15 +32,16 @@ import { HandOffWhat } from '../team/HandOff';
 import { doneSteps } from '../../../shared/thread-cards.mts';
 import { MessagePerson, TeammateStanding, TeammateSummary, ThreadCrumb } from './Summary';
 import { ThreadMenu } from './ThreadMenu';
-import { aroundTheAnswer, notesWithYourReply, stillOnItsWay, askEndedWords, earlierWords, endWasInView, filesOnThread, notSharedWords, notesOnFile, shownOnTheirThread } from './teammate-thread';
+import { aroundTheAnswer, handBackAsSent, notesWithYourReply, stillOnItsWay, askEndedWords, earlierWords, endWasInView, filesOnThread, notSharedWords, notesOnFile, shownOnTheirThread } from './teammate-thread';
 import { HAND_BACK_EVENT, type AskVerdict } from '../thread-commands';
 import { canContinue } from './continue-thread';
+import { commentsToHand, type HandedComment } from './comments-to-hand';
 import { readDraft, saveDraft } from '../drafts';
 import { agoWords } from './summary-rules';
 import { applyDockHeight } from '../dock-height';
 import { foldedReply } from '../folded-reply';
 import { keyInTheReplyBox, sendKeyFor } from '../reply-keys';
-import { goesBackTo, sendToWords, tagWords, withoutAsked, wordsBeyondTags, type Taggable } from '../team/reply-tags';
+import { goesBackTo, sendToWords, tagWords, wordsBeyondTags, type Taggable } from '../team/reply-tags';
 import { useReplyTags } from '../team/ReplyTags';
 import { SendGlyph } from '../components/reply-glyphs';
 import { QueueAnswer } from '../components/OneThingAtATime';
@@ -151,8 +153,8 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   /** The task this thread became when its owner handed it to you, which the page links to. */
   handedToYou?: WorkItem | null;
   onOpenTask?: (task: WorkItem) => void;
-  /** Carry it on in a thread of your own. */
-  onContinue?: () => void;
+  /** Carry it on in a thread of your own, with the comments on its files to tick. */
+  onContinue?: (comments: HandedComment[], files?: string[]) => void;
   /** Where the back button goes: Threads, or the group it was opened from. */
   backLabel: string;
   onBack: () => void;
@@ -212,11 +214,12 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const md = useMemo(() => {
     const roots = dir ? [dir] : [];
     const components = {
-      a: ({ href, children }: { href?: string; children?: ReactNode }) => {
+      a: ({ href, title, children }: { href?: string; title?: string; children?: ReactNode }) => {
         const connection = connectionLinkOf(href);
         if (connection) return <ConnectionLink id={connection.id}>{children}</ConnectionLink>;
         if (!href || !COPY.test(href)) return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
         const label = typeof children === 'string' ? children : Array.isArray(children) ? children.join('') : undefined;
+        if (title === JUST_ITS_NAME) return <ArtifactLink kind={mentionKind(href)} product={product} src={href} onOpen={() => open(href)}>{children}</ArtifactLink>;
         if (PICTURE.test(href)) return <ArtifactImg key={href} src={href} alt={label} roots={roots} onOpen={open} />;
         if (isMediaPath(href)) return <ArtifactMedia key={href} src={href} label={label} roots={roots} onOpen={open} />;
         return <ArtifactLink kind={mentionKind(href)} product={product} src={href} onOpen={() => open(href)}>{children}</ArtifactLink>;
@@ -343,7 +346,7 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   // which stands here until the thread has it.
   const reviewing = ask?.ask?.kind === 'review' && !!onHandBack;
   const held = reviewing && ask ? notesWithYourReply(marks.notes, versionNames, team?.me ?? null, ask.createdAt ?? 0) : null;
-  const [sentBack, setSentBack] = useState<{ at: number; text: string } | null>(null);
+  const [sentBack, setSentBack] = useState<{ at: number; text: string; shown: string } | null>(null);
   useEffect(() => { setSentBack(null); }, [personId, threadId]);
   // Tagged onto their thread, your box starts with their tag: a reply that keeps it goes back to them.
   const replyTo = ask?.ask?.kind === 'help' && onHandBack && person ? { id: person.id, name: person.name || firstName(person) } : null;
@@ -371,7 +374,8 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
       if (!ok) { saveDraft(draftAt, draft); return; }
       setDraft('');
       setBoxOpen(false);
-      setSentBack({ at, text });
+      const pathOf = (name: string) => copies.find((c) => shownName(c.file) === name)?.path ?? null;
+      setSentBack({ at, text, shown: handBackAsSent({ kind: 'help', words: text, approvals: marks.approvals, me: team?.me ?? '', since: ask?.createdAt ?? 0, pathOf }) });
       return;
     }
     if (reviewing && said === undefined) {
@@ -383,7 +387,9 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
       if (held?.ids.length) void api.teamMarkFile({ personId, threadId, mark: { do: 'sent', on: held.ids } }).catch(() => {});
       setDraft('');
       setBoxOpen(false);
-      setSentBack({ at, text: text || held?.text || '' });
+      const pathOf = (name: string) => copies.find((c) => shownName(c.file) === name)?.path ?? null;
+      const shown = handBackAsSent({ kind: ask?.ask?.kind ?? 'review', words: [text, held?.text].filter(Boolean).join('\n\n'), approvals: marks.approvals, me: team?.me ?? '', since: ask?.createdAt ?? 0, pathOf });
+      setSentBack({ at, text: text || held?.text || '', shown });
       following?.follow(card);
       return;
     }
@@ -408,7 +414,7 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const acts = (
     <TeammateCorner person={person} onMessage={onMessage}
       followed={followed} onFollow={following && card.state !== 'done' && !ask ? () => (followed ? following.unfollow(card) : following.follow(card)) : null}
-      onContinue={onContinue && !ask && canContinue(work, card, team?.me ?? null) ? onContinue : null} />
+      onContinue={onContinue && !ask && canContinue(work, card, team?.me ?? null) ? () => onContinue(commentsToHand(marks.notes, { me: team?.me ?? null })) : null} />
 
   );
 
@@ -422,7 +428,7 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const askAt = shownAsk && onHandBack ? shownAsk.createdAt ?? 0 : null;
   const underAnswer = askAt == null ? after : after.filter((e: AgentEvent) => e.at <= askAt);
   // Under the asking message, an answer to it does not say again what was asked.
-  const underAsk = askAt == null ? [] : after.filter((e: AgentEvent) => e.at > askAt).map((e: AgentEvent): AgentEvent => (!e.kind && (e as AgentSaid).text ? { ...(e as AgentSaid), text: withoutAsked((e as AgentSaid).text ?? '') } : e));
+  const underAsk = askAt == null ? [] : after.filter((e: AgentEvent) => e.at > askAt).map((e: AgentEvent): AgentEvent => (!e.kind && (e as AgentSaid).says === 'hand-back' ? { ...(e as AgentSaid), asked: undefined } : e));
   const [earlierOpen, setEarlierOpen] = useState(false);
   useEffect(() => { setEarlierOpen(false); }, [personId, threadId]);
   const earlierCount = before.filter((e: AgentEvent) => !e.kind).length;
@@ -486,6 +492,7 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
             return out?.ok ? null : out?.error ?? 'That did not save.';
           }}
           editGoes={`Sent to ${owner}.`}
+          onHandToAgent={onContinue ? (files) => { setBig(null); onContinue(commentsToHand(marks.notes, { me: team?.me ?? null, files }), files); } : undefined}
           onBeside={(path) => { setBig(null); beside(path); }}
           onClose={() => setBig(null)} />
       )}
@@ -534,7 +541,7 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
             {underAsk.length > 0 && <FileMarkOpener.Provider value={openMark}>
               <Thread events={underAsk} name={`${owner}'s agent`} landOn={`${threadId}:after-ask`} onWhole={() => {}} md={md} />
             </FileMarkOpener.Provider>}
-            {sentBack && stillOnItsWay(events, sentBack) && <Thread events={[{ at: sentBack.at, who: 'you', text: sentBack.text, ...(team?.me ? { by: team.me } : {}) }]}
+            {sentBack && stillOnItsWay(events, sentBack) && <Thread events={[{ at: sentBack.at, who: 'you', text: sentBack.shown, ...(team?.me ? { by: team.me } : {}) }]}
               name={`${owner}'s agent`} landOn={`${threadId}:sent-back`} onWhole={() => {}} md={md} />}
             {(handedToYou || (ended && !ask)) && <p className="th-work-note tp-ask-ended">
               {askEndedWords(firstName(person) || 'Someone', !!handedToYou)}

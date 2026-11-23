@@ -39,13 +39,13 @@ import { NOT_ANSWERING_MS, THREAD_NOT_ANSWERING_MS, threadWaitWords } from '../n
 import { onCloudPhone, onPhone } from '../phone-screen';
 import { threadPieces, typedParts } from '../typed-message';
 import { TicketLink } from './TicketReference';
-import { MessageKind, FileMarkOpener } from './FileMarkLine';
+import { MessageKind, FileMarkOpener, CommentOn, CommentQuote } from './FileMarkLine';
 import { clock, dayHeading } from '../thread-history';
 import { laterHint } from '../threads/composer-rules';
 import { chatLayout, newestSaid } from '../team/chat-layout';
 import { DecideContext } from '../team/TeamLists';
 import { ChatFold } from '../team/ChatFold';
-import { splitAnswer } from '../team/reply-tags';
+import { askedLine } from '../team/reply-tags';
 import { AskedBefore } from '../team/TagsSent';
 import { withTagChips } from '../team/AskBar';
 import { MessageActions, Reactions } from '../team/ChatActions';
@@ -254,6 +254,10 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
     const id = (e as { fromId?: string }).fromId;
     return team && id ? team.byId.get(id) ?? null : null;
   };
+  // A reply to your tag reads as a conversation; a review keeps its question in grey under it.
+  const taggedBack = (e: AgentEvent) => !!helperOf(e) && (e as AgentTurn).says === 'hand-back' && (e as AgentTurn).askKind === 'help';
+  // A person's words are drawn as typed, except a hand-back naming files, whose names are links.
+  const typedFrom = (e: AgentEvent) => !!helperOf(e) && ((e as AgentTurn).says !== 'hand-back' || (taggedBack(e) && !/\]\(/.test((e as AgentTurn).text ?? '')));
   // The name over a message in an agent's thread.
   const whoSaid = (e: AgentTurn): ReactNode => (voiceOf(e) ? <><Face person={teammateOf(e)} agent />{voiceOf(e)}</> : teammateOf(e)
     ? <><Face person={teammateOf(e)} />{firstName(teammateOf(e))}</>
@@ -490,6 +494,7 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
                 {slot.head && (
                   <div className="msg-head">
                     <span className="msg-who">{voiceOf(e) ?? teammateOf(e)?.name ?? (e.who === 'you' ? 'You' : name)}</span>
+                    <CommentOn e={e} />
                     {headFacts(e, clock(e.at))}
                     <MessageKind e={e} />
                     {e.edited && <span className="msg-edited" title="Edited">edited</span>}
@@ -502,7 +507,7 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
                     onEmpty={() => { setEditing(null); setDeleting(e.uid!); }} />
                   : e.deleted
                     ? <div className="msg-body msg-deleted">{e.text}</div>
-                    : <ChatFold lines={e.who === 'you'} newest={n === newest}>{md(e.text ?? '')}</ChatFold>}
+                    : <><CommentQuote e={e} /><ChatFold lines={e.who === 'you'} newest={n === newest}>{md(e.text ?? '')}</ChatFold></>}
                 {e.edited && !slot.head && editing !== e.uid && <span className="msg-edited chat-edited-cont">edited</span>}
                 {n === asked && underAsk && <div className="chat-under">{underAsk}</div>}
                 {/* THE CHIPS, AND THE BAR WHEN YOU POINT AT IT (w-560647d4db).
@@ -563,11 +568,12 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
               // the half she cannot see.
               <>
               {/* A teammate's answer to your tag: what was asked is drawn as the asker's own message above it. */}
-              {helperOf(e) && <AskedBefore answer={splitAnswer(e.text ?? '')} helper={helperOf(e)?.id ?? null} before={e.at} />}
+              {taggedBack(e) && <AskedBefore answer={askedLine(e.asked)} helper={helperOf(e)?.id ?? null} before={e.at} />}
               <div className={`msg ${e.who === 'you' && !teammateOf(e) && !voiceOf(e) ? 'yours' : ''} ${turnStarts[n] ? 'turn' : ''} ${turnEnds[n] ? 'turn-end' : ''}${e.same && !e.resumed ? 'same' : ''} ${e.pending ? 'sending' : ''}`}>
                 {(!e.same || e.resumed) && (
                   <div className="msg-head">
                     <span className="msg-who">{whoSaid(e)}</span>
+                    <CommentOn e={e} />
                     {headFacts(e, when(e.at))}
                     <MessageKind e={e} />
                     {askAbout && e.who !== 'you' && !helperOf(e) && !voiceOf(e) && e.text && (
@@ -590,11 +596,12 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
                     attached to the message is a markdown line the app added,
                     and drawn as typed a pasted screenshot read as its own
                     brackets (typed-message.ts). Those lines are drawn. */}
-                {e.who === 'you' || helperOf(e)
-                  ? <div className="msg-body typed">{typedParts(helperOf(e) ? splitAnswer(e.text ?? '')?.words ?? e.text ?? '' : e.text ?? '').map((p, k, all) => ('embed' in p
+                <CommentQuote e={e} />
+                {e.who === 'you' || typedFrom(e)
+                  ? <div className="msg-body typed">{typedParts(e.text ?? '').map((p, k, all) => ('embed' in p
                     ? <div key={k} className="typed-embed">{md(p.embed)}</div>
                     : all.length === 1 ? asTyped(p.text, team) : <span key={k}>{asTyped(p.text, team)}</span>))}</div>
-                  : <div className="msg-body"><NeedOlder.Provider value={n !== asking}>{md(e.text ?? '')}</NeedOlder.Provider></div>}
+                  : <div className="msg-body"><NeedOlder.Provider value={n !== asking}>{md(e.text ?? '')}</NeedOlder.Provider>{e.asked && !taggedBack(e) && <p className="msg-asked">{e.asked}</p>}</div>}
               </div>
               </>
             )}

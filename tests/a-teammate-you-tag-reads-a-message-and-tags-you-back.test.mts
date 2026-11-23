@@ -19,7 +19,7 @@ import { AskBar } from '../renderer/src/team/AskBar.tsx';
 import { CommentBox } from '../renderer/src/threads/TeammateThread.tsx';
 import { TeamContext } from '../renderer/src/team/people.tsx';
 import { taskWords } from '../renderer/src/team/company.ts';
-import { askedAtFor, withWhom, goesBackTo, splitAnswer, withoutAsked, wordsBeyondTags } from '../renderer/src/team/reply-tags.ts';
+import { askedAtFor, askedLine, withWhom, goesBackTo, wordsBeyondTags } from '../renderer/src/team/reply-tags.ts';
 import { ItemsContext } from '../renderer/src/items-context.ts';
 import { AskedBefore } from '../renderer/src/team/TagsSent.tsx';
 import { Thread } from '../renderer/src/components/Thread.tsx';
@@ -121,41 +121,36 @@ describe('her inbox and Home', () => {
 describe('her answer on his thread', () => {
   // Round one of the team testers: with his words quoted inside her message, "my note and Dana's reply
   // read as one message from Dana". So what he asked is his message, and her answer hers, under it.
-  it('splits into what he asked, who asked it, and her words', () => {
-    expect(splitAnswer('Margaret handed this back.\n\nYou asked: “@Margaret can you check it?”\n\n@Jordan looks good'))
-      .toEqual({ asker: 'You', asked: '@Margaret can you check it?', words: '@Jordan looks good' });
-  });
-  it('names him on her page, where the line says who asked', () => {
-    expect(splitAnswer('You handed this back.\n\nJordan asked: “@Margaret can you check it?”\n\n@Jordan looks good'))
-      .toEqual({ asker: 'Jordan', asked: '@Margaret can you check it?', words: '@Jordan looks good' });
-  });
-  it('keeps every line of what he asked', () => {
-    expect(splitAnswer('Margaret handed this back.\n\nYou asked: “one\ntwo”\n\nDone.')?.asked).toBe('one\ntwo');
-  });
-  it('is her words alone when nothing was asked in words', () => {
-    expect(splitAnswer('Margaret handed this back.\n\nLooks good')).toEqual({ asker: null, asked: null, words: 'Looks good' });
-  });
-  it('is nothing to split when she sent no words, so the stored line is drawn', () => {
-    expect(splitAnswer('Margaret handed this back.')).toBeNull();
-    expect(splitAnswer('Margaret handed this back.\n\nYou asked: “X”')).toBeNull();
-  });
-  it('leaves a review and anything that is not a hand-back alone', () => {
-    expect(splitAnswer('Theo reviewed this and it looks good.\n\nShip it')).toBeNull();
-    expect(splitAnswer('The new hero is in.')).toBeNull();
-  });
-  it('does not repeat what was asked under the message that asked it', () => {
-    expect(withoutAsked('You handed this back.\n\nJordan asked: “X”\n\nYes')).toBe('You handed this back.\n\nYes');
-    expect(withoutAsked('The new hero is in.')).toBe('The new hero is in.');
+  it('does not repeat what was asked under the card that asks it, on her page', () => {
     const page = fs.readFileSync(new URL('../renderer/src/threads/TeammateThread.tsx', import.meta.url), 'utf8');
-    expect(page).toMatch(/const underAsk = [^\n]*withoutAsked\(/);
+    expect(page).toMatch(/const underAsk = [^\n]*says === 'hand-back' \? \{ \.\.\.\(e as AgentSaid\), asked: undefined \} : e/);
   });
-  it('is split only where it is drawn, so it still reads as an answer to him and not "To the agent"', () => {
-    const thread = fs.readFileSync(new URL('../renderer/src/components/Thread.tsx', import.meta.url), 'utf8');
-    expect(thread).toMatch(/helperOf\(e\) && <AskedBefore answer=\{splitAnswer\(e\.text \?\? ''\)\} helper=\{helperOf\(e\)\?\.id \?\? null\} before=\{e\.at\} \/>/);
-    expect(thread).toMatch(/typedParts\(helperOf\(e\) \? splitAnswer\(e\.text \?\? ''\)\?\.words \?\? e\.text \?\? '' : e\.text \?\? ''\)/);
-    const back = 'Margaret handed this back.\n\nYou asked: “@Margaret can you check it?”\n\n@Jordan looks good';
-    expect(messageKind({ text: back }, { helper: true })).toBeNull();
+  // Main's own redraw of hand-backs (w-9767199d02) reaches the thread as the message and, for a review,
+  // "You asked" in grey under it. A reply to a tag is a conversation, so what was asked stays a message above.
+  it('arrives as the answer with what was asked beside it, and is never "To the agent"', () => {
+    const history = fs.readFileSync(new URL('../renderer/src/thread-history.ts', import.meta.url), 'utf8');
+    expect(history).toContain("says: 'hand-back' as const, askKind: back.kind,");
+    const items = fs.readFileSync(new URL('../renderer/src/item-thread.ts', import.meta.url), 'utf8');
+    expect(items).toContain('...(event.askKind ? { askKind: event.askKind } : {})');
+    expect(messageKind({ text: '@Jordan looks good', says: 'hand-back' }, { helper: true })).toBeNull();
     expect(messageKind({ text: 'make the headline shorter' }, { helper: true })?.word).toBe('To the agent');
+    expect(askedLine('You asked: “@Margaret can you check it?”')).toEqual({ asker: 'You', asked: '@Margaret can you check it?', words: '' });
+    expect(askedLine('Jordan asked: “one\ntwo”')).toEqual({ asker: 'Jordan', asked: 'one\ntwo', words: '' });
+    expect(askedLine(undefined)).toBeNull();
+    expect(askedLine('Looks good.')).toBeNull();
+  });
+  const back = (o: Record<string, unknown>) => inTeam(h(Thread, { events: [{ at: 1, who: 'it', fromId: margaret.id, says: 'hand-back', ...o }], name: 'Claude', md: (t: string) => `MD:${t}` }));
+  it('draws a reply to your tag as two messages: yours, then hers', () => {
+    const html = back({ askKind: 'help', asked: 'You asked: “@Margaret can you check it?”', text: '@Jordan reads well' });
+    expect(html.indexOf('asked-before')).toBeGreaterThan(-1);
+    expect(html.indexOf('@Margaret')).toBeLessThan(html.indexOf('@Jordan'));
+    expect(html).not.toContain('msg-asked');
+  });
+  it('keeps a review as one message with the question in grey under it', () => {
+    const html = back({ askKind: 'review', asked: 'You asked: “Is it ready?”', text: 'Looks good.' });
+    expect(html).not.toContain('asked-before');
+    expect(html).toContain('MD:Looks good.');
+    expect(html).toMatch(/<p class="msg-asked">You asked: “Is it ready\?”<\/p>/);
   });
   it('draws what he asked as his: You to him, his name and face to her', () => {
     const asked = (asker: string) => text(inTeam(h(AskedBefore, { answer: { asker, asked: '@Margaret can you check it?', words: 'x' } })));
@@ -223,12 +218,13 @@ describe('her answer on his thread', () => {
   // Round one: "the confirmation said Handed back to Priya. I could not tell whether I had also changed who was responsible."
   // Seen in the pictures: "@Margaret" in his message was a tag, "@Jordan" in her answer just under it plain text.
   it('draws her words as typed, with her tags drawn as tags', () => {
-    const back = 'Margaret handed this back.\n\nYou asked: “@Margaret can you check it?”\n\n@Jordan reads *well*, ship it';
-    const html = inTeam(h(Thread, { events: [{ at: 1, who: 'it', fromId: margaret.id, text: back }], name: 'Claude', md: (t: string) => `MD:${t}` }));
+    const html = back({ askKind: 'help', asked: 'You asked: “@Margaret can you check it?”', text: '@Jordan reads *well*, ship it' });
     const said = html.slice(html.lastIndexOf('msg-body'));
     expect(said).toContain('typed');
     expect(said).toMatch(/<span class="chat-at tag-at">@Jordan<\/span> reads \*well\*, ship it/);
     expect(said).not.toContain('MD:');
+    // The files she approved are links, which only markdown draws.
+    expect(back({ askKind: 'help', text: 'Looks right.\n\nApproved [a.png](attachments/a.png).' })).toContain('MD:Looks right.');
     // An agent's answer is still markdown.
     expect(inTeam(h(Thread, { events: [{ at: 1, who: 'it', text: 'Done **now**' }], name: 'Claude', md: (t: string) => `MD:${t}` }))).toContain('MD:Done **now**');
   });
