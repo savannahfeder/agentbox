@@ -48,7 +48,9 @@ export function createRoom({ tickMs = 40, onEmpty = () => {} } = {}) {
     const fillers = ready.filter((s) => s.hello.canSeed !== false);
     const nextSeeder = empty() ? (fillers.includes(seeder) ? seeder : fillers[0] ?? null) : null;
     // The owner's copy writes straight onto the file; anyone else's goes through the owner.
-    const nextKeeper = ready.find((s) => s.hello.canSave && s.hello.owner) ?? ready.find((s) => s.hello.canSave) ?? null;
+    // Whether a copy is the owner's is the relay's word when it gave one, never the copy's own.
+    const owns = (s) => (typeof s.owner === 'boolean' ? s.owner : !!s.hello.owner);
+    const nextKeeper = ready.find((s) => s.hello.canSave && owns(s)) ?? ready.find((s) => s.hello.canSave) ?? null;
     seeder = nextSeeder;
     keeper = nextKeeper;
     for (const s of ready) {
@@ -80,9 +82,9 @@ export function createRoom({ tickMs = 40, onEmpty = () => {} } = {}) {
     timer = setTimeout(tick, tickMs);
   }
 
-  function join(conn) {
+  function join(conn, { owner } = {}) {
     if (closed) { conn.close(); return { receive() {}, leave() {} }; }
-    const seat = { conn, hello: null, ids: new Set(), synced: false, told: null };
+    const seat = { conn, hello: null, ids: new Set(), synced: false, told: null, owner: typeof owner === 'boolean' ? owner : null };
     seats.push(seat);
     stats.mostPeople = Math.max(stats.mostPeople, seats.length);
 
