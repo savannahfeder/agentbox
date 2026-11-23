@@ -4,6 +4,8 @@
 // so a box losing the caret mid-sentence, or opening a beat after the first
 // letters arrive, used to turn a sentence into a string of commands.
 
+import { pageForKey, GO_WAITS_MS } from './go-to-keys';
+
 /** A letter this soon after the last one typed into a box is more of the same. */
 export const STILL_TYPING_MS = 1500;
 /** Two different letters this close together with no box under them are a sentence, not shortcuts. */
@@ -54,7 +56,9 @@ export class StrayLetters {
     if (now - this.openedAt < OPENING_MS) return openingThere ? 'into-opening-box' : 'drop';
     if (now - this.typedAt < STILL_TYPING_MS) return boxThere ? 'back-to-box' : 'drop';
     // Only the first letter of loose typing can still act; the rest of the burst is dropped.
-    this.inBurst = now - this.looseAt < BURST_MS && (this.inBurst || key.toLowerCase() !== this.looseKey);
+    // A page's letter straight after G is a go-to (go-to-keys.ts), however quick.
+    const goes = !this.inBurst && this.looseKey === 'g' && now - this.looseAt <= GO_WAITS_MS && pageForKey(key) !== null;
+    this.inBurst = !goes && now - this.looseAt < BURST_MS && (this.inBurst || key.toLowerCase() !== this.looseKey);
     this.looseAt = now;
     this.looseKey = key.toLowerCase();
     return this.inBurst ? 'drop' : 'shortcut';

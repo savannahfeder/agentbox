@@ -60,6 +60,7 @@ import { continueStart } from './threads/continue-thread';
 import { OpenTeammateThread } from './threads/ContinuedFrom';
 import { handOffStart, joinNames, laterHint, replyWaitsUntil, taskHandOff, tabAfterSending, writingMovesToTheDialog, projectsOffered, projectOnScreen, teammates } from './threads/composer-rules';
 import { keyOnAnOpenThread, keyOnTheList, rowKey as actsOnARow, replyingTo, screenJustChanged, aWordFollows, HELD_AFTER_A_CHANGE, NOWHERE_TO_TYPE, STILL_TYPING_MS, WORD_FOLLOWS_MS } from './reply-keys';
+import { goToKey, GO_WAITS_MS, type GoPage } from './go-to-keys';
 import { chosenNames, whoSees } from './threads/summary-rules';
 import { shownToPeople } from '../../shared/thread-cards.mts';
 import { SEEN_SENT } from '../../shared/phone-settings.mts';
@@ -5871,6 +5872,21 @@ export default function App() {
     if (w.key.toLowerCase() === 'e') void markDoneNow.current(item);
     else openSnoozeNow.current(item);
   };
+  // A G waiting for the letter that names a page (go-to-keys.ts).
+  const goWaits = useRef<{ at: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const goToPage = (page: GoPage): void => {
+    if (page === 'home') { if (homeOn) goHome(); }
+    else if (page === 'inbox') openView('inbox');
+    else if (page === 'progress') openView('progress');
+    else if (page === 'later') { if (!teamTabs) openView('snoozed'); }
+    else if (page === 'done') { if (!teamTabs) openView('done'); }
+    else if (page === 'groups') { if (roomsUi.live) roomsUi.openTab(); }
+    else if (page === 'files') openFiles(null);
+    else if (page === 'connections') openConnectionsPage(null);
+    else if (page === 'teammates') { if (teammatesUi.live) teammatesUi.go('team'); }
+  };
+  const goToPageNow = useRef(goToPage);
+  goToPageNow.current = goToPage;
   const markDoneNow = useRef(markDone);
   markDoneNow.current = markDone;
   const openSnoozeNow = useRef(openSnooze);
@@ -5938,6 +5954,31 @@ export default function App() {
         setModal((m) => (m === 'palette' ? null : 'palette'));
         return;
       }
+      // G THEN A LETTER GOES TO A PAGE, from every page the keys reach. Not
+      // while words are still arriving: a fast typist's letters can land
+      // before the box they are meant for has the keyboard.
+      const goMeans = goToKey({
+        armedAt: goWaits.current?.at ?? null, key: e.key, now: Date.now(), repeat: e.repeat,
+        free: !inInput && !modal && !roomsUi.dialogOpen && !e.metaKey && !e.ctrlKey && !e.altKey
+          && !waitingKey.current && !chatWaiting.current
+          && Date.now() - typedIntoBoxAt.current >= STILL_TYPING_MS && Date.now() - nowhereAt.current >= STILL_TYPING_MS,
+      });
+      if (goMeans !== 'pass') { clearTimeout(goWaits.current?.timer); goWaits.current = null; }
+      if (goMeans === 'arm') {
+        e.preventDefault();
+        // G on its own still does what it did here, once no letter followed.
+        const box = teammatesShown ? document.querySelector<HTMLInputElement>('.cx-search input') : null;
+        const alone = box ? () => box.focus() : connectionsShown || filesShown ? null : roomsUi.findGroup;
+        const screen = screenWas.current;
+        const w: { at: number; timer: ReturnType<typeof setTimeout> } = { at: Date.now(), timer: setTimeout(() => {
+          if (goWaits.current !== w) return;
+          goWaits.current = null;
+          if (screenWas.current === screen) alone?.();
+        }, GO_WAITS_MS) };
+        goWaits.current = w;
+        return;
+      }
+      if (typeof goMeans === 'object') { e.preventDefault(); goToPageNow.current(goMeans.go); return; }
       const toastsO = oIsTheToasts(e.key, toast, sentAt.current, Date.now(), lastToast.current);
       // A ROOM OWNS THE KEYBOARD WHILE IT IS OPEN, as Settings does: the list
       // behind it is not on the screen. Escape goes back to the threads and
@@ -5975,11 +6016,9 @@ export default function App() {
           else if (k === 'l') { e.preventDefault(); chatKeys.current?.later(); }
           else if (k === 'r') { e.preventDefault(); document.querySelector<HTMLElement>('.rm-compose-input .ProseMirror')?.focus(); }
           else if (k === 'z') { e.preventDefault(); undo(); }
-          else if (k === 'g' && roomsUi.findGroup) { e.preventDefault(); roomsUi.findGroup(); }
           return;
         }
         if (e.key === 'Escape') { e.preventDefault(); roomsUi.close(); }
-        if ((e.key === 'g' || e.key === 'G') && roomsUi.findGroup) { e.preventDefault(); roomsUi.findGroup(); return; }
         // A key with no box under it goes to this chat's box. Not prevented, so
         // the letter lands there; R only asks for the box, as it does on a thread.
         if (e.key.length === 1 && e.key !== ' ') {
@@ -5996,7 +6035,6 @@ export default function App() {
         if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); return; }
         if (e.key === 'Escape' && openDoc) { e.preventDefault(); closeArtifact(); return; }
         if (e.key === 'Escape') { e.preventDefault(); teammatesUi.back(); }
-        if (e.key === 'g' || e.key === 'G') { const box = document.querySelector<HTMLInputElement>('.cx-search input'); if (box) { e.preventDefault(); box.focus(); } }
         return;
       }
       if (connectionsShown && e.key !== 'n' && e.key !== 'N' && !toastsO) {
@@ -6014,11 +6052,6 @@ export default function App() {
       }
       // A person's space, or a teammate's Agents, under the cards: Escape goes back to yours.
       if (evPick && e.key === 'Escape' && !focused && !roomShown && !modal && !inInput) { e.preventDefault(); setEvPick(null); setEvTab('messages'); return; }
-      // G FINDS A GROUP from any page, as ⌘K finds a command.
-      if ((e.key === 'g' || e.key === 'G') && roomsUi.findGroup && !roomsUi.dialogOpen && !modal && !inInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault(); roomsUi.findGroup();
-        return;
-      }
       // ⌘J SHOWS AND HIDES THIS TASK'S TERMINAL.It is the chord VS Code,
       // Cursor and Zed all use for the same panel, so there is nothing new to
       // learn.

@@ -1177,7 +1177,7 @@ const Page = ({ title, lede, children }: { title: string; lede?: string; childre
 //
 // The list is written in the Mac's glyphs, so on Linux each is drawn as the key
 // really there and a row naming both ("⌘K or Ctrl+K") collapses to the one key.
-function KeyRow({ keys, join, what }: { keys: string[]; join?: 'or' | 'to'; what: string }) {
+function KeyRow({ keys, join, what }: { keys: string[]; join?: 'or' | 'to' | 'then'; what: string }) {
   return (
     <div className="set-key-row">
       <div className="set-key-caps">

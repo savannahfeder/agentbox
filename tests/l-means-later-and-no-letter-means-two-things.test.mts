@@ -117,10 +117,13 @@ describe('no letter in the app means two things', () => {
   // and the page's headings are what say which. A LETTER IS NOT LIKE THAT HERE:
   // E closes and R replies wherever you are, so a letter with two meanings is
   // a letter with none, which is exactly what S became.
+  // G THEN A LETTER (w-e3ad11d8e3) is read by its second letter: G alone only
+  // starts it, so five Go to rows are not five meanings of G.
   it('gives every letter on the shortcuts page exactly one sentence', () => {
     const letters = [...new Set(everyKey())].filter((cap) => /^[A-Z]$/.test(cap));
     expect(letters.length).toBeGreaterThan(6);
-    const twice = letters.filter((cap) => new Set(rowsFor(cap).map((k) => k.what)).size > 1);
+    const readBy = (cap) => rowsFor(cap).filter((k) => !(k.join === 'then' && k.keys[0] === cap));
+    const twice = letters.filter((cap) => new Set(readBy(cap).map((k) => k.what)).size > 1);
     expect(twice).toEqual([]);
     expect(letters).toContain('L');
   });
