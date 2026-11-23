@@ -41,11 +41,11 @@ export function taggedPeople(text: string, people: readonly Taggable[]): Taggabl
 /** Whether a reply on a thread you were tagged on tags its owner back, which answers them. */
 export const goesBackTo = (text: string, owner: Taggable | null): boolean => !!owner && findTags(text, [owner]).length > 0;
 
-const HANDED_BACK = /^\S+ handed this back\.\n\n(?:You asked: “([\s\S]*?)”(?:\n\n|$))?([\s\S]*)$/;
+const HANDED_BACK = /^\S+ handed this back\.\n\n(?:\S+ asked: “([\s\S]*?)”(?:\n\n|$))?([\s\S]*)$/;
 
 /**
- * A help hand-back as the one who asked reads it (shared/thread-asks.mts
- * handBackReadBy): their words under a quote of what was asked. With no words
+ * A help hand-back as either of the two reads it (shared/thread-asks.mts
+ * handBackReadBy): the words under a quote of what was asked. With no words
  * the stored line is all there is to say, so it stays.
  */
 export function answerAsRead(text: string): string {

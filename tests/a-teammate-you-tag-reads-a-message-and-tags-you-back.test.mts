@@ -97,6 +97,10 @@ describe('her answer on his thread', () => {
     expect(answerAsRead('Margaret handed this back.\n\nYou asked: “@Margaret can you check it?”\n\n@Jordan looks good'))
       .toBe('> @Margaret can you check it?\n\n@Jordan looks good');
   });
+  it('reads the same on her page, where the line names him', () => {
+    expect(answerAsRead('You handed this back.\n\nJordan asked: “@Margaret can you check it?”\n\n@Jordan looks good'))
+      .toBe('> @Margaret can you check it?\n\n@Jordan looks good');
+  });
   it('quotes every line of what he asked', () => {
     expect(answerAsRead('Margaret handed this back.\n\nYou asked: “one\ntwo”\n\nDone.')).toBe('> one\n> two\n\nDone.');
   });
