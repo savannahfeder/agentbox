@@ -32,7 +32,7 @@ import { HandOffWhat } from '../team/HandOff';
 import { doneSteps } from '../../../shared/thread-cards.mts';
 import { MessagePerson, TeammateStanding, TeammateSummary, ThreadCrumb } from './Summary';
 import { ThreadMenu } from './ThreadMenu';
-import { aroundTheAnswer, handBackAsSent, notesWithYourReply, stillOnItsWay, askEndedWords, earlierWords, endWasInView, filesOnThread, notSharedWords, notesOnFile, shownOnTheirThread } from './teammate-thread';
+import { aroundTheAnswer, withoutTitleEcho, handBackAsSent, notesWithYourReply, stillOnItsWay, askEndedWords, earlierWords, endWasInView, filesOnThread, notSharedWords, notesOnFile, shownOnTheirThread } from './teammate-thread';
 import { HAND_BACK_EVENT, type AskVerdict } from '../thread-commands';
 import { canContinue } from './continue-thread';
 import { commentsToHand, type HandedComment } from './comments-to-hand';
@@ -42,6 +42,7 @@ import { applyDockHeight } from '../dock-height';
 import { foldedReply } from '../folded-reply';
 import { keyInTheReplyBox, sendKeyFor } from '../reply-keys';
 import { goesBackTo, sendToWords, tagWords, wordsBeyondTags, type Taggable } from '../team/reply-tags';
+import { AskAsMessage } from '../team/TagsSent';
 import { useReplyTags } from '../team/ReplyTags';
 import { SendGlyph } from '../components/reply-glyphs';
 import { QueueAnswer } from '../components/OneThingAtATime';
@@ -423,7 +424,8 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   // A teammate's words on the thread (a hand-back, a helper's message) are theirs, never the agent's newest answer.
   const lastIt = !built.outcome ? [...said].reverse().find((e) => e.who === 'it' && !e.fromId) ?? null : null;
   const newest = built.outcome ? { at: built.outcome.at, text: built.outcome.text } : lastIt ? { at: lastIt.at, text: lastIt.text } : null;
-  const { before, after } = aroundTheAnswer(events, lastIt, newest?.at ?? null);
+  const { before: everyBefore, after } = aroundTheAnswer(events, lastIt, newest?.at ?? null);
+  const before = withoutTitleEcho(everyBefore, card.title ?? '');
   // The ask is drawn where it came in, so what you said since it came sits under it.
   const askAt = shownAsk && onHandBack ? shownAsk.createdAt ?? 0 : null;
   const underAnswer = askAt == null ? after : after.filter((e: AgentEvent) => e.at <= askAt);
@@ -436,7 +438,9 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   // Once anyone has spoken after them, or you picked one, they are answered, as on a thread of your own.
   const [pickedFor, setPickedFor] = useState<number | null>(null);
   const answered = !newest || pickedFor === newest.at || said.some((e) => e.at > newest.at && e.who !== 'it');
-  const options = helping && newest && !answered ? parseOptions(newest.text) : [];
+  // His agent's choices are offered only while her box is for his agent, not while it answers him.
+  const toThem = !!replyTo && goesBackTo(draft, replyTo);
+  const options = helping && newest && !answered && !toThem ? parseOptions(newest.text) : [];
   const pick = (n: number) => {
     const o = options.find((x) => x.n === n);
     if (!o || !newest) return;
@@ -463,11 +467,11 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const asked = !!(shownAsk && onHandBack);
   const pictures = files.filter((f) => PICTURE.test(f.name));
   const otherFiles = files.filter((f) => !PICTURE.test(f.name));
-  const handOff = shownAsk && onHandBack ? (
-    <AskBar key={`${shownAsk.product}/${shownAsk.id}`} task={shownAsk} className="handoff" answeredBelow={reviewing || helping || !ask} owner={person} onHandBack={handBack} onOpenChange={(src) => onOpenDoc(shownAsk.product, src)}>
+  const handOff = shownAsk && onHandBack ? (shownAsk.ask?.kind === 'help'
+    ? <AskAsMessage name={owner} at={shownAsk.createdAt ?? 0} words={shownAsk.ask?.note ?? ''} />
+    : <AskBar key={`${shownAsk.product}/${shownAsk.id}`} task={shownAsk} className="handoff" answeredBelow={reviewing || helping || !ask} owner={person} onHandBack={handBack} onOpenChange={(src) => onOpenDoc(shownAsk.product, src)}>
       <HandOffWhat owner={owner} tried={doneSteps(card.progress)} pictures={pictures} files={otherFiles} roots={dir ? [dir] : []} />
-    </AskBar>
-  ) : null;
+    </AskBar>) : null;
   // The thread above the hand-off is there to scroll up through, not folded away, and stays so once it is answered.
   const wasAsked = useRef<string | null>(null);
   if (asked) wasAsked.current = threadId;

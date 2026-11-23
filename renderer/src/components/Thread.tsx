@@ -259,9 +259,10 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
   // A person's words are drawn as typed, except a hand-back naming files, whose names are links.
   const typedFrom = (e: AgentEvent) => !!helperOf(e) && ((e as AgentTurn).says !== 'hand-back' || (taggedBack(e) && !/\]\(/.test((e as AgentTurn).text ?? '')));
   // The name over a message in an agent's thread.
+  // A person is their name, in line with their words; a chat keeps faces.
   const whoSaid = (e: AgentTurn): ReactNode => (voiceOf(e) ? <><Face person={teammateOf(e)} agent />{voiceOf(e)}</> : teammateOf(e)
-    ? <><Face person={teammateOf(e)} />{firstName(teammateOf(e))}</>
-    : helperOf(e) ? <><Face person={helperOf(e)} />{firstName(helperOf(e))}</>
+    ? <>{chat && <Face person={teammateOf(e)} />}{firstName(teammateOf(e))}</>
+    : helperOf(e) ? <>{chat && <Face person={helperOf(e)} />}{helperOf(e)?.id === team?.me ? 'You' : firstName(helperOf(e))}</>
     : e.who === 'you' ? 'You' : ((e as { from?: string }).from ?? nameOf?.(e) ?? name));
   // AN AGENT'S MESSAGE IS ITS OWN, on its owner's screen as well as anyone's.
   const voiceOf = (e: AgentEvent): string | null => {
@@ -572,7 +573,7 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
               <div className={`msg ${e.who === 'you' && !teammateOf(e) && !voiceOf(e) ? 'yours' : ''} ${turnStarts[n] ? 'turn' : ''} ${turnEnds[n] ? 'turn-end' : ''}${e.same && !e.resumed ? 'same' : ''} ${e.pending ? 'sending' : ''}`}>
                 {(!e.same || e.resumed) && (
                   <div className="msg-head">
-                    <span className="msg-who">{whoSaid(e)}</span>
+                    <span className={`msg-who${!chat && !voiceOf(e) && (teammateOf(e) || helperOf(e)) ? ' person' : ''}`}>{whoSaid(e)}</span>
                     <CommentOn e={e} />
                     {headFacts(e, when(e.at))}
                     <MessageKind e={e} />

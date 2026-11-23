@@ -4826,6 +4826,7 @@ body:has(.artifact-view, .picture-view, .file-sheet) .modal-backdrop.palette-bac
 .msg-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 3px; }
 .msg-who { font-size: 14px; color: var(--text-dim); }
 .msg.yours .msg-who { color: var(--text); font-weight: 600; }
+.msg-who.person { color: var(--text); font-weight: 600; }
 .msg-when { font-size: 12.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 /* WHICH ROW THE MESSAGE WAS SENT ON, when the opening message came from the row
    above this one. It is the last thing in the head and the quietest thing in it,

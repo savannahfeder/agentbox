@@ -5,7 +5,7 @@ import { useContext } from 'react';
 import { asksOnThread } from '../../../shared/thread-asks.mts';
 import { clock, dayHeading } from '../thread-history';
 import type { WorkItem } from '../types';
-import { Face, TeamContext } from './people';
+import { TeamContext } from './people';
 import { withTagChips } from './AskBar';
 import { askedAtFor, type Answer } from './reply-tags';
 import { ItemsContext } from '../items-context';
@@ -17,12 +17,20 @@ export function AskedBefore({ answer, helper = null, before = Infinity }: { answ
   const rows = useContext(ItemsContext);
   if (!answer?.asked) return null;
   const mine = answer.asker === 'You';
-  const person = mine || !team ? null : [...team.byId.values()].find((p) => (p.name || '').split(/\s+/)[0] === answer.asker) ?? null;
   const at = askedAtFor(rows, answer.asked, helper, before);
   return <div className={`msg asked-before${mine ? ' yours' : ''}`}>
-    <div className="msg-head"><span className="msg-who">{mine ? 'You' : <><Face person={person} name={answer.asker ?? ''} />{answer.asker}</>}</span>{at ? <span className="msg-when">{`${dayHeading(at)} ${clock(at)}`}</span> : null}</div>
+    <div className="msg-head"><span className={`msg-who${mine ? '' : ' person'}`}>{mine ? 'You' : answer.asker}</span>{at ? <span className="msg-when">{`${dayHeading(at)} ${clock(at)}`}</span> : null}</div>
     <div className="msg-body typed">{withTagChips(answer.asked, team)}</div>
   </div>;
+}
+
+/** A tag you were sent, drawn as its sender's message where it came in. */
+export function AskAsMessage({ name, at, words }: { name: string; at: number; words: string }) {
+  const team = useContext(TeamContext);
+  return <div className="thread tp-asked"><div className="thread-block is-msg"><div className="msg">
+    <div className="msg-head"><span className="msg-who person">{name}</span>{at ? <span className="msg-when">{`${dayHeading(at)} ${clock(at)}`}</span> : null}</div>
+    <div className="msg-body typed">{withTagChips(words, team)}</div>
+  </div></div></div>;
 }
 
 export function TagsSent({ item, items }: { item: WorkItem; items: readonly WorkItem[] }) {

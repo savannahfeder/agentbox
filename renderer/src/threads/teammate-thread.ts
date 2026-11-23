@@ -60,6 +60,14 @@ export function aroundTheAnswer<E extends { at: number }>(events: readonly E[], 
   return { before: rest.filter((e) => e.at <= answerAt), after: rest.filter((e) => e.at > answerAt) };
 }
 
+const plain = (s: string | null | undefined): string => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** The thread without its opening message when that only says the title again, which the page already shows. */
+export function withoutTitleEcho<E extends { kind?: string; text?: string }>(events: readonly E[], title: string): E[] {
+  const first = events.findIndex((e) => !e.kind);
+  return first >= 0 && plain(title) && plain(events[first].text) === plain(title) ? events.filter((_, i) => i !== first) : [...events];
+}
+
 /**
  * Whether words you handed back are still on their way to the owner's thread,
  * so the page draws them itself: until a line said since holds them. The line

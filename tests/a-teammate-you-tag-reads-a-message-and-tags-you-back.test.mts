@@ -152,10 +152,11 @@ describe('her answer on his thread', () => {
     expect(html).toContain('MD:Looks good.');
     expect(html).toMatch(/<p class="msg-asked">You asked: “Is it ready\?”<\/p>/);
   });
-  it('draws what he asked as his: You to him, his name and face to her', () => {
+  // His face went from message heads on the founder's notes (her-page-reads-as-a-plain-conversation).
+  it('draws what he asked as his: You to him, his name to her', () => {
     const asked = (asker: string) => text(inTeam(h(AskedBefore, { answer: { asker, asked: '@Margaret can you check it?', words: 'x' } })));
     expect(asked('You')).toBe('You@Margaret can you check it?');
-    expect(asked('Jordan')).toBe('JLJordan@Margaret can you check it?');
+    expect(asked('Jordan')).toBe('Jordan@Margaret can you check it?');
     expect(renderToStaticMarkup(h(AskedBefore, { answer: null }))).toBe('');
   });
   // Seen in the pictures: every message on his thread had its time but this one.
