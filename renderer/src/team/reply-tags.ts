@@ -38,6 +38,23 @@ export function taggedPeople(text: string, people: readonly Taggable[]): Taggabl
   return findTags(text, people).map((t) => t.person).filter((p) => !seen.has(p.id) && !!seen.add(p.id));
 }
 
+/** Whether a reply on a thread you were tagged on tags its owner back, which answers them. */
+export const goesBackTo = (text: string, owner: Taggable | null): boolean => !!owner && findTags(text, [owner]).length > 0;
+
+const HANDED_BACK = /^\S+ handed this back\.\n\n(?:You asked: “([\s\S]*?)”(?:\n\n|$))?([\s\S]*)$/;
+
+/**
+ * A help hand-back as the one who asked reads it (shared/thread-asks.mts
+ * handBackReadBy): their words under a quote of what was asked. With no words
+ * the stored line is all there is to say, so it stays.
+ */
+export function answerAsRead(text: string): string {
+  const m = HANDED_BACK.exec(String(text ?? ''));
+  if (!m || !m[2].trim()) return text;
+  const asked = m[1] ? `${m[1].split('\n').map((l) => `> ${l}`).join('\n')}\n\n` : '';
+  return `${asked}${m[2]}`;
+}
+
 /** The send button while someone is tagged. */
 export function sendToWords(people: readonly Taggable[]): string {
   const names = people.map(firstOf);

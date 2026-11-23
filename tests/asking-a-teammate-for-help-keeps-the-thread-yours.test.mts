@@ -331,7 +331,7 @@ describe('the row of an ask', () => {
   const nameOf = (id) => ({ sam: 'Sam', theo: 'Theo' })[id];
   it('says what is asked, to the person asked and to the one who asked', () => {
     expect(taskWords(task(), product, 'theo', nameOf)?.word).toBe('Sam asks for a review');
-    expect(taskWords(task({ ask: { kind: 'help', owner: 'sam', thread: 't', product: 'api' } }), product, 'theo', nameOf)?.word).toBe('Sam asks for help');
+    expect(taskWords(task({ ask: { kind: 'help', owner: 'sam', thread: 't', product: 'api' } }), product, 'theo', nameOf)?.word).toBe('Sam wrote to you');
     expect(taskWords(task(), product, 'sam', nameOf)?.word).toBe('Theo is reviewing');
   });
   // Round four: the board said "With Dana" for a review Dana had handed back and Priya had thanked her for.

@@ -39,6 +39,8 @@ import { agoWords } from './summary-rules';
 import { applyDockHeight } from '../dock-height';
 import { foldedReply } from '../folded-reply';
 import { keyInTheReplyBox, sendKeyFor } from '../reply-keys';
+import { goesBackTo, sendToWords, tagWords, type Taggable } from '../team/reply-tags';
+import { useReplyTags } from '../team/ReplyTags';
 import { SendGlyph } from '../components/reply-glyphs';
 import { QueueAnswer } from '../components/OneThingAtATime';
 import { OptionsOffer } from '../components/OptionsOffer';
@@ -73,10 +75,12 @@ export function TeammateCorner({ person, followed, onFollow, onContinue, onMessa
  * which shows your unsent words and opens on R or a click, and the card it
  * opens into, which grows as you write and says who gets it beside Send.
  */
-export function CommentBox({ owner, helping, notes = 0, draft, setDraft, sending, onSend, open, onOpen, onFold }: {
+export function CommentBox({ owner, helping, replyTo = null, notes = 0, draft, setDraft, sending, onSend, open, onOpen, onFold }: {
   owner: string;
   /** You were asked to help: the words go to the owner's agent. */
   helping: boolean;
+  /** Who tagged you here: words that tag them back go to them instead. */
+  replyTo?: Taggable | null;
   /** Notes on their files that go with this reply, which can then be sent with no words. */
   notes?: number;
   draft: string; setDraft: (text: string) => void;
@@ -92,6 +96,8 @@ export function CommentBox({ owner, helping, notes = 0, draft, setDraft, sending
     drawn.current = true;
   }, [open]);
   const box = helping ? `Write to ${owner}'s agent` : `Reply to ${owner}`;
+  const tags = useReplyTags({ on: !!replyTo, text: draft, setText: setDraft, input: field, people: replyTo ? [replyTo] : [] });
+  const back = goesBackTo(draft, replyTo);
   if (!open) {
     const said = foldedReply(draft);
     return (
@@ -105,20 +111,25 @@ export function CommentBox({ owner, helping, notes = 0, draft, setDraft, sending
   }
   return (
     <form className="dock-card tp-compose tp-dock-form" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
-      <textarea ref={field} className="dock-input" value={draft} placeholder={box} aria-label={box}
-        onChange={(e) => setDraft(e.target.value)}
+      {tags.menu}
+      {tags.chips}
+      <textarea ref={field} className={`dock-input ${tags.over}`} value={draft} placeholder={box} aria-label={box}
+        onChange={(e) => { setDraft(e.target.value); tags.track(e.target); }}
+        onSelect={(e) => tags.track(e.currentTarget)}
+        onScroll={(e) => tags.track(e.currentTarget)}
         onKeyDown={(e) => {
+          if (tags.keyDown(e)) return;
           const pressed = keyInTheReplyBox({ toPeople: true, key: e.key, shift: e.shiftKey, meta: e.metaKey, ctrl: e.ctrlKey, composing: e.nativeEvent.isComposing });
           if (pressed === 'send') { e.preventDefault(); onSend(); return; }
           // As in the reply box: Escape folds an empty box and only leaves one with words in it.
           if (e.key === 'Escape') { e.stopPropagation(); if (draft.trim()) field.current?.blur(); else onFold(); }
         }} />
       <div className="compose-sentence dock-bar">
-        <span className="compose-clauses"><span className="dim">{helping ? `Goes to ${owner}'s agent.`
-          : notes ? `Goes to ${owner} with your ${notes === 1 ? 'note' : `${notes} notes`}.` : `Goes to ${owner}.`}</span></span>
-        <span className="dock-send-pair solo">
+        {!back && <span className="compose-clauses"><span className="dim">{helping ? `Goes to ${owner}'s agent.`
+          : notes ? `Goes to ${owner} with your ${notes === 1 ? 'note' : `${notes} notes`}.` : `Goes to ${owner}.`}</span></span>}
+        <span className="dock-send-pair solo" data-tagging={back || undefined}>
           <button type="submit" className="dock-send" disabled={(!draft.trim() && !notes) || sending} title={`Send · ${sendKeyFor(true)}`}>
-            {sending ? 'Sending…' : <>Send <kbd>{sendKeyFor(true)}</kbd></>}<SendGlyph />
+            {sending ? 'Sending…' : !back || !replyTo ? <>Send <kbd>{sendKeyFor(true)}</kbd></> : <>{sendToWords([replyTo])} <kbd>{sendKeyFor(true)}</kbd></>}<SendGlyph />
           </button>
         </span>
       </div>
@@ -333,9 +344,28 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const held = reviewing && ask ? notesWithYourReply(marks.notes, versionNames, team?.me ?? null, ask.createdAt ?? 0) : null;
   const [sentBack, setSentBack] = useState<{ at: number; text: string } | null>(null);
   useEffect(() => { setSentBack(null); }, [personId, threadId]);
-  const send = async (said?: string) => {
+  // Tagged onto their thread, your box starts with their tag: a reply that keeps it goes back to them.
+  const replyTo = ask?.ask?.kind === 'help' && onHandBack && person ? { id: person.id, name: person.name || firstName(person) } : null;
+  const startedWith = useRef<string | null>(null);
+  useEffect(() => {
+    if (!replyTo || startedWith.current === threadId) return;
+    startedWith.current = threadId;
+    if (!readDraft(draftAt).trim()) setDraftHere(tagWords(replyTo));
+  }, [threadId, !!replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const send = async (said?: string, toAgent = false) => {
     const text = (said ?? draft).trim();
     if ((!text && !held?.ids.length) || sending) return;
+    if (!toAgent && goesBackTo(text, replyTo)) {
+      setSending(true);
+      const at = Date.now();
+      const ok = await handBack('done', text);
+      setSending(false);
+      if (!ok) return;
+      setDraft('');
+      setBoxOpen(false);
+      setSentBack({ at, text });
+      return;
+    }
     if (reviewing && said === undefined) {
       setSending(true);
       const at = Date.now();
@@ -397,7 +427,9 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
     if (!o || !newest) return;
     setPickedFor(newest.at);
     const choice = o.text.replace(/\s*\(recommended\)\s*$/i, '');
-    void send(draft.trim() ? `${choice}\n\n${draft.trim()}` : choice);
+    // A pick answers the agent; the tag the box started with is not words of yours.
+    const extra = replyTo && draft.trim() === tagWords(replyTo).trim() ? '' : draft.trim();
+    void send(extra ? `${choice}\n\n${extra}` : choice, true);
   };
   // 1-9 pick, as the numbers on the rows say, unless a box has the keys.
   useEffect(() => {
@@ -417,7 +449,7 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const pictures = files.filter((f) => PICTURE.test(f.name));
   const otherFiles = files.filter((f) => !PICTURE.test(f.name));
   const handOff = shownAsk && onHandBack ? (
-    <AskBar key={`${shownAsk.product}/${shownAsk.id}`} task={shownAsk} className="handoff" answeredBelow={reviewing || !ask} owner={person} onHandBack={handBack} onOpenChange={(src) => onOpenDoc(shownAsk.product, src)}>
+    <AskBar key={`${shownAsk.product}/${shownAsk.id}`} task={shownAsk} className="handoff" answeredBelow={reviewing || helping || !ask} owner={person} onHandBack={handBack} onOpenChange={(src) => onOpenDoc(shownAsk.product, src)}>
       <HandOffWhat owner={owner} tried={doneSteps(card.progress)} pictures={pictures} files={otherFiles} roots={dir ? [dir] : []} />
     </AskBar>
   ) : null;
@@ -513,7 +545,7 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
               onOptionEnter={() => {}} onAskEnter={() => {}} setPeek={() => {}} setAskPeek={() => {}} />
           </div>}
           {/* Asked to help, the box to write to the agent stays open. */}
-          <CommentBox owner={owner} helping={helping} notes={held?.ids.length ?? 0} draft={draft} setDraft={setDraft} sending={sending} onSend={() => void send()}
+          <CommentBox owner={owner} helping={helping} replyTo={replyTo} notes={held?.ids.length ?? 0} draft={draft} setDraft={setDraft} sending={sending} onSend={() => void send()}
             open={boxOpen || helping} onOpen={() => setBoxOpen(true)} onFold={() => setBoxOpen(false)} />
         </div>
       </div>
