@@ -1,6 +1,7 @@
 // Keys that scroll the open thread. The window has the keyboard, not the
 // thread's box, so the browser's own scrolling went to whatever was clicked last.
 import { codeScroll } from './code-keys';
+import { KEYS_SCROLLED } from './thread-bottom';
 
 /** One step of an arrow, Chromium's own. */
 const ROW = 40;
@@ -43,9 +44,8 @@ export function scrollTheThread(box: Box | null, press: ScrollPress, now = Date.
   const top = last && now - last.at < STILL_GLIDING_MS ? last.top : box.scrollTop;
   const to = codeScroll(key, { row: ROW, view: box.clientHeight, top, max: box.scrollHeight - box.clientHeight });
   if (to === null) return false;
-  // The holds on the box (thread-bottom.ts) give way only to gestures heard on
-  // the box itself. Not bubbling, so the window's key handler never hears it.
-  box.dispatchEvent(new Event('keydown'));
+  // The holds on the box (thread-bottom.ts) give way only to gestures heard on the box itself.
+  box.dispatchEvent(new Event(KEYS_SCROLLED));
   aimedAt.set(box, { top: to, at: now });
   box.scrollTo({ top: to, behavior: press.repeat ? 'auto' : 'smooth' });
   return true;

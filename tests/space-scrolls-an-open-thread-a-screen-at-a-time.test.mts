@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { aControlHasTheKeys, threadScrollKey, scrollTheThread } from '../renderer/src/thread-scroll-keys';
+import { HER_GESTURES, KEYS_SCROLLED } from '../renderer/src/thread-bottom';
 import { SHORTCUTS } from '../shared/shortcuts.mts';
 import { capsOf, chordOf } from '../shared/key-caps.mts';
 
@@ -113,10 +114,21 @@ describe('how far it goes', () => {
     expect(b.went).toBe(2720);
   });
 
-  it('tells the box it was the person, so the hold at the bottom lets go', () => {
+  // A made-up keydown was tried first: every capture listener on the way to the
+  // box heard it too, and the stray-letter one threw reading its missing key.
+  it('tells the box it was the person, under a name no key listener answers', () => {
     const b = box(4200);
     scrollTheThread(b, { key: ' ', shift: true }, 0);
-    expect(b.heard).toEqual(['keydown']);
+    expect(b.heard).toEqual([KEYS_SCROLLED]);
+    expect(KEYS_SCROLLED).not.toBe('keydown');
+  });
+
+  it('every hold on a thread box lets go when the keys scroll it', () => {
+    expect(HER_GESTURES).toContain(KEYS_SCROLLED);
+    const read = (p: string) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+    expect(read('renderer/src/components/Focus.tsx')).toContain('const HERS = HER_GESTURES;');
+    expect(read('renderer/src/thread-bottom.ts')).toContain('const HERS = HER_GESTURES;');
+    expect(read('renderer/src/threads/TeammateThread.tsx')).toContain("'touchstart', KEYS_SCROLLED]) pane.addEventListener");
   });
 
   it('does nothing without a box or for a key that is not scrolling', () => {
