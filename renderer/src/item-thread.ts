@@ -462,7 +462,9 @@ function collapseRepeats(placed: Placed[]): Placed[] {
     // here rules out nothing at runtime; it is how the compiler knows that.
     const before = prev >= 0 ? placed[prev] : null;
     const last = before && placedIsSaid(before) ? before : null;
-    if (!last || last.node.who !== 'it' || here.node.who !== 'it') { prev = i; continue; }
+    // A teammate's words are a person's, never an agent repeating itself: folding two answers in a row
+    // took "Dana handed this back." off the second, and it read as words to the agent.
+    if (!last || last.node.who !== 'it' || here.node.who !== 'it' || here.node.fromId || last.node.fromId) { prev = i; continue; }
 
     const a = flat(last.node.text ?? '');
     const b = flat(here.node.text ?? '');
