@@ -191,7 +191,7 @@ export function askedOutWord(rows: readonly AskRow[], me: string | null, thread:
   const first = (nameOf(open[0].to) || 'Someone').split(/\s+/)[0];
   const who = people === 1 ? first : `${people} people`;
   const review = open.every((a) => a.ask.kind === 'review');
-  // A tag (a help ask) leaves the thread yours: "Asked Priya for help" read as maybe giving it away (w-d4fd997910).
+  // A tag (a help ask) leaves the thread yours, so it waits on them.
   if (!review) return `Waiting on ${who}`;
   // Nobody has opened it yet: it is asked, not being worked on (round eleven).
   if (seenAt && open.every((a) => seenAt(a.row) < (a.row.createdAt ?? 0))) return `Asked ${who} for a review`;

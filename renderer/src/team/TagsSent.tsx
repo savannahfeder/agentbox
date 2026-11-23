@@ -1,6 +1,6 @@
 // What you sent a teammate from this thread, drawn on it as your message while
-// they have it. Once they answer, their reply quotes it (./reply-tags.ts
-// answerAsRead), so it is drawn only while the ask is open.
+// they have it. Once they answer, their answer carries it and `AskedBefore`
+// draws it, so it is drawn here only while the ask is open.
 import { useContext } from 'react';
 import { asksOnThread } from '../../../shared/thread-asks.mts';
 import { clock, dayHeading } from '../thread-history';
