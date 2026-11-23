@@ -156,7 +156,7 @@ import { ChatAgentsContext, useChatMentions } from '../team/ChatAgents';
 import { useThreadMentions } from './ThreadMentions';
 import { useReplyTags } from '../team/ReplyTags';
 import { TagsSent } from '../team/TagsSent';
-import { sendToWords, tagWords, type Taggable } from '../team/reply-tags';
+import { sendToWords, tagWords, wordsBeyondTags, type Taggable } from '../team/reply-tags';
 import { handedBackBy } from '../../../shared/thread-asks.mts';
 import { AGENT_SCHEME } from '../team/agent-mentions';
 import { defaultModelFor, engineModelLabel, furtherHarnesses } from '../models';
@@ -3125,6 +3125,7 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
   // @ TAGS A TEAMMATE IN A REPLY TO AN AGENT (w-d4fd997910): the words go to them, not to the agent.
   const tags = useReplyTags({ on: !!onTag && !richBox && !item.agent, text, setText, input: ref, people: tagPeople ?? [] });
   const tagging = tags.tagged.length > 0;
+  const bareTag = tagging && !wordsBeyondTags(text, tags.tagged);
   // Answered by someone you tagged, the box starts with their tag, as theirs started with yours.
   useEffect(() => {
     if (!onTag || text.trim()) return;
@@ -3239,6 +3240,7 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
     if (saving || (!(spoken ?? text).trim() && !attachments.length)) return;
     if (attaching.length) { onNotice(`${attaching[0].name} is still being attached.`); return; }
     if (tagging && onTag) {
+      if (bareTag) return;
       if (attachments.length) { onNotice('Files cannot go with a message to a teammate yet. Your draft has been kept.'); return; }
       setSaving(true);
       const ok = await onTag(tags.tagged, (spoken ?? text).trim()).finally(() => setSaving(false));
@@ -3881,7 +3883,7 @@ function DockComposer({ item, onItsWay = null, runningMode, runningEngine, codex
         <button
           className="dock-send"
           onClick={() => send()}
-          disabled={!hasDraft || saving}
+          disabled={!hasDraft || saving || bareTag}
           title={`Send · ${sendKeyFor(enterSends)}`}
         >{saving ? 'Sending…' : !tagging ? <>Send <kbd>{sendKeyFor(enterSends)}</kbd></> : <>{sendToWords(tags.tagged)} <kbd>{sendKeyFor(enterSends)}</kbd></>}<SendGlyph /></button>
         {canWait && <ReplyLater at={sendAt} onPick={pickSendAt} onClosed={() => ref.current?.focus()} />}

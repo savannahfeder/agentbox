@@ -39,7 +39,7 @@ import { agoWords } from './summary-rules';
 import { applyDockHeight } from '../dock-height';
 import { foldedReply } from '../folded-reply';
 import { keyInTheReplyBox, sendKeyFor } from '../reply-keys';
-import { goesBackTo, sendToWords, tagWords, withoutAsked, type Taggable } from '../team/reply-tags';
+import { goesBackTo, sendToWords, tagWords, withoutAsked, wordsBeyondTags, type Taggable } from '../team/reply-tags';
 import { useReplyTags } from '../team/ReplyTags';
 import { SendGlyph } from '../components/reply-glyphs';
 import { QueueAnswer } from '../components/OneThingAtATime';
@@ -97,6 +97,7 @@ export function CommentBox({ owner, helping, replyTo = null, notes = 0, draft, s
   }, [open]);
   const tags = useReplyTags({ on: !!replyTo, text: draft, setText: setDraft, input: field, people: replyTo ? [replyTo] : [] });
   const back = goesBackTo(draft, replyTo);
+  const bare = back && !!replyTo && !wordsBeyondTags(draft, [replyTo]);
   const box = helping && !back ? `Write to ${owner}'s agent` : `Reply to ${owner}`;
   if (!open) {
     const said = foldedReply(draft);
@@ -128,7 +129,7 @@ export function CommentBox({ owner, helping, replyTo = null, notes = 0, draft, s
         {!back && <span className="compose-clauses"><span className="dim">{helping ? `Goes to ${owner}'s agent.`
           : notes ? `Goes to ${owner} with your ${notes === 1 ? 'note' : `${notes} notes`}.` : `Goes to ${owner}.`}</span></span>}
         <span className="dock-send-pair solo" data-tagging={back || undefined}>
-          <button type="submit" className="dock-send" disabled={(!draft.trim() && !notes) || sending} title={`Send · ${sendKeyFor(true)}`}>
+          <button type="submit" className="dock-send" disabled={(!draft.trim() && !notes) || bare || sending} title={`Send · ${sendKeyFor(true)}`}>
             {sending ? 'Sending…' : !back || !replyTo ? <>Send <kbd>{sendKeyFor(true)}</kbd></> : <>{sendToWords([replyTo])} <kbd>{sendKeyFor(true)}</kbd></>}<SendGlyph />
           </button>
         </span>
@@ -348,10 +349,11 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const replyTo = ask?.ask?.kind === 'help' && onHandBack && person ? { id: person.id, name: person.name || firstName(person) } : null;
   const startedWith = useRef<string | null>(null);
   useEffect(() => {
-    if (!replyTo || startedWith.current === threadId) return;
-    startedWith.current = threadId;
+    const startedFor = ask?.id ?? threadId;
+    if (!replyTo || startedWith.current === startedFor) return;
+    startedWith.current = startedFor;
     if (!readDraft(draftAt).trim()) setDraftHere(tagWords(replyTo));
-  }, [threadId, !!replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [threadId, ask?.id, !!replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
   // The ask ended (taken back, or the thread handed over): the tag it started with is nobody's words.
   useEffect(() => {
     if (replyTo || !person) return;

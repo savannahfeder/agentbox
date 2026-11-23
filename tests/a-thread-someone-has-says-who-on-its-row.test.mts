@@ -33,6 +33,12 @@ describe('the word for a thread out with someone you asked', () => {
     expect(askedOutWord([ask({ verdict: 'yes', status: 'done' })] as never, 'sam', 'w-1', nameOf)).toBeNull();
     expect(askedOutWord([ask({})] as never, 'sam', 'w-2', nameOf)).toBeNull();
   });
+  // Round two of the team testers (w-d4fd997910): "The thread remains in Needs you with Waiting on Priya as its
+  // status. The row shows her earlier comment and gives no indication of what I need to do now."
+  it('gives way in Needs you to what needs you', () => {
+    const pages = fs.readFileSync(new URL('../renderer/src/threads/Pages.tsx', import.meta.url), 'utf8');
+    expect(pages).toMatch(/const askedOut = team && !cell\.live && !backFrom && !inNeedsYou \? askedOutWord\(/);
+  });
   it('is what the row and the board card say', () => {
     const pages = fs.readFileSync(new URL('../renderer/src/threads/Pages.tsx', import.meta.url), 'utf8');
     expect(pages).toMatch(/const shownWord = wants \?\? backFrom \?\? askedOut \?\?/);

@@ -38,6 +38,13 @@ export function taggedPeople(text: string, people: readonly Taggable[]): Taggabl
   return findTags(text, people).map((t) => t.person).filter((p) => !seen.has(p.id) && !!seen.add(p.id));
 }
 
+/** The words with the tags taken out: nothing left means there is nothing to send. */
+export function wordsBeyondTags(text: string, people: readonly Taggable[]): string {
+  let out = String(text ?? '');
+  for (const t of findTags(out, people).reverse()) out = out.slice(0, t.start) + out.slice(t.end);
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 /** Whether a reply on a thread you were tagged on tags its owner back, which answers them. */
 export const goesBackTo = (text: string, owner: Taggable | null): boolean => !!owner && findTags(text, [owner]).length > 0;
 

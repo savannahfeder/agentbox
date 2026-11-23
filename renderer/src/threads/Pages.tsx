@@ -787,7 +787,8 @@ export function ThreadCells({ item, product, now, person, tab }: {
   const toldBy = inNeedsYou ? handedBackBy(item as Parameters<typeof handedBackBy>[0], lastAsk) : null;
   const backFrom = toldBy && team?.byId.has(toldBy) ? backWord(nameFirst(toldBy), asksHere.find((a) => !a.open && a.to === toldBy)?.verdict ?? null) : null;
   // Out with someone you asked: say who, not that nothing is running.
-  const askedOut = team && !cell.live && !backFrom ? askedOutWord(allItems ?? [], team.me, item.id, (id) => team.byId.get(id)?.name ?? '', askSeen(team.state.seen)) : null;
+  // In Needs you something needs you (their comment, the agent's answer), and saying who has the ask hid it.
+  const askedOut = team && !cell.live && !backFrom && !inNeedsYou ? askedOutWord(allItems ?? [], team.me, item.id, (id) => team.byId.get(id)?.name ?? '', askSeen(team.state.seen)) : null;
   // Handed on, it did not finish: it says who has it now.
   const handedOnName = handedOnTo(item);
   const handedTask = handedOnName && team ? taskHandedFrom(allItems ?? [], item.id, team.me) : null;

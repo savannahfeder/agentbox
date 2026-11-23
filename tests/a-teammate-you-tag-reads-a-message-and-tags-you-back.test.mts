@@ -19,7 +19,7 @@ import { AskBar } from '../renderer/src/team/AskBar.tsx';
 import { CommentBox } from '../renderer/src/threads/TeammateThread.tsx';
 import { TeamContext } from '../renderer/src/team/people.tsx';
 import { taskWords } from '../renderer/src/team/company.ts';
-import { goesBackTo, splitAnswer, withoutAsked } from '../renderer/src/team/reply-tags.ts';
+import { goesBackTo, splitAnswer, withoutAsked, wordsBeyondTags } from '../renderer/src/team/reply-tags.ts';
 import { AskedBefore } from '../renderer/src/team/TagsSent.tsx';
 import { GIVEN_TASK } from '../shared/team-rules.mts';
 import { messageKind } from '../renderer/src/threads/message-kind.ts';
@@ -68,6 +68,23 @@ describe('her reply box', () => {
   });
   it('does not go back when nothing is asked of her', () => {
     expect(box('@Jordan hi', null)).not.toContain('Send to Jordan');
+  });
+  // Round two: her words went nowhere after a preview closed, and Send posted "only @Priya".
+  it('sends nothing that is only the tag', () => {
+    const html = (draft: string) => inTeam(h(CommentBox, { owner: 'Jordan', helping: true, replyTo: jordan, draft, setDraft() {}, sending: false, onSend() {}, open: true, onOpen() {}, onFold() {} }));
+    expect(html('@Jordan ')).toMatch(/<button type="submit" class="dock-send" disabled=""/);
+    expect(html('@Jordan yes')).not.toMatch(/<button type="submit" class="dock-send" disabled=""/);
+    expect(wordsBeyondTags('@Jordan  ', [jordan])).toBe('');
+    expect(wordsBeyondTags('@Jordan yes, ship it', [jordan])).toBe('yes, ship it');
+    expect(wordsBeyondTags('thanks @Jordan', [jordan])).toBe('thanks');
+    const focus = fs.readFileSync(new URL('../renderer/src/components/Focus.tsx', import.meta.url), 'utf8');
+    expect(focus).toMatch(/const bareTag = tagging && !wordsBeyondTags\(text, tags\.tagged\);/);
+    expect(focus).toMatch(/disabled=\{!hasDraft \|\| saving \|\| bareTag\}/);
+  });
+  // Round two: "Priya tagged me again but checkout reply says it goes to her agent." The box started with the tag once a thread.
+  it('starts with the tag again for each new tag', () => {
+    const page = fs.readFileSync(new URL('../renderer/src/threads/TeammateThread.tsx', import.meta.url), 'utf8');
+    expect(page).toMatch(/const startedFor = ask\?\.id \?\? threadId;\s*if \(!replyTo \|\| startedWith\.current === startedFor\) return;/);
   });
   it('counts only a tag of him, as a whole word', () => {
     expect(goesBackTo('@Jordan yes', jordan)).toBe(true);
