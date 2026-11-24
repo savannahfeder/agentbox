@@ -3216,17 +3216,6 @@ export default function App() {
     // each run sends the whole of Needs you to the corner tag.
   }, [!snap, inbox, snap?.approvals, runningRows.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The corner tag's "Turn off…" lands on the switch that turns it off.
-  useEffect(() => {
-    const off = window.zero?.onOpenSettings?.(({ pane }) => {
-      setTeamOpen(false);
-      setSettingsPane(pane ?? null);
-      setSettingsVisit((n) => n + 1);
-      setSettingsOpen(true);
-    }) ?? (() => {});
-    return off;
-  }, []);
-
   useEffect(() => { setOptionSel(null); }, [focused?.id]);
 
   /* --------------------------- the answered card -------------------------- */
