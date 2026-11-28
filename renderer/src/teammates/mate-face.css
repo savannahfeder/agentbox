@@ -3,10 +3,10 @@ i.mate-face { box-sizing: border-box; border: none; border-radius: 50%; padding:
 /* On a light page the white shirt would run into the page. */
 :root[data-theme="light"] i.mate-face:not(.mf-now) { box-shadow: 0 0 0 1px rgba(30, 22, 36, .1); }
 i.mate-face > img { display: block; width: 100%; height: 100%; border-radius: inherit; }
-/* Dark: the pastel paper glowed as a bright tile on dark rows, so the face is light lines on no paper. */
-:root:not([data-theme="light"]) i.mate-face { background: transparent !important; }
-:root:not([data-theme="light"]) i.mate-face:not(.mf-now) { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
-:root:not([data-theme="light"]) i.mate-face > img:not(.mf-lines), :root[data-theme="light"] i.mate-face > img.mf-lines { display: none; }
+/* Dark: the pastel paper glowed as a bright tile on dark rows, so the paper is its hue, see-through.
+   The ring is the same hue, stronger, so the face keeps an edge; the Inbox draws it as a border. */
+:root:not([data-theme="light"]) i.mate-face { background: color-mix(in srgb, var(--face-tint) 28%, transparent) !important; border-color: color-mix(in srgb, var(--face-tint) 60%, transparent) !important; }
+:root:not([data-theme="light"]) i.mate-face:not(.mf-now) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--face-tint) 60%, transparent); }
 /* Its first line's middle on the label's: 28px faces against a 20px line. */
 .mf-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -4px 0; }
 .mf-face { display: block; width: 28px; height: 28px; }

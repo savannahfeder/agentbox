@@ -60,7 +60,7 @@ describe("a teammate's answer", () => {
     const sign = html.indexOf('one-by');
     expect(sign).toBeGreaterThan(-1);
     expect(sign).toBeLessThan(html.indexOf('one-q'));
-    expect(html).toMatch(/class="one-by"><i class="tq tq-hd mate-face"[^>]*><img src="data:image\/svg\+xml[^"]*"[^>]*\/><img class="mf-lines" src="data:image\/svg\+xml[^"]*"[^>]*\/><\/i><span>Launch lead<\/span><em>[^<]*2:05pm<\/em>/);
+    expect(html).toMatch(/class="one-by"><i class="tq tq-hd mate-face"[^>]*><img src="data:image\/svg\+xml[^"]*"[^>]*\/><\/i><span>Launch lead<\/span><em>[^<]*2:05pm<\/em>/);
   });
 
   it('and an answer nobody signs has no signature', () => {

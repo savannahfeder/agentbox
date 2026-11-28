@@ -23,13 +23,6 @@ export function faceDrawing(seed: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(faceSvg(seed))}`;
 }
 
-/** Dark mode's drawing: the ink in light lines and the white fills left out, so it needs no paper.
-    Only the paths change; the frame's mask is white too and must stay. */
-export function faceLines(seed: string): string {
-  const svg = faceSvg(seed).replaceAll('fill="#fff"/>', 'fill="none"/>').replaceAll('fill="#000"', 'fill="#ecebe8"');
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 /** `count` faces other than `seed`'s, a new set for each `page`, none drawn twice. */
 export function otherFaces(seed: string, count = 7, page = 0): string[] {
   const seen = new Set([faceSvg(seed)]);
