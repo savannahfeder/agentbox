@@ -195,6 +195,8 @@ export type TeamBackend = Omit<SyncBackend, 'me' | 'personId'> & RoomsBackend & 
   fileLinkBroughtHome?(token: string, rev: number, version: number): Promise<unknown>;
   /** The stand-in cloud's way to edit a link as its page would; the real page calls edit_file_link itself. */
   editFileLink?(token: string, body: string, base: number): Promise<number>;
+  memories?: MemoryCalls['memories'];
+  putMemories?: MemoryCalls['putMemories'];
   subscribe(onChange: () => void): () => void;
 };
 
@@ -361,6 +363,8 @@ export interface TeamServiceOptions {
   sharing?: () => boolean;
   /** Words from someone you asked for help, to your thread's agent, through your own supervisor. */
   tellThread?: TellThread | null;
+  /** Every Claude login's folder on this computer, and where this computer notes what it last agreed with the cloud. */
+  memories?: { configDirs: () => string[]; stateFile: string } | null;
 }
 
 /** A file handed to a task; one with a `rel` is a file the words name. */
@@ -384,6 +388,7 @@ interface TaskInput {
 interface MessageExtras { voice?: unknown; forAgent?: unknown; subject?: unknown }
 
 import { filmPiece, linkAddress, linkSiteFor } from '../file-link.mts';
+import { memoryPlaces, syncMemories, type MemoryCalls } from '../memories-follow-the-account.mts';
 import { noticeLinkComments } from './link-comments.mts';
 import type { LinkComment } from './link-comments.mts';
 import { bringLinkEditsHome, type LinkEdit } from './link-edits.mts';
@@ -391,6 +396,7 @@ import { filesInLines, otherFilesInLines, shownName, threadFiles, viewKind } fro
 
 const LINK_COMMENTS_EVERY_MS = 60_000;
 const LINK_EDITS_EVERY_MS = 60_000;
+const MEMORIES_EVERY_MS = 2 * 60_000;
 
 // `signingIn` is { url } while a Google sign-in waits on the browser, so the
 // page can offer that link again rather than a button that does nothing.
@@ -425,6 +431,7 @@ export function createTeamService({
   ownMates = () => [],
   sharing = () => true,
   tellThread = null,
+  memories = null,
 }: TeamServiceOptions) {
   // The phone site's address, only an https one, and its code for Settings.
   const site = typeof phone?.site === 'string' && /^https:\/\/[^\s/]+(\/[^\s]*)?$/.test(phone.site) ? phone.site : null;
@@ -753,10 +760,29 @@ export function createTeamService({
         await rooms?.tick().catch((err) => log(`rooms: ${err.message}`));
         await linkCommentsOnce();
         await linkEditsOnce();
+        await memoriesOnce();
         pending = null;
       }
     });
     return pending;
+  }
+
+  // What this person's agents saved to memory, with their account (main/memories-follow-the-account.mts).
+  let memoriesAt = 0;
+  async function memoriesOnce() {
+    const b = backend;
+    if (!memories || !state.me || !b?.memories || !b.putMemories || now() - memoriesAt < MEMORIES_EVERY_MS) return;
+    memoriesAt = now();
+    try {
+      const places = memoryPlaces(products(), memories.configDirs());
+      const r = await syncMemories({
+        calls: { memories: () => b.memories!(), putMemories: (rows) => b.putMemories!(rows) },
+        places,
+        // One file per person, as the phone's: what one account agreed is not the next one's.
+        stateFile: memories.stateFile.replace(/(\.json)?$/, `.${state.me.id}.json`),
+      });
+      if (r.pulled || r.pushed || r.removed) log(`team: agent memories: ${r.pulled} brought here, ${r.pushed} saved to your account, ${r.removed} removed`);
+    } catch (err) { log(`team: could not keep your agents' memories with your account: ${(err as Error | undefined)?.message ?? err}`); }
   }
 
   // Comments on this person's shared links, once a minute, as notes on the
