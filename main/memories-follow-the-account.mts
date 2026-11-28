@@ -216,8 +216,10 @@ export function takeCloudMemoriesHome({ brought, into, since }: { brought: strin
   if (!cloud.size) return 0;
   const here = readFolder(into);
   let took = 0;
+  // The run was sent this folder as it was at `since`, so a copy that differs
+  // was changed in the cloud unless this one changed too. Only this computer's
+  // times are compared with `since`: the cloud's come home cut to the second.
   for (const [name, c] of cloud) {
-    if (c.at < since) continue;
     const h = here.get(name);
     if (h?.body === c.body) continue;
     const body = !h || h.at < since ? c.body : name === INDEX ? mergeIndex(c.at >= h.at ? c.body : h.body, c.at >= h.at ? h.body : c.body) : (c.at >= h.at ? c.body : h.body);
