@@ -4,6 +4,8 @@
 
 /** Lilac, peach, sand, mint, rose, sky. */
 export const FACE_PAPERS = ['#d9d3f5', '#f6d9c8', '#ece2cc', '#cfe3dc', '#f3d1dd', '#d4e2f3'] as const;
+/** Each paper's hue, strong enough to stay a colour when dark mode lays it down see-through; a pastel there reads grey. */
+export const FACE_TINTS = ['#6f55e7', '#e78b55', '#e7b955', '#55e7b4', '#e75589', '#5597e7'] as const;
 
 export interface FaceOwner { id?: string | null; name?: string | null; face?: string | null }
 
@@ -25,4 +27,8 @@ function hash(s: string): number {
 
 export function facePaper(seed: string): string {
   return FACE_PAPERS[hash(seed) % FACE_PAPERS.length];
+}
+
+export function faceTint(seed: string): string {
+  return FACE_TINTS[hash(seed) % FACE_TINTS.length];
 }

@@ -84,7 +84,10 @@ async function openWith(setup: Record<string, boolean>) {
     ? r.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PICTURE })
     : r.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' })));
   await page.goto('http://view.test/');
-  await page.evaluate((s) => { (window as unknown as { setup: unknown }).setup = s; }, setup);
+  await page.evaluate((s) => {
+    (window as unknown as { setup: unknown }).setup = s;
+    if (s.notesShut) localStorage.setItem('agentbox.notesSidebar.closed', '1');
+  }, setup);
   await page.addScriptTag({ content: bundle });
   await page.locator('.av-picture img').waitFor();
 }
@@ -155,6 +158,15 @@ describe.skipIf(!browserAvailable)('when it cannot simply approve', () => {
   it('⌘↵ on a file you already approved does not take the approval back', async () => {
     await openWith({ approved: true });
     await approvedMark().waitFor();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await chord();
+    await page.waitForTimeout(200);
+    expect(await wrote()).toEqual([]);
+  });
+
+  it('⌘↵ with the notes shut approves nothing, since no Approve is on screen', async () => {
+    await openWith({ notesShut: true });
+    expect(await page.locator('.av-side').count()).toBe(0);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await chord();
     await page.waitForTimeout(200);
