@@ -4,6 +4,8 @@
 // so a box losing the caret mid-sentence, or opening a beat after the first
 // letters arrive, used to turn a sentence into a string of commands.
 
+import { pageForKey, GO_WAITS_MS } from './go-to-keys';
+
 /** A letter this soon after the last one typed into a box is more of the same. */
 export const STILL_TYPING_MS = 1500;
 /** Two different letters this close together with no box under them are a sentence, not shortcuts. */
@@ -54,7 +56,9 @@ export class StrayLetters {
     if (now - this.openedAt < OPENING_MS) return openingThere ? 'into-opening-box' : 'drop';
     if (now - this.typedAt < STILL_TYPING_MS) return boxThere ? 'back-to-box' : 'drop';
     // Only the first letter of loose typing can still act; the rest of the burst is dropped.
-    this.inBurst = now - this.looseAt < BURST_MS && (this.inBurst || key.toLowerCase() !== this.looseKey);
+    // A page's letter straight after G is a go-to (go-to-keys.ts), however quick.
+    const goes = !this.inBurst && this.looseKey === 'g' && now - this.looseAt <= GO_WAITS_MS && pageForKey(key) !== null;
+    this.inBurst = !goes && now - this.looseAt < BURST_MS && (this.inBurst || key.toLowerCase() !== this.looseKey);
     this.looseAt = now;
     this.looseKey = key.toLowerCase();
     return this.inBurst ? 'drop' : 'shortcut';
@@ -104,6 +108,8 @@ export function installStrayLetters(win: Window = window, replay: Replay = copyK
     // A table's key box takes arrows and Enter for the table; a letter pressed in it is handed on to the app, not typed.
     if ((e.target as HTMLElement | null)?.dataset?.keysOnly !== undefined) return;
     if (editable(e.target)) {
+      // Enter in ⌘K runs a row and closes it, which leaves the box as Escape does.
+      if (e.key === 'Enter' && kindOf(e.target) === 'palette') { strayLetters.reset(); return; }
       // Plain Enter is a new line in a brief; ⌘↵ sends, so the next letter starts something new.
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { strayLetters.sent(now); lastBox = e.target; return; }
       if (!chord && e.key.length === 1) { strayLetters.typed(now); lastBox = e.target; }
