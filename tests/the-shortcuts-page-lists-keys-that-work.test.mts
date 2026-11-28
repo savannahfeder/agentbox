@@ -330,7 +330,7 @@ describe('the page stays a page and not a wall', () => {
   // AND S CAME OFF IN 2026-11 (w-d143fcb40a): the side summary it opened was
   // gone, so the page listed a key that did nothing.
   //
-  // AND A FIFTH GROUP OF FIVE SINCE 2026-11-23, FOR G THEN A LETTER
+  // AND A FIFTH GROUP OF SEVEN SINCE 2026-11-23, FOR G THEN A LETTER
   // (w-e3ad11d8e3). The argument: asked for by name ("like in superhuman we
   // should def have shortcuts for going to pages. esp inbox"), and a sequence
   // nobody is told about is one nobody finds. Seven, the pages everyone has;
@@ -342,7 +342,8 @@ describe('the page stays a page and not a wall', () => {
     // Rows, not caps: everyKey() flattens the caps and a row can draw two.
     // 25 since 2026-10-16, for C, the cloud on or off, which she asked to see
     // here ("it's good, naturally, to have it in the keyboard shortcuts").
-    expect(SHORTCUTS.reduce((n, g) => n + g.keys.length, 0)).toBeLessThanOrEqual(30);
+    // 31: the seven Go to pairs, and ⌘\ for the sidebar, which landed beside them.
+    expect(SHORTCUTS.reduce((n, g) => n + g.keys.length, 0)).toBeLessThanOrEqual(31);
   });
 
   it('groups by when the keys work, not by which handler runs them', () => {
