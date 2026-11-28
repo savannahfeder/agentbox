@@ -99,6 +99,7 @@ if (why) await stop(why);
 
 const privately = pushPrivateFolder(root, { message: `Changes from ${branch}`, signIn: signed, trusted: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..') });
 if (privately.pushed) say(`pushed ${privately.commits} commit(s) in ${privately.path} to its own repository.`);
+else if (privately.caughtUp) say(`brought ${privately.path} up to its repository (${privately.caughtUp} newer commit(s)), so the hook runs its current tests.`);
 else if (privately.why) say(`${privately.why}. Push it from there by hand.`);
 
 async function mergeWhatMoved() {
@@ -134,7 +135,7 @@ for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     say('the app folder follows on its own: git fetch origin && git merge --ff-only refs/remotes/origin/main');
     say(`check the run: gh run list -R savannahfeder/agentbox -L 3`);
     // Shipped whatever happens here; a deploy that did not work says so.
-    try { await deployAfterShip({ root, say, until: shipEndsBy }); } catch (err) { say(`the web app was not updated: ${err?.message ?? err}. Put it up with: npm run phone:deploy`); }
+    try { await deployAfterShip({ root, say, until: shipEndsBy, trusted: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..') }); } catch (err) { say(`the web app was not updated: ${err?.message ?? err}. Put it up with: npm run phone:deploy`); }
     await exit(0);
   }
   if (!racedWithAnotherPush(`${pushed.stdout ?? ''}${pushed.stderr ?? ''}`)) {

@@ -38,7 +38,8 @@ import { useLiveSession, useLiveTicket } from '../live/live-session';
 import { FileNoteCard } from './FileNoteCard';
 import { LINK_REPLIED, LinkNotes, linkNotesOnTheFile, linkReplyChip, linkReplyWords, quotedWords, useLinkNotes, type LinkReplyTo } from './LinkNotes';
 import { NoteGlyph } from './NoteGlyphs';
-import { NotesHead, NotesSection, ReturnGlyph } from './NotesSidebar';
+import { NotesHead, NotesSection, NotesToggle, ReturnGlyph } from './NotesSidebar';
+import { NOTES_CLOSED_KEY, notesSidebarOpen, rememberNotesSidebar } from '../notes-sidebar';
 import { ShareLink, canShareFile } from './ShareLink';
 import { paneKey, staysOnNewest } from '../table-follows';
 import { SEND } from '../this-keyboard';
@@ -184,6 +185,18 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [toLink, setToLink] = useState<LinkReplyTo | null>(null);
   const [found, setFound] = useState<Found>('looking');
+  // One remembered choice with the other full-screen document's notes, in every window.
+  const [notesOpen, setNotesOpen] = useState(() => notesSidebarOpen(localStorage));
+  useEffect(() => {
+    const heard = (e: StorageEvent) => { if (e.key === NOTES_CLOSED_KEY) setNotesOpen(notesSidebarOpen(localStorage)); };
+    window.addEventListener('storage', heard);
+    return () => window.removeEventListener('storage', heard);
+  }, []);
+  const showNotes = (open: boolean) => { rememberNotesSidebar(localStorage, open); setNotesOpen(open); };
+  // Shut, the notes have no box to focus, so it is focused once they open; not in a frame, which a hidden tab never draws.
+  const focusOnOpen = useRef(false);
+  const opensToWrite = () => { if (!notesOpen) { focusOnOpen.current = true; showNotes(true); } };
+  useEffect(() => { if (notesOpen && focusOnOpen.current) { focusOnOpen.current = false; box.current?.focus(); } }, [notesOpen]);
   const [pictures, setPictures] = useState<PendingAttachment[]>([]);
   const { attaching, collect } = useAttaching();
   const [link, setLink] = useState<string | null>(null);
@@ -347,8 +360,9 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
     setGo({ place: note.place, at: Date.now() });
   };
 
-  const send = async (now = false) => {
-    const typed = words.trim();
+  // `typedNow`: the words as a key just finished them, before the box has redrawn.
+  const send = async (now = false, typedNow?: string) => {
+    const typed = (typedNow ?? words).trim();
     if ((!typed && !pictures.length) || !version || sending || attaching.length) return;
     // "Sofia, approved v4" names Sofia as surely as @Sofia does: it reaches her, not the agent.
     const others = people.filter((p) => p.id !== me);
@@ -357,7 +371,8 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
     const mentions = withYourReply ? [] : [...new Set([...(to ? [to] : []), ...(goes.to === 'person' ? [goes.person] : []), ...named.filter((p) => p.id !== me && typed.includes(`@${firstName(p)}`)).map((p) => p.id)])];
     const id = newId();
     const withIt = now ? sentWithTheNote(goes, unsent.ids, id) : [];
-    const went = noteSentWords(withIt.length ? 'Send to your agent' : sendWords);
+    const typedSendWords = typedNow === undefined || withYourReply ? sendWords : noteSendWords({ ...noteTo, text: typedNow, nameOf });
+    const went = noteSentWords(withIt.length ? 'Send to your agent' : typedSendWords);
     setSending(true);
     let links = '';
     try { links = await persistAttachments(product, pictures); } catch (err) {
@@ -473,6 +488,8 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
   const barSays = handing && handing.phase !== 'quiet' ? handing.phase : null;
   const sendAll = () => handOver(unsent.ids);
   const sendBeside = sendAllBesideTheNotes(kind);
+  const sideHas = foundNow === 'looking' || offers.comment || openNotes.length > 0 || settled.length > 0 || linkNotes.comments.length > 0;
+  const sideShown = sideHas && notesOpen;
   const canSendAll = offers.comment && unsent.ids.length > 0;
   const handable = !!onHandToAgent && !withAgent && !!family && openNotes.length > 0;
   const sendNotes = withAgent && version ? notesToSendTheAgent(marks, withItsAgent(family!.versions, version), family!.versions.length, people, me) : [];
@@ -738,15 +755,17 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
     ...(canTag && 'agent'.startsWith(asking.query.toLowerCase()) ? [YOUR_AGENT] : []),
     ...people.filter((p) => p.id !== me && firstName(p).toLowerCase().startsWith(asking.query.toLowerCase())),
   ].slice(0, 5) : [];
-  const nameInto = (p: Person) => {
-    if (!asking) return;
+  const nameInto = (p: Person): string => {
+    if (!asking) return words;
     const el = box.current;
     const caret = el?.selectionStart ?? words.length;
     const name = p === YOUR_AGENT ? '@agent ' : `@${firstName(p)} `;
-    setWords(`${words.slice(0, asking.start)}${name}${words.slice(caret)}`);
+    const filled = `${words.slice(0, asking.start)}${name}${words.slice(caret)}`;
+    setWords(filled);
     if (p !== YOUR_AGENT) setNamed((was) => (was.some((x) => x.id === p.id) ? was : [...was, p]));
     setAsking(null);
     requestAnimationFrame(() => { const to = asking.start + name.length; el?.focus(); el?.setSelectionRange(to, to); });
+    return filled;
   };
   const onWords = (value: string, caret: number) => {
     setWords(value);
@@ -777,7 +796,13 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
     if (asking && askingFor.length) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setAsking({ ...asking, sel: (asking.sel + 1) % askingFor.length }); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); setAsking({ ...asking, sel: (asking.sel - 1 + askingFor.length) % askingFor.length }); return; }
-      if ((e.key === 'Enter' && !e.metaKey && !e.ctrlKey) || e.key === 'Tab') { e.preventDefault(); nameInto(askingFor[asking.sel]); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        // ⌘↵ finishes the name too, or "@Pri" names nobody and the note goes to the agent.
+        const filled = nameInto(askingFor[asking.sel]);
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) void send(true, filled);
+        return;
+      }
     }
     const does = noteBoxKey({ key: e.key, chord: e.metaKey || e.ctrlKey, shift: e.shiftKey, composing: e.nativeEvent.isComposing, typed: !!words.trim() || !!pictures.length, waiting: unsent.ids.length });
     if (does === 'leave') return;
@@ -833,7 +858,7 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
       go={editable ? go : null}
       hold={hold}
       showResolved={showSettled}
-      onPlace={editable ? (p) => { setWholeAsked(false); setDraftPlace(p); box.current?.focus(); } : undefined}
+      onPlace={editable ? (p) => { setWholeAsked(false); setDraftPlace(p); opensToWrite(); box.current?.focus(); } : undefined}
       onPick={editable ? (id2) => { const n = [...notesHere, ...carried].find((x) => x.id === id2); if (n) pickNote(n); else if (linkDrawn.some((x) => x.id === id2)) setActiveId(id2); } : undefined}
       onHere={editable ? (p) => {
         setHere(p); setWholeAsked(false);
@@ -878,6 +903,7 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
             <ShareLink icon product={product} thread={(thread ?? shareThread)!} src={version.path} signedIn={!!me} />
           )}
           {onOutside && version && foundNow === 'open' && <OpenWithMark product={product} src={version.path} title="Open outside" onFailed={onNotice}><ArtifactControlGlyph kind="open" /></OpenWithMark>}
+          {sideHas && foundNow !== 'looking' && <NotesToggle open={notesOpen} waiting={waitingHere.length} onToggle={() => showNotes(!notesOpen)} />}
           {/* The side pane has no versions to step, so it shows the newest. */}
           {onBeside && family && <FocusControl style="corners-bare" focused onClick={() => onBeside(family.versions[family.versions.length - 1].path)} />}
           <button type="button" className="doc-mark av-close" aria-label="Close" title="Close (esc)" onClick={leave}><ArtifactControlGlyph kind="close" /></button>
@@ -899,7 +925,7 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
             <div className="av-pane" key={`editing-${editing.base.id}`} ref={editPane} onClick={pickInEditor}>
               {liveTicket !== undefined && <DocText product={product} src={editing.base.path} text={editing.text} mtime={0} folder={editing.folder} onSaved={() => {}} onNotice={setTold} live={liveSession}
                 versions={{ onDraft, saveNow, flush: flushEdit, paint: paintEditor, draft: editing.draft, byline: bylineOf(version ?? editing.base), focus: typing }} />}
-              {offers.comment && <SelectionBar page={editPane} onComment={(quote) => { setWholeAsked(false); setDraftPlace({ kind: 'quote', text: quote }); box.current?.focus(); }} />}
+              {offers.comment && <SelectionBar page={editPane} onComment={(quote) => { setWholeAsked(false); setDraftPlace({ kind: 'quote', text: quote }); opensToWrite(); box.current?.focus(); }} />}
             </div>
           )}
           {version && waitingForEditor && <OpeningWait name={version.name} kind="markdown" />}
@@ -908,7 +934,7 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
             <button type="button" className="av-step av-prev" disabled={!stepTo(-1)} onClick={() => stepFile(-1)} aria-label="Previous file">‹</button>
             <button type="button" className="av-step av-next" disabled={!stepTo(1)} onClick={() => stepFile(1)} aria-label="Next file">›</button>
           </>}
-          {(canSendAll || barSays) && !sendBeside && !link && (
+          {(canSendAll || barSays) && (!sendBeside || !sideShown) && !link && (
             <div className="av-unsent-bar" data-state={barSays ?? undefined} role="status">
               {barSays === 'sent' ? <NoteGlyph name="check" /> : <span className="av-unsent-dot" aria-hidden="true" />}
               <span>{barSays === 'sending' ? sendingWords(handing!.ids.length) : barSays === 'sent' ? 'Sent to your agent' : unsentWords(unsent.ids.length, unsent.elsewhere, unsent.elsewhereKind)}</span>
@@ -917,7 +943,7 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
           )}
           {link && <FileLinkBrowser key={link} url={link} product={product} backTo={kind ? `the ${KIND_WORD[kind].toLowerCase()}` : 'the file'} onClose={closeLink} />}
         </div>
-        {(foundNow === 'looking' || offers.comment || openNotes.length > 0 || settled.length > 0 || linkNotes.comments.length > 0) && <aside className="av-side" aria-label="Notes">
+        {sideShown && <aside className="av-side" aria-label="Notes">
           <NotesHead count={openNotes.length} faces={authors.length > 0 && authors.map((id) => <Face key={id ?? 'me'} person={person(id)} name={person(id) ? undefined : nameOf(id)} me={!!me && id === me} />)} />
           {(offers.approve || othersApproved.length > 0 || earlier || ((canSendAll || barSays) && sendBeside) || handable) && (
             <div className="av-verdict">
@@ -931,8 +957,8 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
                 </button>
               )}
               {handable && <button type="button" className="av-btn" onClick={() => onHandToAgent!([family!.versions.at(-1)!.path])}><NoteGlyph name="agent" />Hand to an agent</button>}
-              {/* In a review your reply is the answer, so there is no approving a picture on its own. */}
-              {offers.approve && !withYourReply && <button type="button" className={`av-btn${mineApproved ? ' is-on' : ''}`} aria-pressed={mineApproved} onClick={() => void approve()}><NoteGlyph name="check" />{mineApproved ? 'Approved' : 'Approve'}</button>}
+              {/* In a review too: the hand-back names the files you approved. */}
+              {offers.approve && <button type="button" className={`av-btn${mineApproved ? ' is-on' : ''}`} aria-pressed={mineApproved} onClick={() => void approve()}><NoteGlyph name="check" />{mineApproved ? 'Approved' : 'Approve'}</button>}
             </div>
           )}
           <div className="av-list">

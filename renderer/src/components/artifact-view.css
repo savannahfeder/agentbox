@@ -31,6 +31,7 @@
 .av-top :is(.doc-mark, .focus-bare):is(:hover, :active) { background: transparent; color: var(--text); }
 .av-top :is(.doc-mark, .focus-bare):focus-visible { outline: 2px solid var(--underline); outline-offset: 2px; }
 .av-top :is(.doc-mark, .focus-bare) svg { display: block; width: 16px; height: 16px; flex: none; }
+.av-top .notes-toggle { width: auto; gap: 4px; padding: 0 6px; }
 /* The glyph, not its hit area, lines up with the content edge. */
 .av-top > .av-back { margin: 0 -4px 0 -6px; }
 .av-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
@@ -149,7 +150,12 @@
 /* Over .artifact-view, whose z-index is 9400. Two classes, so .link-pop's 60 cannot win by loading later. */
 .link-pop.selection-bar { z-index: 9450; gap: 2px; padding: 4px; }
 .selection-bar .link-pop-btn { padding: 4px 8px; color: var(--text-dim); }
-.selection-bar-comment { display: inline-flex; align-items: center; gap: 6px; }
+.selection-bar .link-pop-btn { display: inline-flex; align-items: center; gap: 6px; }
+.selection-bar-key {
+  font-family: inherit; font-size: 10.5px; font-weight: 500; color: var(--text-faint);
+  background: var(--wash); border-radius: var(--radius); padding: 1px 5px; line-height: 15px;
+}
+.selection-bar-line { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--line); }
 
 .av-side { flex: none; width: 340px; display: flex; flex-direction: column; border-left: 1px solid var(--line); min-height: 0; }
 .av-verdict { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
