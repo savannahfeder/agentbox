@@ -166,6 +166,7 @@ const BY_ID: Record<string, IconName> = {
 const BY_PREFIX: [string, IconName][] = [
   ['outside-', 'inbox'],
   ['teammate-pause-', 'pause'],
+  ['setting:', 'settings'],
   ['teammate-', 'person'],
   ['chat-person-', 'person'],
   ['chat-', 'hash'],
