@@ -31,6 +31,7 @@
 .av-top :is(.doc-mark, .focus-bare):is(:hover, :active) { background: transparent; color: var(--text); }
 .av-top :is(.doc-mark, .focus-bare):focus-visible { outline: 2px solid var(--underline); outline-offset: 2px; }
 .av-top :is(.doc-mark, .focus-bare) svg { display: block; width: 16px; height: 16px; flex: none; }
+.av-top .notes-toggle { width: auto; gap: 4px; padding: 0 6px; }
 /* The glyph, not its hit area, lines up with the content edge. */
 .av-top > .av-back { margin: 0 -4px 0 -6px; }
 .av-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
