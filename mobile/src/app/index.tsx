@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { backWords, emptyTabWords, readDisplay, rowPriorityId, writeDisplay, filteredEmptyWords, updatedWords, type Display } from '../../../renderer/src/threads/page-rules';
 import { InboxComposer } from '../ui/NewThreadForm';
-import { closeWords, COUNT_GAP, filterCount, moreToTheLeft, moreToTheRight, phoneBoard, shownTabs, TAB_GAP, TAB_WORDS, tabScrollTo, type Row, type TabId } from '../lib/tabs';
+import { closeWords, COUNT_GAP, filterCount, moreToTheLeft, moreToTheRight, phoneBoard, repeatsKept, shownTabs, TAB_GAP, TAB_WORDS, tabScrollTo, type Row, type TabId } from '../lib/tabs';
 import { agentChoices, type Harness } from '../lib/agent-filter';
 import { FilesPlace } from '../ui/FilesPlace';
 import { bottomTabs, type PlaceId } from '../lib/groups';
@@ -20,6 +20,7 @@ import { ChatsPlace, TeammateMark, teammatesWaiting } from '../ui/Teammates';
 import { Face } from '../ui/Groups';
 import { mentionRows } from '../../../renderer/src/team/rooms/room-rules';
 import { mateOf, questionThread, questionsForYou } from '../lib/teammates';
+import { mentionRowWords } from '../lib/mention-row';
 import type { RoomMention as MentionRowData, Teammate, WorkItem } from '../../../renderer/src/types';
 import { appStore } from '../platform/persist';
 import { useCloud } from '../state/cloud';
@@ -104,7 +105,7 @@ function ThreadRow({ row, first, unread, mate }: { row: Row; first: boolean; unr
       <Shape mark={mate ? <TeammateMark t={mate} size={FACE} /> : <AgentMark harness={row.harness} size={FACE} />} who={mate ? mate.name : row.harness === 'codex' ? 'Codex' : 'Claude Code'} where={row.projectName} when={row.when}
         ends={<>
           {/* A closed thread keeps no pin. */}
-          {row.item?.pinned && row.item.status !== 'done' && <View accessibilityLabel="Pinned"><Pin /></View>}
+          {row.item?.pinned && row.item.status !== 'done' && <View accessibilityLabel="Pinned"><Pin filled tint={color.dim} /></View>}
           {row.priority && <View accessibilityLabel={row.priority === 'urgent' ? 'Urgent' : 'High priority'}><PriorityBars level={row.priority === 'urgent' ? 4 : 3} /></View>}
           {row.running && <RunningMark cloud={row.cloud}><Cloud /></RunningMark>}
         </>}>
@@ -126,13 +127,14 @@ function ThreadRow({ row, first, unread, mate }: { row: Row; first: boolean; unr
 
 /** A message in a group that names you, at the top of Needs you until you read the group past it (team/rooms/MentionRows.tsx). */
 function MentionRow({ m, first, now, open }: { m: MentionRowData; first: boolean; now: number; open: () => void }) {
+  const words = mentionRowWords(m);
   return (
     <Pressable onPress={open} accessibilityLabel={`${m.byName || 'Someone'} mentioned you in ${m.roomName}, unread`}
       style={({ pressed }) => rowBox(pressed)}>
       <Parted first={first} />
       <Unread />
-      <Shape mark={<Face name={m.byName || 'Someone'} size={FACE} />} who={m.byName || 'Someone'} where={`# ${m.roomName}`} when={updatedWords(m.at, now)}>
-        <T numberOfLines={2} style={{ ...rowWords(), color: color.text }}>{m.body}</T>
+      <Shape mark={<Face name={m.byName || 'Someone'} size={FACE} />} who={words.who} where={`# ${m.roomName}`} when={updatedWords(m.at, now)}>
+        <T numberOfLines={2} style={{ ...rowWords(), color: color.text }}>{words.says}</T>
       </Shape>
     </Pressable>
   );
@@ -266,13 +268,13 @@ function FilteredEmpty({ tab, hidden, clear }: { tab: TabId; hidden: number; cle
 
 /** The board: a column a swipe, each scrolling on its own (phone.css `.th-board`). */
 const SHADE = 16;
-function Board({ columns, foot }: { columns: ReturnType<typeof phoneBoard>; foot: number }) {
+function Board({ columns, repeats, foot }: { columns: ReturnType<typeof phoneBoard>; repeats: PhoneRepeat[]; foot: number }) {
   const inset = 12;
   const { width } = useWindowDimensions();
   const c0 = useCloud();
   const room = c0.approvalRoom;
   // Later's column leads with the repeating tasks, as the Later list does.
-  const repeatsIn = (state: string) => (state === 'scheduled' ? c0.repeats : []);
+  const repeatsIn = (state: string) => (state === 'scheduled' ? repeats : []);
   const col = Math.round((width - inset * 2) * 0.86);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={col + 12} decelerationRate="fast"
@@ -301,9 +303,12 @@ function Board({ columns, foot }: { columns: ReturnType<typeof phoneBoard>; foot
           {c.rows.map((e) => (
             <Pressable key={e.key} onPress={() => e.item && open(e.item.product, e.item.id)}
               style={({ pressed }) => ({ marginBottom: 10, paddingTop: 14, paddingHorizontal: 16, paddingBottom: 14, borderRadius: corner.card, backgroundColor: pressed ? color.raised : color.card, ...lift('card') })}>
-              <T numberOfLines={3} style={{ fontSize: 15.5, lineHeight: 21, marginBottom: 14 }}>{e.title}</T>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 14 }}>
+                <T numberOfLines={3} style={{ flexShrink: 1, fontSize: 15.5, lineHeight: 21 }}>{e.title}</T>
+                {e.item?.pinned && e.item.status !== 'done' && <View accessibilityLabel="Pinned" style={{ marginLeft: 8, marginTop: 4 }}><Pin filled tint={color.dim} /></View>}
+              </View>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                {e.queued ? <T style={{ fontSize: 12.5, color: color.dim, marginRight: 8 }}>Queued</T> : e.live && <View style={{ marginRight: 8 }}><RunningMark /></View>}
+                {e.wait ? <T numberOfLines={1} style={{ flexShrink: 1, fontSize: 12.5, color: color.dim, marginRight: 8 }}>{e.wait}</T> : e.queued ? <T style={{ fontSize: 12.5, color: color.dim, marginRight: 8 }}>Queued</T> : e.live && <View style={{ marginRight: 8 }}><RunningMark /></View>}
                 {rowPriorityId(e.priority) && <View style={{ marginRight: 8 }}><PriorityBars level={barsFor(e.priority!)} /></View>}
                 {/* A teammate's run is named for the teammate, as its row in the list is. */}
                 {(mateOf(e.item, c0.team)?.name ?? e.agent) && <T numberOfLines={1} style={{ flexShrink: 1, fontSize: 12.5, color: color.dim, marginRight: 8 }}>{mateOf(e.item, c0.team)?.name ?? e.agent}</T>}
@@ -386,8 +391,9 @@ export default function Threads() {
     .map((q) => ({ ...q, thread: questionThread(q.question, c.view.items) }))
     .filter((q) => !q.thread || !inNeedsYou.has(`${q.thread.product}/${q.thread.id}`));
   const openMention = (m: MentionRowData) => openGroup(m.roomId);
-  const counts = { inbox: shown.rows.inbox.length + mentions.length + asks.length, progress: shown.rows.progress.length, snoozed: shown.rows.snoozed.length + c.repeats.length, done: shown.rows.done.length, chats: teammatesWaiting(c) + (groups.on ? groups.unread : 0), files: 0 };
-  const repeatsShown = tab === 'snoozed' && c.repeats.length > 0;
+  const repeats = repeatsKept(c.repeats, display);
+  const counts = { inbox: shown.rows.inbox.length + mentions.length + asks.length, progress: shown.rows.progress.length, snoozed: shown.rows.snoozed.length + repeats.length, done: shown.rows.done.length, chats: teammatesWaiting(c) + (groups.on ? groups.unread : 0), files: 0 };
+  const repeatsShown = tab === 'snoozed' && repeats.length > 0;
   const mentionsShown = tab === 'inbox' && (mentions.length > 0 || asks.length > 0);
   const hidden = shown.whole[tab] - shown.rows[tab].length;
   const foot = footRoom(inset);
@@ -412,8 +418,9 @@ export default function Threads() {
   const agents = agentChoices(board ? Object.values(c.tabs).flat() : c.tabs[tab], display, c.now, agent);
   const menuCount = () => {
     const wholeBoard = board ? phoneBoard(c.view, c.tabs, unfiltered, c.now) : null;
-    const above = mentionsShown ? mentions.length + asks.length : repeatsShown ? c.repeats.length : 0;
-    return filterCount({ rows: shown.rows[tab], whole: c.tabs[tab], above, board, wholeBoard });
+    const above = mentionsShown ? mentions.length + asks.length : repeatsShown ? repeats.length : 0;
+    const aboveWhole = tab === 'snoozed' ? repeatsKept(c.repeats, unfiltered).length : above;
+    return filterCount({ rows: shown.rows[tab], whole: c.tabs[tab], above, aboveWhole, board, wholeBoard });
   };
   // A permission card sits over the corner the pen is in, so the pen moves up to the bar (8fa6c548).
   const penUp = c.view.approvals.length > 0;
@@ -437,7 +444,7 @@ export default function Threads() {
       renderItem={({ item, index }) => <ThreadRow row={item} first={index === 0 && !repeatsShown && !mentionsShown} unread={c.unread(item.item)} mate={mateOf(item.item, c.team)} />}
       refreshControl={<RefreshControl tintColor={color.dim} refreshing={pulling} onRefresh={async () => { setPulling(true); await c.refresh(); setPulling(false); }} />}
       keyboardShouldPersistTaps="handled"
-      ListHeaderComponent={repeatsShown ? <RepeatRows repeats={c.repeats} items={c.view.items} now={c.now} />
+      ListHeaderComponent={repeatsShown ? <RepeatRows repeats={repeats} items={c.view.items} now={c.now} />
         : mentionsShown ? <View>
           {asks.map((q, i) => <QuestionRow key={q.question.id} mate={q.mate} text={q.question.text ?? ''} at={q.question.ts} first={i === 0} now={c.now} open={() => (q.thread ? router.push({ pathname: '/thread/[product]/[id]', params: q.thread }) : router.push({ pathname: '/teammate/[id]', params: { id: q.mate.id } }))} />)}
           {mentions.map((m, i) => <MentionRow key={m.id} m={m} first={i === 0 && !asks.length} now={c.now} open={() => openMention(m)} />)}
@@ -459,7 +466,7 @@ export default function Threads() {
         <IconButton label="Settings" onPress={() => router.push('/settings')}><Gear /></IconButton>
       </>} below={<Tabs on={tab} counts={board ? { ...counts, inbox: 0 } : counts} pick={setPlace} team={teamMode} board={!!board} />} />
       <StatusNotice message={notice?.message} next={notice?.next} />
-      {board ? <Board columns={board} foot={foot} /> : list}
+      {board ? <Board columns={board} repeats={repeats} foot={foot} /> : list}
       {picked && (
         <View style={{ position: 'absolute', left: 12, right: 12, bottom: foot, height: 60, paddingLeft: 20, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: corner.pill, backgroundColor: color.pop, ...lift('float') }}>
           <T style={{ flex: 1, fontSize: 15, color: color.dim }}>{picked.size ? `${picked.size} selected` : 'Tap threads to select them'}</T>

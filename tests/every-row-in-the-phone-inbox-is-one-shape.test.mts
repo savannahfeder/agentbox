@@ -139,7 +139,7 @@ describe('a thread\'s row', () => {
   });
   it('still marks a pin, a level and a run, at the end of the first line', () => {
     expect(row).toMatch(/ends=\{/);
-    expect(row).toMatch(/<Pin \/>/);
+    expect(row).toMatch(/<Pin filled tint=\{color\.dim\} \/>/);
     expect(row).toMatch(/<PriorityBars /);
     expect(row).toMatch(/<RunningMark /);
   });
