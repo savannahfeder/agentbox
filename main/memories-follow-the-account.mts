@@ -145,6 +145,7 @@ export async function syncMemories({ calls, places, stateFile }: { calls: Memory
     remote.get(r.project)!.set(r.name, { body: r.body, at: r.at });
   }
   const state = readState(stateFile);
+  const before = JSON.stringify(state);
   const puts = new Map<string, { project: string; name: string; body: string | null }>();
   const now = Date.now();
   for (const { project, folder } of places) {
@@ -199,7 +200,8 @@ export async function syncMemories({ calls, places, stateFile }: { calls: Memory
   const rows = [...puts.values()];
   for (let i = 0; i < rows.length; i += 100) await calls.putMemories(rows.slice(i, i + 100));
   // Only once the cloud has them: a pass cut off before this sends them again.
-  writeFile(stateFile, JSON.stringify(state));
+  const text = JSON.stringify(state);
+  if (text !== before) writeFile(stateFile, text);
   return report;
 }
 
