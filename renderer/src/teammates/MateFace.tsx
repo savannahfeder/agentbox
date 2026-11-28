@@ -2,12 +2,13 @@
 // row of other faces you can give it instead.
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { facePaper } from '../../../shared/teammate-face.mts';
-import { faceDrawing, otherFaces } from './face-drawing';
+import { faceDrawing, faceLines, otherFaces } from './face-drawing';
 import './mate-face.css';
 
 export function MateFace({ seed, className, style, children }: { seed: string; className: string; style?: CSSProperties; children?: ReactNode }) {
   return <i className={`${className} mate-face`} style={{ ...style, background: facePaper(seed) }} aria-hidden="true">
-    <img src={faceDrawing(seed)} alt="" draggable={false} />{children}
+    <img src={faceDrawing(seed)} alt="" draggable={false} />
+    <img className="mf-lines" src={faceLines(seed)} alt="" draggable={false} />{children}
   </i>;
 }
 

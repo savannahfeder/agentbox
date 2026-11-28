@@ -7,7 +7,8 @@
 // The first cut left the tile see-through, so the light sky tinted it cream
 // where the Inbox draws the approved white tile; its colour is read too.
 // That fix gave dark mode the dark sky's near-black page colour, a solid black
-// block on the see-through card, so dark mode is read separately.
+// block on the see-through card, so dark mode is read separately. A 6% white
+// wash after that read as grey; the dark tile is clear now.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
@@ -91,13 +92,9 @@ describe.skipIf(!browserAvailable)('Home draws the mark of what an agent thread 
     expect(m.tile.ring).toMatch(/color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0\.08\)/);
   }, 30_000);
   for (const sky of [false, true]) {
-    it(`in dark mode the tile is a faint light wash on the glass, not a solid dark block${sky ? ' (dark sky)' : ''}`, async () => {
+    it(`in dark mode the tile is clear with a faint ring, neither a dark block nor a grey one${sky ? ' (dark sky)' : ''}`, async () => {
       const m = await look({ theme: 'dark', sky });
-      expect(m.tile.background).not.toBe(m.surface);
-      const [r, g, b, a] = m.tile.background.match(/[\d.]+/g).slice(-4).map(Number);
-      expect(Math.min(r, g, b)).toBeGreaterThan(0.8);
-      expect(a).toBeGreaterThan(0.03);
-      expect(a).toBeLessThan(0.1);
+      expect(m.tile.background).toBe('rgba(0, 0, 0, 0)');
       expect(m.tile.ring).toMatch(/color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0\.08\)/);
     }, 30_000);
   }
