@@ -239,9 +239,13 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
   // A thread reads in the order it was said, whichever version each was said on.
   const { open: openNotes, resolved: settled } = commentsInList([...notesHere, ...carriedAll], undo);
   const approvalsHere = marks.approvals.filter((a) => a.file === version?.id);
-  const mineApproved = approvalsHere.some((a) => a.by === me);
+  const mineSaved = approvalsHere.some((a) => a.by === me);
+  // What you pressed shows at once; the saved marks take over once they agree.
+  const [approving, setApproving] = useState<{ file: string; on: boolean } | null>(null);
+  const mineApproved = approving && approving.file === version?.id ? approving.on : mineSaved;
+  useEffect(() => { if (approving && approving.file === version?.id && approving.on === mineSaved) setApproving(null); }, [approving, mineSaved, version?.id]);
   const othersApproved = approvalsHere.filter((a) => a.by !== me);
-  const earlier = family && !approvalsHere.length
+  const earlier = family && !approvalsHere.length && !mineApproved
     ? family.versions.slice(0, at!.vi).reverse().find((v) => marks.approvals.some((a) => a.file === v.id)) : undefined;
 
   // A line with no author is yours.
@@ -426,8 +430,9 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
   const approveNow = async (v: FileVersion, undo = false) => {
     const owner = whoseIsTheFile(files, v.id);
     setApproveAsked(null);
+    setApproving({ file: v.id, on: !undo });
     const out = await write({ do: undo ? 'unapprove' : 'approve', file: v.id, ...(owner && !undo ? { owner } : {}) });
-    failed(out, 'That did not save.');
+    if (failed(out, 'That did not save.')) setApproving((was) => (was?.file === v.id ? null : was));
   };
   const approve = async () => {
     if (!version || !family || !at) return;
@@ -436,6 +441,8 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
     if (ask) { setApproveAsked(ask); return; }
     return approveNow(version);
   };
+  // ⌘↵ only ever approves; taking an approval back stays a press.
+  const canApprove = offers.approve && !mineApproved;
   const approveNewest = (v: FileVersion) => {
     setAt({ fi: at!.fi, vi: family!.versions.indexOf(v) });
     if (!marks.approvals.some((a) => a.file === v.id && a.by === me)) void approveNow(v);
@@ -718,8 +725,8 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
       if (pressedInThePalette(e.target) || pressedInTheComposer(e.target)) return;
       const at = e.target as HTMLElement | null;
       const typing = at?.tagName === 'TEXTAREA' || !!at?.isContentEditable;
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !typing && !e.defaultPrevented && unsent.ids.length) {
-        e.preventDefault(); e.stopPropagation(); void sendAll(); return;
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !typing && !e.defaultPrevented && (unsent.ids.length || canApprove)) {
+        e.preventDefault(); e.stopPropagation(); void (unsent.ids.length ? sendAll() : approve()); return;
       }
       if (e.metaKey || e.ctrlKey) return;
       if (startsAThread({ key: e.key, chord: e.altKey, inABox: keyIsOn(e.target) === 'box' })) return;
@@ -789,10 +796,11 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
         return;
       }
     }
-    const does = noteBoxKey({ key: e.key, chord: e.metaKey || e.ctrlKey, shift: e.shiftKey, composing: e.nativeEvent.isComposing, typed: !!words.trim() || !!pictures.length, waiting: unsent.ids.length });
+    const does = noteBoxKey({ key: e.key, chord: e.metaKey || e.ctrlKey, shift: e.shiftKey, composing: e.nativeEvent.isComposing, typed: !!words.trim() || !!pictures.length, waiting: unsent.ids.length, approve: canApprove });
     if (does === 'leave') return;
     e.preventDefault();
     if (does === 'send waiting') void sendAll();
+    else if (does === 'approve') void approve();
     else void send(does === 'note and send');
   };
 
@@ -928,23 +936,30 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
           {link && <FileLinkBrowser key={link} url={link} product={product} backTo={kind ? `the ${KIND_WORD[kind].toLowerCase()}` : 'the file'} onClose={closeLink} />}
         </div>
         {(foundNow === 'looking' || offers.comment || openNotes.length > 0 || settled.length > 0 || linkNotes.comments.length > 0) && <aside className="av-side" aria-label="Notes">
-          <NotesHead count={openNotes.length} faces={authors.length > 0 && authors.map((id) => <Face key={id ?? 'me'} person={person(id)} name={person(id) ? undefined : nameOf(id)} me={!!me && id === me} />)} />
-          {(offers.approve || othersApproved.length > 0 || earlier || ((canSendAll || barSays) && sendBeside) || handable) && (
-            <div className="av-verdict">
-              <span className="av-verdict-who" title={earlier ? approvalSince(family, at!.vi, marks.approvals, nameOf) ?? undefined : undefined}>
-                {othersApproved.length > 0 ? `${othersApproved.map((a) => nameOf(a.by)).join(', ')} approved`
-                  : earlier ? (version?.edited ? approvalSince(family, at!.vi, marks.approvals, nameOf) : `v${earlier.n} approved, this version is not`) : null}
+          {(() => {
+            const sendHere = (canSendAll || barSays) && sendBeside;
+            const verdict = sendHere || handable || offers.approve ? (
+              <span className="av-verdict">
+                {sendHere && (
+                  <button type="button" className="av-btn av-unsent-send" disabled={!!barSays} title={barSays ? undefined : unsentWords(unsent.ids.length, unsent.elsewhere, unsent.elsewhereKind)} onClick={() => void sendAll()}>
+                    {barSays === 'sending' ? 'Sending…' : barSays === 'sent' ? <><NoteGlyph name="check" />Sent</> : <>Send all<kbd>{SEND}</kbd></>}
+                  </button>
+                )}
+                {handable && <button type="button" className="av-btn" onClick={() => onHandToAgent!([family!.versions.at(-1)!.path])}><NoteGlyph name="agent" />Hand to an agent</button>}
+                {/* In a review too: the hand-back names the files you approved. */}
+                {offers.approve && (mineApproved
+                  ? <button type="button" className="av-approved" aria-pressed title="Take the approval back" onClick={() => void approve()}><span className="av-approved-mark"><NoteGlyph name="check" /></span>Approved</button>
+                  : <button type="button" className="av-btn av-approve" aria-label="Approve" aria-pressed={false} onClick={() => void approve()}>Approve{!sendHere && !unsent.ids.length && <kbd>{SEND}</kbd>}</button>)}
               </span>
-              {(canSendAll || barSays) && sendBeside && (
-                <button type="button" className="av-btn av-unsent-send" disabled={!!barSays} title={barSays ? undefined : unsentWords(unsent.ids.length, unsent.elsewhere, unsent.elsewhereKind)} onClick={() => void sendAll()}>
-                  {barSays === 'sending' ? 'Sending…' : barSays === 'sent' ? <><NoteGlyph name="check" />Sent</> : <>Send all<kbd>{SEND}</kbd></>}
-                </button>
-              )}
-              {handable && <button type="button" className="av-btn" onClick={() => onHandToAgent!([family!.versions.at(-1)!.path])}><NoteGlyph name="agent" />Hand to an agent</button>}
-              {/* In a review too: the hand-back names the files you approved. */}
-              {offers.approve && <button type="button" className={`av-btn${mineApproved ? ' is-on' : ''}`} aria-pressed={mineApproved} onClick={() => void approve()}><NoteGlyph name="check" />{mineApproved ? 'Approved' : 'Approve'}</button>}
-            </div>
-          )}
+            ) : null;
+            const who = othersApproved.length > 0 ? `${othersApproved.map((a) => nameOf(a.by)).join(', ')} approved`
+              : earlier ? (version?.edited ? approvalSince(family, at!.vi, marks.approvals, nameOf) : `v${earlier.n} approved, this version is not`) : null;
+            return <>
+              <NotesHead count={openNotes.length} end={verdict}
+                faces={!sendHere && !handable && authors.length > 0 && authors.map((id) => <Face key={id ?? 'me'} person={person(id)} name={person(id) ? undefined : nameOf(id)} me={!!me && id === me} />)} />
+              {who && <p className="av-verdict-who" title={who}>{who}</p>}
+            </>;
+          })()}
           <div className="av-list">
             {waitingHere.length > 0 && <NotesSection word="Unsent" send={sendBeside ? undefined : { count: sendNotes.length, onSend: () => void pressSend() }} />}
             {waitingHere.map(card)}

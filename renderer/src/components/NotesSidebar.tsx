@@ -30,12 +30,13 @@ const Glyph = ({ d }: { d: string }) => (
 );
 
 /** "Notes 7" and the faces of who wrote them; the big viewer's column has the same one. */
-export function NotesHead({ count, faces }: { count: number; faces?: ReactNode }) {
+export function NotesHead({ count, faces, end }: { count: number; faces?: ReactNode; end?: ReactNode }) {
   return (
     <div className="sb-head">
       <span className="sb-title">Notes</span>
       {count > 0 && <span className="sb-count">{count}</span>}
       {faces && <span className="sb-faces">{faces}</span>}
+      {end && <span className="sb-head-end">{end}</span>}
     </div>
   );
 }
