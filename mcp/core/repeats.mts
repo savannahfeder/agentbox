@@ -148,7 +148,7 @@ const NOT_ASKED_TO_STOP = 'Nothing was stopped: it needs the person\'s own words
 // the row are not their say-so.
 function theirWords(thread: WorkItem): string[] {
   return (['body', 'title', 'answer'] as const)
-    .filter((f) => thread.wrote?.[f]?.source === 'founder')
+    .filter((f) => thread.wrote?.[f]?.source === 'founder' && !(thread.fromALink && f !== 'answer'))
     .map((f) => String(thread[f] ?? ''));
 }
 
