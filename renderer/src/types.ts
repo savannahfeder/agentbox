@@ -842,6 +842,8 @@ export interface RunningSession {
   tail: string[];
   /** Matched, still-running tool calls; absent on an older main process. */
   activity?: { id: string; label: string; detail: string; startedAt: number }[];
+  /** The to-do list the agent keeps for itself (Claude Code's TodoWrite, Codex's plan), newest copy. */
+  plan?: { text: string; doing: string; status: 'pending' | 'in_progress' | 'completed' }[];
   /**
    * THE PROSE BEING TYPED RIGHT NOW, growing between snapshots — the live half
    * of. Empty between sentences and on any session that started before this

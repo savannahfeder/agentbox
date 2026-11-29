@@ -169,7 +169,8 @@ const BOOKKEEPING = new Set([
 export function isBookkeeping(name: string | null | undefined): boolean {
   const n = String(name ?? '').trim();
   if (!n) return false;
-  if (n === 'ToolSearch') return true;
+  // The to-do list is drawn as itself under the working line, never as a step.
+  if (n === 'ToolSearch' || n === 'TodoWrite') return true;
   return BOOKKEEPING.has(n.startsWith('mcp__') ? n.slice(n.lastIndexOf('__') + 2) : n);
 }
 
@@ -319,11 +320,10 @@ function stageWords(stage: string, cwd: Where, home: Where): StageWords | 'noise
     if (args === null) return null;
     // `python3 - <<'PY'` has no file name. `plainCommand` put the script's
     // first line after the ellipsis, and that line tells these apart.
-    if (stage.includes('…')) {
-      const first = stage.slice(stage.lastIndexOf('…') + 1).trim();
-      return { ...SCRIPT, names: first ? [first] : [] };
-    }
-    const file = args.find(looksLikeAFile);
+    // A script written inline is code, not a name: the line says only that a script ran.
+    const scriptFile = (token: string) => /^[\w.~@/-]+$/.test(token) && looksLikeAFile(token);
+    if (stage.includes('…')) return { ...SCRIPT, names: [] };
+    const file = args.find(scriptFile);
     return { ...SCRIPT, names: file ? [lastSegment(file)] : [] };
   }
   if (TEST_RUNNERS.has(head)) return testWords(rest);

@@ -37,6 +37,7 @@ import { MAC } from './this-keyboard';
 import { whyWords, type WhyCard } from './where-why';
 import { FIRST_RUN_LABEL } from './onboarding';
 import { heldOutside } from '../../shared/carried-on-outside.mts';
+import { plainCommand } from '../../shared/agents.mts';
 import type { RunningSession, WhyNotCloud, WorkItem } from './types';
 
 // THE FIFTH STATE, AND IT IS THE ONE SOMEBODY OUTSIDE THIS BUILDING ASKED FOR.
@@ -77,6 +78,23 @@ export interface CannotStart {
   why: 'setup' | 'asleep' | 'cloud-carried' | 'engine' | 'login' | 'memory' | 'slow-folder' | 'error' | 'brake' | string;
   /** "Claude Code" or "Codex". */
   tool: string;
+}
+
+type PlanStep = NonNullable<RunningSession['plan']>[number];
+
+/** Where the agent's own to-do list stands: the step it is on, and which of how many. */
+export function planNow(plan: readonly PlanStep[] | undefined): { doing: string; at: number; of: number } | null {
+  if (!plan?.length) return null;
+  const at = plan.findIndex((step) => step.status === 'in_progress');
+  if (at < 0) return null;
+  return { doing: plan[at].doing || plan[at].text, at: at + 1, of: plan.length };
+}
+
+/** A step's words, or "Working" when the only words for it are the command itself. */
+export function plainStepWord(current: { label?: string; detail?: string } | undefined): string {
+  const label = current?.label ?? '';
+  if (!label) return 'Thinking';
+  return label === `Running ${plainCommand(current?.detail ?? '') || 'command'}` ? 'Working' : label;
 }
 
 /** The step a working run is on, unless the memory gate holds its command: then it waits, and says so. */
