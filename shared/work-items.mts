@@ -59,8 +59,7 @@ export interface AskPatch { kind: 'help' | 'review'; owner: string; thread: stri
 export type Verdict = 'done' | 'yes' | 'changes';
 export type MessageEditPatch = { on: string; gone: true; text?: undefined } | { on: string; text: string; gone?: undefined };
 /** `place`: where in the file it points, as an in-app note does (shared/artifact-marks.mts). */
-/** `shared`: the line saying who shared the file, which carries no words of theirs. */
-export interface LinkComment { name: string; file: string; text: string; place?: NotePlace; shared?: true }
+export interface LinkComment { name: string; file: string; text: string; place?: NotePlace }
 export type ArtifactMarkPatch = NonNullable<ReturnType<typeof cleanMark>>;
 
 // A type rather than an interface so a patch passes where `Record<string, unknown>` is asked for.
@@ -104,6 +103,7 @@ export type WorkItemPatch = {
   fromNotes?: string[];
   typed?: string;
   fromPhone?: string;
+  fromALink?: true;
   routed?: Routed;
   shippedAt?: number;
   waitEnded?: SaidAt;
@@ -385,6 +385,10 @@ export const WORK_ITEM_FIELDS: readonly WorkItemField[] = [
   // command, knows for certain whether that command already landed, rather
   // than guessing from the words (Codex's third review of step 1, finding 5).
   'fromPhone',
+  // A THREAD BROUGHT IN FROM A SHARED LINK (main/bring-shared-file.mts): its
+  // first message and title are the link's words, never the person's say-so.
+  // Only true is kept, so no line takes it off.
+  'fromALink',
   // WHO A THREAD SENT TO AUTO WENT TO, AND WHY, as one line on the thread:
   // `{ to: 'mate:<id>' | 'agent', why, at, by }`, or `{ ask: [two of those], ... }`
   // while it waits for the person to pick (shared/auto-route.mts).
@@ -808,6 +812,7 @@ function coerceField(field: string, value: Unchecked): PatchValue | undefined {
       return text ? { on, text } : undefined;
     }
     case 'fromPhone': return typeof value === 'string' && /^[0-9a-f-]{8,64}$/i.test(value) ? value : undefined;
+    case 'fromALink': return value === true ? true : undefined;
     case 'visibility': return value === 'private' || value === 'team' || value === 'people' ? value : undefined;
     // An empty list is a real value: it is how the last chosen person comes
     // off a thread, and the thread then reaches nobody until she names one.
@@ -849,7 +854,6 @@ function coerceField(field: string, value: Unchecked): PatchValue | undefined {
       const file = str(value.file, MAX_SHORT);
       const text = str(value.text, MAX_TEXT_BYTES);
       const place = cleanPlace(value.place as RawPlace | null | undefined);
-      if (value.shared === true) return name && file ? { name, file, text: '', shared: true as const } : undefined;
       return name && file && text ? { name, file, text, ...(place ? { place } : {}) } : undefined;
     }
     case 'linkReply': {

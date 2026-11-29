@@ -71,12 +71,7 @@ describe('bringing it in', () => {
   const bring = (token: string) => bringSharedFile({
     token, product: slug, read: (t) => jun.readFileLink(t), productDir: store.productDir(slug),
     compose: (fields) => store.composeItem(slug, fields),
-    note: (id, words, comment) => store.commentOnASharedFile(slug, id, words, comment),
-    later: (id) => store.keptInLater(slug, id),
   });
-  // Who sent it and what was said come in as notes from the link
-  // (tests/a-link-strangers-words-come-in-as-notes-not-as-yours).
-  const notes = (id: string) => store.readHistory(slug, id, { max: 50 }).map((l) => (l as { patch?: { note?: string } }).patch?.note).filter(Boolean);
 
   beforeAll(async () => {
     disk._internals.forgetFolds();
@@ -102,8 +97,7 @@ describe('bringing it in', () => {
     expect(isClaimable(row)).toBe(false);
     expect(belongsInInbox(row)).toBe(false);
     expect(JSON.stringify(store.readHistory(slug, out.id, { max: 20 }))).not.toMatch(/Marked it done|stopped/);
-    expect(row.body.startsWith('Shared with me by its link.\n')).toBe(true);
-    expect(notes(out.id)).toContain('Maya Chen shared pricing.md by its link.');
+    expect(row.body.startsWith('Maya Chen shared this with me.\n')).toBe(true);
     expect(row.body).not.toContain(token);
     expect(row.body).toContain(`[pricing.md](${out.src})`);
   });
@@ -133,9 +127,8 @@ describe('bringing it in', () => {
     const lena = memoryBackend(cloud, signUpMemory(cloud, { email: 'lena@else.test', name: 'Lena' }));
     await lena.commentOnFileLink(token, 'The cut here is too fast', { kind: 'time', s: 3.2 });
     await lena.commentOnFileLink(token, 'Love the ending');
-    const { id } = await bring(token);
-    expect(notes(id)).toEqual(expect.arrayContaining(['Lena commented on teaser.mp4 at 0:03. "The cut here is too fast"', 'Lena commented on teaser.mp4. "Love the ending"']));
-    expect(store.readItem(slug, id)!.body).not.toContain('Lena');
+    const row = store.readItem(slug, (await bring(token)).id)!;
+    expect(row.body).toContain('Comments on the link:\n- Lena at 0:03: The cut here is too fast\n- Lena: Love the ending');
   });
 
   it('says where each one pointed in plain words', async () => {
@@ -145,8 +138,8 @@ describe('bringing it in', () => {
   });
 
   it('says nothing of comments when the link has none', async () => {
-    const { id } = await bring(await shareFrom('quiet.md', '# Quiet\n'));
-    expect(notes(id).filter((n) => / commented on /.test(String(n)))).toEqual([]);
+    const row = store.readItem(slug, (await bring(await shareFrom('quiet.md', '# Quiet\n'))).id)!;
+    expect(row.body).not.toContain('Comments on the link');
   });
 
   it('brings a film of several pieces in whole', async () => {

@@ -152,8 +152,8 @@ export interface ComposeInput {
   fromPhone?: unknown;
   voice?: unknown;
   forAgent?: unknown;
-  /** The title is someone else's words (a shared link's file), kept on the app's line and never as the person's. */
-  outsiderTitle?: boolean;
+  /** Brought in from a shared link: its title and body are the link's words. */
+  fromALink?: boolean;
 }
 
 export interface RepeatInput {
@@ -940,7 +940,7 @@ export class Store {
     return this.modules.workItemsDisk.updateWorkItem(this.productDir(slug), id, allowed, { source: 'founder' });
   }
 
-  composeItem(slug: string, { id = null, title, body, kind = 'directive', priority = 0, labels, runAt, start, engine, model, effort, assignee, due, people, visibility, visibleTo, blockedBy, fromPhone, voice, forAgent, ask, outsiderTitle = false }: ComposeInput) {
+  composeItem(slug: string, { id = null, title, body, kind = 'directive', priority = 0, labels, runAt, start, engine, model, effort, assignee, due, people, visibility, visibleTo, blockedBy, fromPhone, voice, forAgent, ask, fromALink = false }: ComposeInput) {
     const { workItemsDisk } = this.modules;
     const dir = this.productDir(slug);
     // The 'founder' label is the human-in-the-loop marker: only items the
@@ -949,7 +949,7 @@ export class Store {
     const allLabels = [...new Set(['founder', ...(labels ?? [])])];
     // The phone command that asked for it, on the very line that makes the
     // row, so no row it made is ever without it (Codex's fourth review).
-    const first = { title, kind, priority, labels: allLabels, ...(fromPhone ? { fromPhone: String(fromPhone) } : {}) };
+    const first = { title, kind, priority, labels: allLabels, ...(fromPhone ? { fromPhone: String(fromPhone) } : {}), ...(fromALink ? { fromALink: true as const } : {}) };
     // A task's audience rides the line that makes it, the only one a teammate's
     // copy takes it from (shared/team-rules.mts whatATeammateMaySet).
     if (allLabels.includes(GIVEN_TASK) && (visibility === 'team' || (visibility === 'people' && Array.isArray(visibleTo) && visibleTo.length))) {
@@ -965,7 +965,7 @@ export class Store {
     // A runAt sent with the compose is "send later": the item exists now and
     // starts then, which is why it rides in with her content rather than after.
     const contentPatch = {
-      ...(outsiderTitle ? {} : { title }),
+      title,
       ...(body ? { body } : {}),
       ...(voice ? { voice } : {}),
       ...(forAgent ? { forAgent } : {}),
@@ -1205,11 +1205,6 @@ export class Store {
     if (item?.status !== 'done') return item;
     workItemsDisk.updateWorkItem(dir, id, { status: 'open' }, { source: 'founder' });
     return workItemsDisk.updateWorkItem(dir, id, { status: 'blocked' }, { source: 'system' });
-  }
-
-  /** In Later on the person's word, after the comments a file they brought in came with: those wait on nobody. */
-  keptInLater(slug: string, id: string) {
-    return this.modules.workItemsDisk.updateWorkItem(this.productDir(slug), id, { start: 'later' }, { source: 'founder' });
   }
 
   repliedOnALink(slug: string, id: string, linkReply: { file: string; text: string }) {

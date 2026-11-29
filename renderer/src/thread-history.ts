@@ -409,10 +409,8 @@ export function threadEvents(lines: LedgerLine[], engine?: string | null, number
       // carries the same title. A later edit of theirs is not the birth
       // (tests/a-task-you-type-opens-as-yours-with-nobody-signed-in).
       const next = lines[at_ + 1];
-      // A thread brought in from a link keeps the link's title on the app's
-      // line, so their line carries only their words (main/bring-shared-file.mts).
       const composedTogether = !line.by && !next?.by
-        && (String(next?.patch?.title ?? '') === String(patch!.title ?? '') || (!has(next?.patch ?? null, 'title') && !!words(next?.patch?.body)))
+        && String(next?.patch?.title ?? '') === String(patch!.title ?? '')
         && Math.abs(Number(next?.ts) - Number(line.ts)) <= COMPOSE_GAP_MS;
       const theirs = line.source === 'system' && !words(patch!.body)
         && next?.source === 'founder'
@@ -551,11 +549,7 @@ export function threadEvents(lines: LedgerLine[], engine?: string | null, number
       continue;
     }
 
-    const fromLink = (patch as { linkComment?: { name?: unknown; file?: unknown; text?: unknown; shared?: unknown; place?: { kind?: unknown; s?: unknown } } } | null)?.linkComment;
-    if (fromLink && typeof fromLink.name === 'string' && typeof fromLink.file === 'string' && fromLink.shared === true) {
-      events.push({ at, who: 'agent', said: `${fromLink.name} shared ${fromLink.file} by its link` });
-      continue;
-    }
+    const fromLink = (patch as { linkComment?: { name?: unknown; file?: unknown; text?: unknown; place?: { kind?: unknown; s?: unknown } } } | null)?.linkComment;
     if (fromLink && typeof fromLink.name === 'string' && typeof fromLink.file === 'string') {
       const s = fromLink.place?.kind === 'time' && typeof fromLink.place.s === 'number' ? Math.floor(fromLink.place.s) : null;
       const moment = s === null ? '' : ` at ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
