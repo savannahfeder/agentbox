@@ -45,7 +45,7 @@ import { laterHint } from '../threads/composer-rules';
 import { chatLayout, newestSaid } from '../team/chat-layout';
 import { DecideContext } from '../team/TeamLists';
 import { ChatFold } from '../team/ChatFold';
-import { askedLine } from '../team/reply-tags';
+import { askedLines } from '../team/reply-tags';
 import { AskedBefore } from '../team/TagsSent';
 import { withTagChips } from '../team/AskBar';
 import { MessageActions, Reactions } from '../team/ChatActions';
@@ -569,7 +569,7 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
               // the half she cannot see.
               <>
               {/* A teammate's answer to your tag: what was asked is drawn as the asker's own message above it. */}
-              {taggedBack(e) && <AskedBefore answer={askedLine(e.asked)} helper={helperOf(e)?.id ?? null} before={e.at} />}
+              {taggedBack(e) && askedLines(e.asked).map((q, i) => <AskedBefore key={i} answer={q} helper={helperOf(e)?.id ?? null} before={e.at} />)}
               <div className={`msg ${(e.who === 'you' && !teammateOf(e) && !voiceOf(e)) || (!!team?.me && helperOf(e)?.id === team.me) ? 'yours' : ''} ${turnStarts[n] ? 'turn' : ''} ${turnEnds[n] ? 'turn-end' : ''}${e.same && !e.resumed ? 'same' : ''} ${e.pending ? 'sending' : ''}`}>
                 {(!e.same || e.resumed) && (
                   <div className="msg-head">

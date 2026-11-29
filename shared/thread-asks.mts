@@ -108,10 +108,15 @@ export function asksOnThread(rows: readonly AskRow[], me: string | null, thread:
 
 /** The open ask on a teammate's thread that is waiting on you, if there is one. */
 export function askOnMe(rows: readonly AskRow[], me: string | null, owner: string, thread: string): AskRow | null {
-  return rows.find((r) => {
+  return asksOnMe(rows, me, owner, thread).at(-1) ?? null;
+}
+
+/** Every open ask from `owner` on their thread waiting on you, oldest first: tagged twice, it is one conversation. */
+export function asksOnMe(rows: readonly AskRow[], me: string | null, owner: string, thread: string): AskRow[] {
+  return rows.filter((r) => {
     const a = askOf(r);
     return !!a && a.owner === owner && a.thread === thread && r.assignee === me && isOpen(r);
-  }) ?? null;
+  }).sort((x, y) => (x.createdAt ?? 0) - (y.createdAt ?? 0));
 }
 
 /**
@@ -215,13 +220,14 @@ export function approvedDuring(approvals: readonly { file: string; by: string | 
 }
 
 /** What the giver's thread says once the ask comes back. */
-export function handedBackWords({ kind, name, verdict, words, asked = null, approved = [] }: { kind: AskKind; name: string; verdict: Verdict | null; words: string; asked?: { by: string; note: string } | null; approved?: readonly string[] }): string {
+export function handedBackWords({ kind, name, verdict, words, asked = null, approved = [] }: { kind: AskKind; name: string; verdict: Verdict | null; words: string; asked?: { by: string; note: string } | readonly { by: string; note: string }[] | null; approved?: readonly string[] }): string {
   const said = words.trim();
   const head = kind === 'review'
     ? verdict === 'yes' ? `${name} reviewed this and it looks good.` : verdict === 'changes' ? `${name} reviewed this and asked for changes.` : `${name} reviewed this.`
     : `${name} handed this back.`;
   // What was asked lived only on the task, so the thread lost it once the ask came back (round four of the team test).
-  const ask = asked?.note.trim() ? `${asked.by} had asked: “${asked.note.trim()}”` : '';
+  // Tagged more than once before answering, every question is carried, oldest first.
+  const ask = (Array.isArray(asked) ? asked : asked ? [asked] : []).filter((q) => q.note.trim()).map((q) => `${q.by} had asked: “${q.note.trim()}”`).join('\n\n');
   // Quoted, so `readHandBack` finds each name whatever it holds.
   const files = approved.length ? `${name} approved ${listed(approved.map((n) => `“${n}”`))}.` : '';
   // The question before the answer, as a reply reads (a walk-through read it backwards).
@@ -235,7 +241,7 @@ const HANDED_BACK = /^\S+ (?:handed this back|reviewed this(?: and it looks good
 /** Whether words on a thread are a hand-back `handedBackWords` wrote. */
 export const isHandBack = (text: string | null | undefined): boolean => HANDED_BACK.test(String(text ?? ''));
 
-export interface HandBackParts { name: string; kind: AskKind; verdict: Verdict; asked: { by: string; note: string } | null; approved: string[]; words: string }
+export interface HandBackParts { name: string; kind: AskKind; verdict: Verdict; asked: { by: string; note: string } | null; askedAll: { by: string; note: string }[]; approved: string[]; words: string }
 
 const HEAD = /^(\S+) (handed this back|reviewed this(?: and it looks good| and asked for changes)?)\.(?:\n\n|\n|$)/;
 const ASKED = /(?:^|\n\n)(\S+) had asked: “([\s\S]*?)”(?=\n\n|$)/;
@@ -246,8 +252,11 @@ export function readHandBack(text: string | null | undefined): HandBackParts | n
   const head = HEAD.exec(String(text ?? ''));
   if (!head) return null;
   let rest = String(text).slice(head[0].length);
-  const asked = ASKED.exec(rest);
-  if (asked) rest = rest.replace(asked[0], '');
+  const askedAll: { by: string; note: string }[] = [];
+  for (let asked = ASKED.exec(rest); asked; asked = ASKED.exec(rest)) {
+    askedAll.push({ by: asked[1], note: asked[2] });
+    rest = rest.replace(asked[0], '');
+  }
   const files = APPROVED.exec(rest);
   if (files) rest = rest.replace(files[0], '');
   const approved = files ? [...files[1].matchAll(/“([^”]+)”/g)].map((m) => m[1]) : [];
@@ -258,7 +267,8 @@ export function readHandBack(text: string | null | undefined): HandBackParts | n
     name: head[1],
     kind: said === 'handed this back' ? 'help' : 'review',
     verdict: said.endsWith('looks good') ? 'yes' : said.endsWith('changes') ? 'changes' : 'done',
-    asked: asked ? { by: asked[1], note: asked[2] } : null,
+    asked: askedAll[0] ?? null,
+    askedAll,
     approved,
     words: rest.trim(),
   };

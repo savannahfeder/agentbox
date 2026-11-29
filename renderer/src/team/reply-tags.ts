@@ -58,10 +58,9 @@ export interface Answer {
   words: string;
 }
 
-/** What a hand-back says was asked ("You asked: “…”", "Jordan asked: “…”"), as the asker's own message. */
-export function askedLine(asked: string | null | undefined): Answer | null {
-  const m = /^(\S+) asked: “([\s\S]*)”$/.exec(String(asked ?? ''));
-  return m ? { asker: m[1], asked: m[2], words: '' } : null;
+/** What a hand-back says was asked ("You asked: “…”", "Jordan asked: “…”"), each as the asker's own message. */
+export function askedLines(asked: string | null | undefined): Answer[] {
+  return [...String(asked ?? '').matchAll(/(?:^|\n\n)(\S+) asked: “([\s\S]*?)”(?=\n\n|$)/g)].map((m) => ({ asker: m[1], asked: m[2], words: '' }));
 }
 
 /** When what a teammate answered was sent to them: the newest ask to them with those words before their answer. */

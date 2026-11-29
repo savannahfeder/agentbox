@@ -1862,8 +1862,14 @@ export default function App() {
 
   // A comment that asks you by name is news to you (fileNewsFor).
   const myName = team?.byId.get(team.me ?? '')?.name ?? null;
+  // Tagged several times on one thread before answering, it is one row: the newest tag (shared/thread-asks.mts).
+  const olderTags = useMemo(() => {
+    const newest = new Set(newestAskPerThread(items).map((r) => r.id));
+    return new Set(items.filter((r) => askOf(r) && !newest.has(r.id)).map((r) => r.id));
+  }, [items]);
   const inboxCandidates = useMemo(() => items.filter((i) => {
     if (pendingIds.has(i.id)) return false; // action held in the grace window: already sent, as far as the inbox is concerned
+    if (olderTags.has(i.id)) return false;
     if (askedOut.has(i.id) && !asking(i) && !callsForYou(fileNewsFor(i, team?.me ?? null, { myName }))) return false;
     if (commentsWaitOnYou(i, seenAt[i.id] ?? unreadSince)) return true;
     if (i.linkComments?.length) return true;
@@ -1905,7 +1911,7 @@ export default function App() {
     if (asking(i)) return !askPutOff(i, true, listNow);
     if (shared === true) return i.status !== 'done' && !(hiddenAt(i) > listNow) && !isProposal(i) && !waitsInLater(i, waitingOn(i));
     return belongsInInbox(i, { deliveredThrough, hiddenUntil: hiddenAt(i), now: listNow, asking: asking(i), waitingOn: waitingOn(i), stopped: stalledIds.has(i.id), seen: seenAt[i.id] ?? unreadSince });
-  }), [items, hiddenAt, listNow, pendingIds, teamInbox, liveIds, shippingIds, stalledIds, asking, waitingOn, team, seenAt, myName, askedOut]);
+  }), [items, hiddenAt, listNow, pendingIds, teamInbox, liveIds, shippingIds, stalledIds, asking, waitingOn, team, seenAt, myName, askedOut, olderTags]);
   // A task asked for in a chat answers in that chat: Needs you lists the chat
   // instead (team/answers-in-the-chat.ts), and closing the chat closes them.
   const liftedBy = useRef(new Map<string, WorkItem[]>());
@@ -2044,6 +2050,7 @@ export default function App() {
   const progress = useMemo(() => [
     ...items.filter((i) => {
       if (sentAwayByMe(i, team?.me ?? null)) return false;
+      if (olderTags.has(i.id)) return false;
       if (askedOut.has(i.id) && i.status !== 'done') return !callsForYou(fileNewsFor(i, team?.me ?? null, { myName }));
       if (handedOut.has(i.id)) return true;
       const deferredUntil = dueAt(i);
@@ -2080,7 +2087,7 @@ export default function App() {
     // threads/page-rules.ts): a queued row is told by its Status cell, and
     // what you just sent is on top.
   ].sort(byRunningOrder(score)),
-  [items, agentList, agentMode, startingIds, dueAt, hiddenAt, score, listNow, team, teamProgress, liveIds, shippingIds, stalledIds, askedOut, handedOut, asking]);
+  [items, agentList, agentMode, startingIds, dueAt, hiddenAt, score, listNow, team, teamProgress, liveIds, shippingIds, stalledIds, askedOut, handedOut, asking, olderTags]);
 
   // AND THE TAB COUNTS EACH THREAD ONCE: the list, less what Needs you holds,
   // the way `tabState` below has it for the board and `done` for the archive.

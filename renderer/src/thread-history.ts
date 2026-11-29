@@ -509,7 +509,7 @@ export function threadEvents(lines: LedgerLine[], engine?: string | null, number
       const fromId = (patch!.from as { teammate?: unknown }).teammate;
       const back = readHandBack(words(patch.answer));
       const shown = back
-        ? { words: handBackMessage({ ...back, link: linkTo }), says: 'hand-back' as const, askKind: back.kind, ...(back.asked ? { asked: `You asked: “${back.asked.note}”` } : {}) }
+        ? { words: handBackMessage({ ...back, link: linkTo }), says: 'hand-back' as const, askKind: back.kind, ...(back.askedAll.length ? { asked: back.askedAll.map((q) => `You asked: “${q.note}”`).join('\n\n') } : {}) }
         : { words: handBackReadBy(words(patch.answer)!, 'asker') };
       events.push({ at, who: 'agent', said: `${from} handed this over`, ...shown, message: true, field: 'answer', from, ...(typeof fromId === 'string' ? { fromId } : {}) });
       continue;

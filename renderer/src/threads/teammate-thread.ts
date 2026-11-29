@@ -14,7 +14,7 @@ export function shownOnTheirThread(events: readonly AgentEvent[], { me, helping,
   return events.map((e) => {
     if (e.kind || !me) return e;
     // The owner's copy wrote "You asked" for its owner; here the reader is someone else.
-    if (e.says === 'hand-back') return e.asked && owner ? { ...e, asked: e.asked.replace(/^You asked: /, `${owner} asked: `) } : e;
+    if (e.says === 'hand-back') return e.asked && owner ? { ...e, asked: e.asked.replace(/(^|\n\n)You asked: /g, `$1${owner} asked: `) } : e;
     if (isHandBack(e.text)) return { ...e, text: handBackReadBy(e.text ?? '', e.fromId === me ? 'helper' : 'other', owner) };
     if (e.fromId === me && !isHandBack(e.text)) {
       const { from: _from, fromId: _fromId, ...rest } = e;

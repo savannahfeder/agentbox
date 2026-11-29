@@ -43,6 +43,8 @@ import { foldedReply } from '../folded-reply';
 import { keyInTheReplyBox, sendKeyFor } from '../reply-keys';
 import { goesBackTo, sendToWords, tagWords, wordsBeyondTags, type Taggable } from '../team/reply-tags';
 import { AskAsMessage } from '../team/TagsSent';
+import { ItemsContext } from '../items-context';
+import { asksOnMe } from '../../../shared/thread-asks.mts';
 import { useReplyTags } from '../team/ReplyTags';
 import { SendGlyph } from '../components/reply-glyphs';
 import { QueueAnswer } from '../components/OneThingAtATime';
@@ -242,7 +244,11 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const askKey = ask ? `${ask.product}/${ask.id}` : null;
   // The ask you answered stays where it was, with your answer under it, while the page is open.
   const [answeredAsk, setAnsweredAsk] = useState<WorkItem | null>(null);
-  useEffect(() => { lastAsk.current = null; setEnded(null); setAnsweredAsk(null); }, [personId, threadId]);
+  // Tagged more than once before answering: every open tag is drawn, and one answer answers them all.
+  const rows = useContext(ItemsContext);
+  const openTags = ask?.ask?.kind === 'help' ? asksOnMe(rows, team?.me ?? null, personId, threadId) as WorkItem[] : [];
+  const [answeredTags, setAnsweredTags] = useState<WorkItem[]>([]);
+  useEffect(() => { lastAsk.current = null; setEnded(null); setAnsweredAsk(null); setAnsweredTags([]); }, [personId, threadId]);
   useEffect(() => {
     const was = lastAsk.current;
     lastAsk.current = ask;
@@ -253,10 +259,11 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
     if (!onHandBack) return false;
     handedBack.current = true;
     setAnsweredAsk(ask);
+    setAnsweredTags(openTags);
     const ok = await onHandBack(verdict, words);
-    if (!ok) { handedBack.current = false; setAnsweredAsk(null); }
+    if (!ok) { handedBack.current = false; setAnsweredAsk(null); setAnsweredTags([]); }
     return ok;
-  }, [onHandBack, ask]);
+  }, [onHandBack, ask, openTags.map((t) => t.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownAsk = ask ?? answeredAsk;
   // The command bar's answers (thread-commands.ts); changes need words, which the ask's own box takes.
   useEffect(() => {
@@ -427,7 +434,8 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const { before: everyBefore, after } = aroundTheAnswer(events, lastIt, newest?.at ?? null);
   const before = withoutTitleEcho(everyBefore, card.title ?? '');
   // The ask is drawn where it came in, so what you said since it came sits under it.
-  const askAt = shownAsk && onHandBack ? shownAsk.createdAt ?? 0 : null;
+  const tagsShown = ask ? (openTags.length ? openTags : [ask]) : answeredTags.length ? answeredTags : shownAsk ? [shownAsk] : [];
+  const askAt = shownAsk && onHandBack ? Math.min(...tagsShown.map((t) => t.createdAt ?? 0)) : null;
   const underAnswer = askAt == null ? after : after.filter((e: AgentEvent) => e.at <= askAt);
   // Under the asking message, an answer to it does not say again what was asked.
   const underAsk = askAt == null ? [] : after.filter((e: AgentEvent) => e.at > askAt).map((e: AgentEvent): AgentEvent => (!e.kind && (e as AgentSaid).says === 'hand-back' ? { ...(e as AgentSaid), asked: undefined } : e));
@@ -468,7 +476,7 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const pictures = files.filter((f) => PICTURE.test(f.name));
   const otherFiles = files.filter((f) => !PICTURE.test(f.name));
   const handOff = shownAsk && onHandBack ? (shownAsk.ask?.kind === 'help'
-    ? <AskAsMessage name={owner} at={shownAsk.createdAt ?? 0} words={shownAsk.ask?.note ?? ''} />
+    ? <>{tagsShown.map((t) => <AskAsMessage key={t.id} name={owner} at={t.createdAt ?? 0} words={t.ask?.note ?? ''} />)}</>
     : <AskBar key={`${shownAsk.product}/${shownAsk.id}`} task={shownAsk} className="handoff" answeredBelow={reviewing || helping || !ask} owner={person} onHandBack={handBack} onOpenChange={(src) => onOpenDoc(shownAsk.product, src)}>
       <HandOffWhat owner={owner} tried={doneSteps(card.progress)} pictures={pictures} files={otherFiles} roots={dir ? [dir] : []} />
     </AskBar>) : null;
