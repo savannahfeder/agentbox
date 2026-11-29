@@ -112,7 +112,7 @@ export interface Shortcut {
   /**
    * The word set between two caps. Absent means they simply sit side by side,
    *  which is what ↑ ↓ means: both of them, either way. */
-  join?: 'or' | 'to';
+  join?: 'or' | 'to' | 'then';
   /** What it does, in plain English. ONE sentence, under seventy characters. */
   what: string;
 }
@@ -238,6 +238,23 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: ['⌘1', '⌘2'], join: 'or', what: 'Allow or deny a card asking to run something.' },
       // SelectionBar.tsx, a window keydown in capture, so an editor cannot keep it.
       { keys: ['⌘/'], what: 'Comment on the words you selected.' },
+      // (meta||ctrl) && '\\' → toggleSidebarShrinks, the sidebar button's own press.
+      { keys: ['⌘\\'], what: 'Keep the sidebar open, or shrink it to icons.' },
+    ],
+  },
+  {
+    // renderer/src/go-to-keys.ts, answered above every page's own keys in
+    // App.tsx. Only the pages everyone has: Groups (G then G) and Teammates
+    // (G then T) exist only on a team, and ⌘K draws them on their own rows.
+    label: 'Going to a page',
+    keys: [
+      { keys: ['G', 'H'], join: 'then', what: 'Go to Home.' },
+      { keys: ['G', 'I'], join: 'then', what: 'Go to Inbox.' },
+      { keys: ['G', 'P'], join: 'then', what: 'Go to In progress.' },
+      { keys: ['G', 'L'], join: 'then', what: 'Go to Later.' },
+      { keys: ['G', 'D'], join: 'then', what: 'Go to Done.' },
+      { keys: ['G', 'F'], join: 'then', what: 'Go to Files.' },
+      { keys: ['G', 'C'], join: 'then', what: 'Go to Connections.' },
     ],
   },
 ];

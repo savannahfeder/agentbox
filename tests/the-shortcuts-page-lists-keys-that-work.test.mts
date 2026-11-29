@@ -42,6 +42,7 @@ const compose = read('renderer/src/components/Compose.tsx');
 const focus = read('renderer/src/components/Focus.tsx');
 const mainProc = read('main/main.mts');
 const selectionBar = read('renderer/src/components/SelectionBar.tsx');
+const goKeys = read('renderer/src/go-to-keys.ts');
 const css = read('renderer/src/styles.css');
 
 // The window key handler, cut into the three states it actually has. Every
@@ -138,7 +139,7 @@ const HANDLED = {
   // the summary inside a thread, so the page taught one letter for two
   // different things and an office manager testing the app met both inside a
   // minute. One meaning per letter: L is later.
-  'L': [[focused, "e.key === 'l' || e.key === 'L') openSnooze(focused)"], [list, "case 'l': case 'L':"]],
+  'L': [[focused, "e.key === 'l' || e.key === 'L') openSnooze(focused)"], [list, "case 'l': case 'L':"], [goKeys, "later: 'L'"]],
   'Z': [[focused, "e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); }"], [list, "case 'z': case 'Z': e.preventDefault(); undo(); break;"]],
   '⌘A': [
     [chords, "e.key.toLowerCase() === 'a' && !inInput && !modal"],
@@ -159,7 +160,19 @@ const HANDLED = {
   // Into the task the toast is about, on the list and inside a task alike
   // (w-f0bfe32859). Gated on the toast in toast-parts.ts, which has its own test.
   '⌘/': [[selectionBar, "window.addEventListener('keydown', key, true);"], [selectionBar, 'if (!isCommentChord(e, MAC)) return;']],
+  // The sidebar's own button, from the keyboard (tests/a-button-in-the-sidebar-keeps-it-open).
+  '⌘\\': [[chords, "(e.metaKey || e.ctrlKey) && e.key === '\\\\' && !onPhone()"], [chords, 'keepOpenPressed();']],
   'O': [[chords, 'const goesTo = opensTheToast(e.key, toast, focused ? { product: focused.product, id: focused.id } : null);'], [chords, 'openToastRow(goesTo);'], [chords, 'openToastRow(lastGoesTo);']],
+
+  // --- going to a page (w-e3ad11d8e3): G then a letter, read off go-to-keys.ts ---
+  'G': [[chords, 'const goMeans = goToKey('], [chords, 'goToPageNow.current(goMeans.go);'], [goKeys, "if (free && !repeat && (key === 'g' || key === 'G')) return 'arm';"]],
+  'H': [[goKeys, "home: 'H'"], [app, "else if (page === 'home') { if (homeOn) goHome(); }"]],
+  'I': [[goKeys, "inbox: 'I'"], [goKeys, "inbox: 'inbox'"], [app, 'openView(tab);']],
+  'P': [[goKeys, "progress: 'P'"], [goKeys, "progress: 'progress'"], [app, 'openView(tab);']],
+  'F': [[goKeys, "files: 'F'"], [app, "else if (page === 'files') openFiles(null);"]],
+  'C': [[goKeys, "connections: 'C'"], [app, "else if (page === 'connections') openConnectionsPage(null);"]],
+  // Later and Done, which are columns of In progress with a team on.
+  'D': [[goKeys, "done: 'D'"], [goKeys, "later: 'snoozed', done: 'done'"], [app, 'const tab = goesToTab(page, { team: !!teamTabs });']],
 };
 
 describe('every key the shortcuts page draws is one the app answers', () => {
@@ -222,8 +235,11 @@ describe('what the page refuses to say', () => {
   // B CAME BACK EXAMINED, 2026-10-02 (w-58c8f466e7): it switches between the
   // list and the board, everywhere the list is, and it is on the page. What
   // stays pinned is that the empty-inbox gate did not come back with it.
+  // G CAME BACK EXAMINED TOO, 2026-11-23 (w-e3ad11d8e3): only as the first
+  // key of G then a letter, which goes to a page from every page.
   it('does not offer the keys that were gated on an empty inbox', () => {
-    expect(everyKey()).not.toContain('G');
+    const withG = SHORTCUTS.flatMap((g) => g.keys).filter((k) => k.keys.includes('G'));
+    for (const k of withG) expect([k.keys[0], k.join, k.keys.length]).toEqual(['G', 'then', 2]);
     expect(list).not.toContain("snap?.config.games");
     const at = list.indexOf("case 'b': case 'B':");
     expect(list.slice(at, list.indexOf('break;', at))).not.toMatch(/\.length === 0|!list\.length/);
@@ -236,7 +252,10 @@ describe('what the page refuses to say', () => {
   // the page already as "pick an option by its number", which is what they
   // do on an import row too.
   it('does not offer the keys that only work on an import row', () => {
-    for (const dead of ['Y', 'I']) expect(everyKey()).not.toContain(dead);
+    expect(everyKey()).not.toContain('Y');
+    // I is on the page only after G, as G then I for the inbox.
+    const withI = SHORTCUTS.flatMap((g) => g.keys).filter((k) => k.keys.includes('I'));
+    expect(withI.map((k) => [k.keys, k.join])).toEqual([[['G', 'I'], 'then']]);
     expect(list).toContain('isImportRow(pointed)');
     expect(list).not.toContain("case 'y': case 'Y':");
   });
@@ -313,13 +332,21 @@ describe('the page stays a page and not a wall', () => {
   //
   // AND S CAME OFF IN 2026-11 (w-d143fcb40a): the side summary it opened was
   // gone, so the page listed a key that did nothing.
-  it('is four groups, none of them longer than seven keys', () => {
-    expect(SHORTCUTS).toHaveLength(4);
+  //
+  // AND A FIFTH GROUP OF SEVEN SINCE 2026-11-23, FOR G THEN A LETTER
+  // (w-e3ad11d8e3). The argument: asked for by name ("like in superhuman we
+  // should def have shortcuts for going to pages. esp inbox"), and a sequence
+  // nobody is told about is one nobody finds. Seven, the pages everyone has;
+  // both power testers looked here for Later and Done and logged them missing.
+  // Groups and Teammates exist only on a team and are drawn on their ⌘K rows.
+  it('is five groups, none of them longer than seven keys', () => {
+    expect(SHORTCUTS).toHaveLength(5);
     for (const g of SHORTCUTS) expect(g.keys.length).toBeLessThanOrEqual(7);
     // Rows, not caps: everyKey() flattens the caps and a row can draw two.
     // 25 since 2026-10-16, for C, the cloud on or off, which she asked to see
     // here ("it's good, naturally, to have it in the keyboard shortcuts").
-    expect(SHORTCUTS.reduce((n, g) => n + g.keys.length, 0)).toBeLessThanOrEqual(25);
+    // 31: the seven Go to pairs, and ⌘\ for the sidebar, which landed beside them.
+    expect(SHORTCUTS.reduce((n, g) => n + g.keys.length, 0)).toBeLessThanOrEqual(31);
   });
 
   it('groups by when the keys work, not by which handler runs them', () => {
@@ -328,6 +355,7 @@ describe('the page stays a page and not a wall', () => {
       'In a task you have opened',
       'Closing, scheduling and undoing',
       'Anywhere in the app',
+      'Going to a page',
     ]);
   });
 

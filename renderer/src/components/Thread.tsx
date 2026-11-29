@@ -24,10 +24,10 @@
 // Round three: consecutive tool calls fold into one line, and what is never
 // folded is a failure.
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Face, TeamContext, firstName } from '../team/people';
+import { Face, TeamContext, firstName, type TeamView } from '../team/people';
 import { Name } from '../../../shared/product-name.mjs';
 import { LINE_MISSING } from '../reveal-line';
 import { activitySummary, keepActivityKeyLocal } from '../activity-summary';
@@ -45,6 +45,9 @@ import { laterHint } from '../threads/composer-rules';
 import { chatLayout, newestSaid } from '../team/chat-layout';
 import { DecideContext } from '../team/TeamLists';
 import { ChatFold } from '../team/ChatFold';
+import { askedLines } from '../team/reply-tags';
+import { AskedBefore } from '../team/TagsSent';
+import { withTagChips } from '../team/AskBar';
 import { MessageActions, Reactions } from '../team/ChatActions';
 import { DeleteMessage, MessageEditor } from '../team/MessageMore';
 import { EDIT_LAST } from '../team/chat-events';
@@ -73,11 +76,11 @@ export type ThreadNode =
   | Indexed<AgentEvent>
   | { kind: 'run'; at: number; items: Indexed<AgentWork>[]; i?: undefined };
 
-// A person's words as typed, with each thread they named drawn as the thread.
-const asTyped = (text: string): ReactNode => {
+// A person's words as typed, with each thread and teammate they named drawn as the thread or the tag.
+const asTyped = (text: string, team: TeamView | null): ReactNode => {
   const pieces = threadPieces(text);
-  if (pieces.length === 1 && !('thread' in pieces[0])) return text;
-  return pieces.map((q, j) => ('thread' in q ? <TicketLink key={j} id={q.thread}>{q.text}</TicketLink> : q.text));
+  if (pieces.length === 1 && !('thread' in pieces[0])) return withTagChips(text, team);
+  return pieces.map((q, j) => ('thread' in q ? <TicketLink key={j} id={q.thread}>{q.text}</TicketLink> : <Fragment key={j}>{withTagChips(q.text, team)}</Fragment>));
 };
 
 const cutIndex = (nodes: ThreadNode[], gapAfter: number) =>
@@ -251,10 +254,15 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
     const id = (e as { fromId?: string }).fromId;
     return team && id ? team.byId.get(id) ?? null : null;
   };
+  // A reply to your tag reads as a conversation; a review keeps its question in grey under it.
+  const taggedBack = (e: AgentEvent) => !!helperOf(e) && (e as AgentTurn).says === 'hand-back' && (e as AgentTurn).askKind === 'help';
+  // A person's words are drawn as typed, except a hand-back naming files, whose names are links.
+  const typedFrom = (e: AgentEvent) => !!helperOf(e) && ((e as AgentTurn).says !== 'hand-back' || (taggedBack(e) && !/\]\(/.test((e as AgentTurn).text ?? '')));
   // The name over a message in an agent's thread.
+  // A person is their name, in line with their words; a chat keeps faces.
   const whoSaid = (e: AgentTurn): ReactNode => (voiceOf(e) ? <><Face person={teammateOf(e)} agent />{voiceOf(e)}</> : teammateOf(e)
-    ? <><Face person={teammateOf(e)} />{firstName(teammateOf(e))}</>
-    : helperOf(e) ? <><Face person={helperOf(e)} />{firstName(helperOf(e))}</>
+    ? <>{chat && <Face person={teammateOf(e)} />}{firstName(teammateOf(e))}</>
+    : helperOf(e) ? <>{chat && <Face person={helperOf(e)} />}{helperOf(e)?.id === team?.me ? 'You' : firstName(helperOf(e))}</>
     : e.who === 'you' ? 'You' : ((e as { from?: string }).from ?? nameOf?.(e) ?? name));
   // AN AGENT'S MESSAGE IS ITS OWN, on its owner's screen as well as anyone's.
   const voiceOf = (e: AgentEvent): string | null => {
@@ -559,10 +567,13 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
               // saying so, and here it gets its name back. The fold is
               // untouched, so the header still counts it as one message with
               // the half she cannot see.
-              <div className={`msg ${e.who === 'you' && !teammateOf(e) && !voiceOf(e) ? 'yours' : ''} ${turnStarts[n] ? 'turn' : ''} ${turnEnds[n] ? 'turn-end' : ''}${e.same && !e.resumed ? 'same' : ''} ${e.pending ? 'sending' : ''}`}>
+              <>
+              {/* A teammate's answer to your tag: what was asked is drawn as the asker's own message above it. */}
+              {taggedBack(e) && askedLines(e.asked).map((q, i) => <AskedBefore key={i} answer={q} helper={helperOf(e)?.id ?? null} before={e.at} />)}
+              <div className={`msg ${(e.who === 'you' && !teammateOf(e) && !voiceOf(e)) || (!!team?.me && helperOf(e)?.id === team.me) ? 'yours' : ''} ${turnStarts[n] ? 'turn' : ''} ${turnEnds[n] ? 'turn-end' : ''}${e.same && !e.resumed ? 'same' : ''} ${e.pending ? 'sending' : ''}`}>
                 {(!e.same || e.resumed) && (
                   <div className="msg-head">
-                    <span className="msg-who">{whoSaid(e)}</span>
+                    <span className={`msg-who${!chat && !voiceOf(e) && (teammateOf(e) || helperOf(e)) ? ' person' : ''}`}>{whoSaid(e)}</span>
                     <CommentOn e={e} />
                     {headFacts(e, when(e.at))}
                     <MessageKind e={e} />
@@ -587,12 +598,13 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
                     and drawn as typed a pasted screenshot read as its own
                     brackets (typed-message.ts). Those lines are drawn. */}
                 <CommentQuote e={e} />
-                {e.who === 'you'
+                {e.who === 'you' || typedFrom(e)
                   ? <div className="msg-body typed">{typedParts(e.text ?? '').map((p, k, all) => ('embed' in p
                     ? <div key={k} className="typed-embed">{md(p.embed)}</div>
-                    : all.length === 1 ? asTyped(p.text) : <span key={k}>{asTyped(p.text)}</span>))}</div>
-                  : <div className="msg-body"><NeedOlder.Provider value={n !== asking}>{md(e.text ?? '')}</NeedOlder.Provider>{e.asked && <p className="msg-asked">{e.asked}</p>}</div>}
+                    : all.length === 1 ? asTyped(p.text, team) : <span key={k}>{asTyped(p.text, team)}</span>))}</div>
+                  : <div className="msg-body"><NeedOlder.Provider value={n !== asking}>{md(e.text ?? '')}</NeedOlder.Provider>{e.asked && !taggedBack(e) && <p className="msg-asked">{e.asked}</p>}</div>}
               </div>
+              </>
             )}
           {/* WHAT THIS TURN CARRIES, under the last thing it said and above
               the seam, because the seam belongs to the conversation and this

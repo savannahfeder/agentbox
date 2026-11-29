@@ -61,7 +61,7 @@ export async function bringSharedFile({ token, product, read, productDir, compos
   product: string;
   read: (token: string) => Promise<{ file: SharedLinkFile; bytes: Buffer; comments?: FileLinkComment[] }>;
   productDir: string;
-  compose: (fields: { title: string; body: string; start: 'later' }) => { id: string } | null | undefined;
+  compose: (fields: { title: string; body: string; start: 'later'; fromALink: true }) => { id: string } | null | undefined;
 }): Promise<BroughtIn> {
   const { file, bytes, comments = [] } = await read(token);
   // Through a file rather than base64, since a film is up to 200 MB.
@@ -81,7 +81,7 @@ export async function bringSharedFile({ token, product, read, productDir, compos
   const said = comments.map((c) => `- ${oneLine(`${c.byName}${whereSaid(c.place)}`)}: ${oneLine(c.text)}`);
   const body = [`${who} shared this with me.`, '', shown, ...(said.length ? ['', 'Comments on the link:', ...said] : [])].join('\n');
   // Written down and not begun, so no agent starts on it until they write.
-  const made = compose({ title: oneLine(sharedFileTitle(file)), body, start: 'later' });
+  const made = compose({ title: oneLine(sharedFileTitle(file)), body, start: 'later', fromALink: true });
   if (!made?.id) throw new Error('The thread for this file could not be made.');
   return { product, id: made.id, src: saved.rel };
 }

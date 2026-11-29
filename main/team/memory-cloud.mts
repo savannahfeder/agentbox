@@ -80,6 +80,7 @@ export interface MemoryCard {
 export interface MemoryPhoneProject { owner: string; device: string; project: string; name: string; cloud: boolean; updatedAt: number }
 export interface MemoryPhoneThread { owner: string; device: string; project: string; item: string; snapshot: unknown; updatedAt: number }
 export interface MemoryPhoneSettings { owner: string; device: string; name: string; settings: unknown; updatedAt: number }
+export interface MemoryAgentMemory { owner: string; project: string; name: string; body: string | null; updatedAt: number }
 export interface MemoryPushDevice { owner: string; token: string; platform: string; appVersion: string | null; updatedAt: number }
 export interface MemoryPhoneCommand {
   id: string;
@@ -142,6 +143,7 @@ export interface MemoryCloud extends MemoryRoomsFields {
   phoneFiles?: Map<string, { data: Buffer; type: string | null }>;
   phoneSettings?: Map<string, MemoryPhoneSettings>;
   pushDevices?: Map<string, MemoryPushDevice>;
+  agentMemories?: Map<string, MemoryAgentMemory>;
 }
 
 export function createMemoryCloud(): MemoryCloud {
@@ -445,7 +447,7 @@ export function memoryBackend(cloud: MemoryCloud, personId: string) {
         .slice(0, limit).map((l) => ({ seq: l.seq, line: asPulled(structuredClone(l.body), { by: l.byPerson, at: l.createdAt, me: personId }) }));
     },
 
-    async putCards(teamId: string, cards: { threadId: string; visible?: unknown; people?: string[] | null; [key: string]: unknown }[], changed?: ReadonlySet<string>) {
+    async putCards(teamId: string, cards: { threadId: string; visible?: unknown; people?: string[] | null; [key: string]: unknown }[], changed?: ReadonlySet<string>, gone: readonly string[] = []) {
       if (!myTeams().includes(teamId)) throw new Error('not on that team');
       const had = [...cloud.cards.values()].filter((c) => c.personId === personId).map((c) => c.threadId);
       // A private card never goes up at all, whatever the Mac handed over, as
@@ -462,7 +464,7 @@ export function memoryBackend(cloud: MemoryCloud, personId: string) {
       });
       for (const c of writing) cloud.cards.set(`${personId}:${c.threadId}`, c);
       const listed = new Set(shown.map((c) => c.threadId));
-      for (const threadId of had) if (!listed.has(threadId)) cloud.cards.delete(`${personId}:${threadId}`);
+      for (const threadId of gone) if (!listed.has(threadId)) cloud.cards.delete(`${personId}:${threadId}`);
       // A thread's work goes with its card (the foreign keys in
       // 20261030120000_shared_threads_carry_their_work.sql).
       for (const threadId of had) {
@@ -893,6 +895,18 @@ export function memoryBackend(cloud: MemoryCloud, personId: string) {
     },
     async phoneSettings() {
       return [...(cloud.phoneSettings?.values() ?? [])].filter((s) => s.owner === personId).map((s) => ({ ...s }));
+    },
+    // What her agents saved to memory, hers alone (20261128000000_agent_memories_follow_the_account.sql).
+    async memories() {
+      return [...(cloud.agentMemories?.values() ?? [])].filter((m) => m.owner === personId).map((m) => ({ project: m.project, name: m.name, body: m.body, at: m.updatedAt }));
+    },
+    async putMemories(rows: { project: string; name: string; body: string | null }[]) {
+      for (const r of rows) {
+        if (typeof r.project !== 'string' || r.project.length < 1 || r.project.length > 300) refuse('a memory for no project');
+        if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,159}\.md$/.test(String(r.name))) refuse('a memory with that name');
+        if (r.body !== null && new TextEncoder().encode(String(r.body)).length > 400_000) refuse('a memory that big');
+      }
+      for (const r of rows) (cloud.agentMemories ??= new Map()).set(`${personId}\n${r.project}\n${r.name}`, { owner: personId, project: r.project, name: r.name, body: r.body, updatedAt: cloud.now() });
     },
     // The phones her alerts go to (20261025000000_push_devices.sql), hers alone.
     async putPushDevice({ token, platform, appVersion = null }: { token: string; platform: string; appVersion?: string | null }) {

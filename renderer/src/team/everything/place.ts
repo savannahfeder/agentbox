@@ -2,6 +2,7 @@
 // quiet word their card and rail row wear, who is waiting on whom, and which
 // home the page draws.
 import type { Member } from './members';
+import { newestAskPerThread } from '../../../../shared/thread-asks.mts';
 
 /** What pressing a member opens. A place is the person or AI teammate themselves; you and the team keep their boards; a group chat opens on Chats. */
 export type Press = 'place' | 'board' | 'chat';
@@ -77,7 +78,8 @@ type Given = { assignee?: string; createdBy?: string | null; status: string };
 
 /** What you are waiting on a person for: tasks you gave them that are not done. */
 export function youWaitOn<T extends Given>(items: readonly T[], me: string | null, personId: string): T[] {
-  return items.filter((i) => i.assignee === personId && i.status !== 'done' && !!me && i.createdBy === me);
+  // Tagged several times on one thread, they have it once.
+  return newestAskPerThread(items.filter((i) => i.assignee === personId && i.status !== 'done' && !!me && i.createdBy === me) as never) as unknown as T[];
 }
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;

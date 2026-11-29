@@ -62,6 +62,7 @@ import { run } from './exec.mts';
 import { readMarker, writeMarker, clearMarker, addCloudNews, commonGitDirOf } from './marker.mts';
 import { Name, nameSlug } from '../../shared/product-name.mjs';
 import { KEPT_ASIDE } from '../../shared/not-shipped.mts';
+import { ASKS_FOR_A_REPLY } from '../../shared/notes-for-the-agent.mts';
 import { codexTranscriptFile } from '../codex-session.mts';
 import { CLIENT_INFO } from '../codex-app-server.mts';
 import { appendCloudUsage } from './usage.mts';
@@ -88,9 +89,10 @@ import { saveCloudKey } from './keys.mts';
 import type { ResourceContext, ResourceFile, ResourceState } from './resources.mts';
 import { createKeyAsks, keyFileFor } from './key-asks.mts';
 import { HOOK_FREE } from '../hook-free-git.mts';
+import { claudeMemoryFolder, claudeProjectFolderName, takeCloudMemoriesHome } from '../memories-follow-the-account.mts';
 import { MACHINE_STOPPED } from '../../shared/notes-for-the-agent.mts';
 import type { CloudMarker } from './marker.mts';
-import type { CloudCallError, CloudEvent, CloudReply, CloudStorage, CloudTransport } from './managed.mts';
+import type { CloudCallError, CloudEvent, CloudPayload, CloudReply, CloudStorage, CloudTransport } from './managed.mts';
 import type { Readable, Writable } from 'node:stream';
 
 /** A cloud sign-in, by name only: the object the sandbox fetches it from. */
@@ -321,6 +323,11 @@ export interface CloudRunOptions {
 // the agent is told is the number it is stopped at.
 export const RUN_LIMIT_MS = (8 * 60 - 15) * 60_000;
 
+// How long Claude Code waits for each tool server to open (its MCP_TIMEOUT,
+// 30 s by default). In the cloud the handshake goes to this Mac and back, and a
+// busy Mac took longer than 30 s: the run started without its store tools.
+export const CLOUD_TOOLS_CONNECT_MS = 3 * 60_000;
+
 /** `ms` as a person would say it: "7 hours 45 minutes", "1 hour", "45 seconds". */
 export function howLongWords(ms: number) {
   if (ms < 60_000) { const s = Math.max(1, Math.round(ms / 1000)); return `${s} second${s === 1 ? '' : 's'}`; }
@@ -536,6 +543,10 @@ const WITHHELD_TOOLS = new Set(['look_at_page']);
 const MAX_ATTACHMENT = 25 * 1024 * 1024;
 const FOLDER_CAP = { files: 300, bytes: 100 * 1024 * 1024 };
 const RESULTS_WAIT_MS = 3 * 60_000;
+// AgentCore retires a spare machine at about 45 minutes; a run handed to one
+// that has waited 30 died about 1 time in 27 (CloudWatch, 2026-11-21 to 28).
+export const SPARE_TOO_OLD_MS = 20 * 60_000;
+const SPARE_TRIES = 3;
 // How often a run's new documents are fetched while it works.
 const DOCS_EVERY_MS = 10_000;
 // How often a run's branch is sent home while it works, so a machine that dies
@@ -598,7 +609,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // Where Claude Code keeps a folder's transcripts: every character that is not
 // a letter or a digit becomes '-'. The supervisor's transcriptFile reads the
 // same rule.
-export function transcriptFolderName(cwd: string) { return cwd.replace(/[^a-zA-Z0-9]/g, '-'); }
+export const transcriptFolderName = claudeProjectFolderName;
 
 // What the cloud sends home of a conversation it was given: only what the run
 // added, listed in this file (the same name in cloud/sandbox/server.mjs).
@@ -1420,6 +1431,7 @@ export async function cloudRun({
   const remoteEnv = {
     ...(codex ? { CODEX_HOME: codexHome } : { CLAUDE_CONFIG_DIR: configDir }),
     MCP_TOOL_TIMEOUT: String(8 * 60 * 60 * 1000),
+    MCP_TIMEOUT: String(CLOUD_TOOLS_CONNECT_MS),
     DISABLE_AUTOUPDATER: '1',
     ...(env.ZERO_PRODUCT ? { ZERO_PRODUCT: env.ZERO_PRODUCT } : {}),
     ...(env.ZERO_ITEM ? { ZERO_ITEM: env.ZERO_ITEM } : {}),
@@ -1471,7 +1483,7 @@ export async function cloudRun({
   const loginUrl = await storage.getUrl(login!.key, LOGIN_LINK_SECONDS);
   const carried = await Promise.all(also.map(async (l) => ({ engine: l.engine, id: l.id, url: await storage.getUrl(l.key, LOGIN_LINK_SECONDS) })));
   const keysSent = await Promise.all(keysGo.map(async (k) => ({ name: k.name, url: await storage.getUrl(k.key, LOGIN_LINK_SECONDS) })));
-  const started = await retry(() => transport.invoke(sessionId, {
+  const startPayload: CloudPayload = {
     action: 'start', runId, cwd, branch, bundleUrl,
     ...(env.AGENTBOX_PHONE_DEVICE ? { phone: { device: env.AGENTBOX_PHONE_DEVICE, project: env.ZERO_PRODUCT, item: env.ZERO_ITEM } } : {}),
     ...(plain ? { plain: true } : {}),
@@ -1494,7 +1506,21 @@ export async function cloudRun({
     // not reach the app, and a Claude Code turn that has ended has its input
     // closed there. A Codex turn ends only with the Mac, as before.
     offline: { afterMs: offlineAfterMs, endTurn: codex ? null : 'claude-stream-json', kept: keptWhileAway },
-  }), { what: 'start the cloud run', forever: false });
+  };
+  // A spare machine that waited too long is let go for another, on a session
+  // of its own; the last try takes whatever machine it is given.
+  const firstSession = sessionId;
+  let started: CloudReply | null = null;
+  for (let tryNo = 1; ; tryNo++) {
+    const last = tryNo >= SPARE_TRIES;
+    started = await retry(() => transport.invoke(sessionId, last ? startPayload : { ...startPayload, refuseIfUpMs: SPARE_TOO_OLD_MS }), { what: 'start the cloud run', forever: false });
+    if (last || started?.ok !== false || started.error !== 'stale-machine') break;
+    say(`the cloud machine it was given had waited ${howLongWords(started.upMs || SPARE_TOO_OLD_MS)} for a run, so it is starting on another`);
+    await Promise.race([Promise.resolve(transport.stop?.(sessionId)).catch(() => {}), sleep(15_000)]);
+    sessionId = `${firstSession}-${tryNo + 1}`;
+    marker.sessionId = sessionId;
+    writeMarker(here,{ ...marker, pid: selfPid, state: 'starting' });
+  }
   if (!started) {
     signals.off('SIGHUP', early);
     if (quitEarly) {
@@ -2189,7 +2215,7 @@ export async function cloudRun({
     }
     // With no repository, the documents and the conversation are all of it.
     if (rec.plain) {
-      await layConversations(conversations);
+      await layConversations(conversations, rec);
       clearMarker(here);
       return { ok: true, exitCode: record.exitCode, record };
     }
@@ -2246,7 +2272,7 @@ export async function cloudRun({
         const patch = await git(cwd, ['diff', '--binary', 'HEAD', keepChanges], { buffer: true });
         if (patch.length) await git(cwd, ['apply', '--whitespace=nowarn'], { input: patch });
       }
-      await layConversations(conversations);
+      await layConversations(conversations, rec);
     } catch (caught) {
       const err = caught as Error;
       const said = String(err.message).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 2).join(': ');
@@ -2260,7 +2286,7 @@ export async function cloudRun({
     return { ok: true, exitCode: record.exitCode, record };
   }
 
-  async function layConversations(conversations: LaidConversation[]) {
+  async function layConversations(conversations: LaidConversation[], rec: RunMarker) {
     // The conversation as this Mac sent it, for one gone from here.
     const sentCopy = async (t: Tail, into: string) => {
       const had = JSON.parse(fs.readFileSync(sentRecordPath(here)!, 'utf8'));
@@ -2280,6 +2306,16 @@ export async function cloudRun({
       await layConversationArchive(c.file, c.dir);
       await layTails(c.dir, say, { sentCopy });
     }
+    if (rec.plain || rec.engine === 'codex') return;
+    const common = commonGitDirOf(cwd);
+    const root = common ? realOrNull(path.dirname(common)) : null;
+    if (!root || root === realOrNull(cwd)) return;
+    for (const c of conversations) {
+      try {
+        const took = takeCloudMemoriesHome({ brought: path.join(c.dir, 'memory'), into: claudeMemoryFolder(path.dirname(path.dirname(c.dir)), root), since: rec.startedAt ?? 0 });
+        if (took) say(`${took} memory file${took === 1 ? '' : 's'} the agent saved in the cloud went where this computer's agents read them`);
+      } catch (err) { say(`the memories the agent saved in the cloud could not be brought home: ${(err as Error).message}`); }
+    }
   }
 
   // A RUN WHOSE WORK CANNOT GO INTO ITS FOLDER WITHOUT UNDOING WORK DONE HERE
@@ -2298,7 +2334,7 @@ export async function cloudRun({
       const rev = async (spec: string) => (await git(cwd, ['rev-parse', spec])).trim();
       nothingNew = (await rev(`${tip}^{tree}`)) === rec.sent.tree && (await rev(tip === keepChanges ? `${tip}^` : tip)) === rec.sent.head;
     }
-    await layConversations(conversations);
+    await layConversations(conversations, rec);
     const item = rec.toolEnv?.ZERO_ITEM || env.ZERO_ITEM || null;
     const product = rec.toolEnv?.ZERO_PRODUCT || env.ZERO_PRODUCT || null;
     let branch = null;
@@ -2312,7 +2348,7 @@ export async function cloudRun({
       if (await has(ref) && (nothingNew || await gitOk(cwd, ['merge-base', '--is-ancestor', ref, branch!]))) await gitOk(cwd, ['update-ref', '-d', ref]);
     }
     if (branch) {
-      const note = `${KEPT_ASIDE}${why}. Nothing is lost. The folder is as this Mac left it, and the run's version is on the branch ${branch}. Reply to have the agent bring the two together; it will not ship until then.`;
+      const note = `${KEPT_ASIDE}${why}. Nothing is lost. The folder is as this Mac left it, and the run's version is on the branch ${branch}. ${ASKS_FOR_A_REPLY}`;
       say(note);
       addCloudNews(cwd, { runId: rec.runId, item, product, branch, note });
     }

@@ -254,8 +254,9 @@ export function createSandbox({
   // How often a going run's free memory and disk are read into `log`, which
   // outlives the machine (the run's own event log does not). 0: never.
   traceEveryMs = 0,
+  upAt = Date.now(),
 } = {}) {
-  const machineUpAt = Date.now();
+  const machineUpAt = upAt;
   const at = (p) => (pathRoot ? path.join(pathRoot, p) : p);
   const reserve = path.join(workRoot, '.reserve');
   if (reserveBytes > 0) {
@@ -1686,6 +1687,13 @@ export function createSandbox({
     if (action === 'start') {
       if (run && run.id === req.runId) return { ok: true, already: true, state: run.state, seq: run.log.index.length, caps: CAPS };
       if (run && !DONE_STATES.has(run.state)) return { ok: false, error: 'busy', runId: run.id };
+      // A spare AgentCore kept waiting this long is near the age it retires
+      // spares at, and a run handed to one then often dies with it.
+      const upMs = Date.now() - machineUpAt;
+      if (!run && Number(req.refuseIfUpMs) > 0 && upMs >= Number(req.refuseIfUpMs)) {
+        say(`start of run ${tail({ id: req.runId })} refused: up ${Math.round(upMs / 1000)} s with no run`);
+        return { ok: false, error: 'stale-machine', upMs };
+      }
       const problem = invalidStart(req);
       if (problem) return { ok: false, error: 'bad-start', message: problem };
       if (bridge) for (const c of bridge.conns.values()) c.sock.destroy();
