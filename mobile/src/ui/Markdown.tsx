@@ -8,6 +8,7 @@ import { Image } from 'expo-image';
 import { Linking, Pressable, ScrollView, Text, View, type TextStyle } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { isImagePath, referencedFiles } from '../../../renderer/src/referenced-files';
+import { shownName } from '../../../shared/artifact-marks.mts';
 import { pictureSource, shapeOfDrawn } from '../lib/files';
 import { inlineSpans, messageBlocks, type Block, type MentionKind, type Span } from '../lib/markdown';
 import { hasPictureMenu, PictureMenu } from '../../modules/picture-menu';
@@ -21,8 +22,8 @@ import { color, corner, font } from './theme';
 export interface MessageFiles {
   /** A link to draw the picture from: a url, undefined while it is looked for, null when it is not on the phone. Asked on every draw, so it should be a lookup. */
   picture(src: string): string | null | undefined;
-  /** Open the file, the folder or the page it names; `among` are the pictures to step through from a picture. */
-  open(src: string, among?: string[]): void;
+  /** Open the file, the folder or the page it names; `among` are the pictures to step through from a picture, `name` what the message called it. */
+  open(src: string, among?: string[], name?: string): void;
   /** A long press: offer to open it in the browser or share it (LinkMenu.ts). */
   hold?(src: string): void;
   /** Says a line on the toast, when a held picture could not be saved or loaded. */
@@ -66,8 +67,8 @@ function MentionIcon({ kind, tint }: { kind: MentionKind; tint: string }) {
   );
 }
 
-function open(src: string, files?: MessageFiles, among?: string[]) {
-  if (files) files.open(src, among);
+function open(src: string, files?: MessageFiles, among?: string[], name?: string) {
+  if (files) files.open(src, among, name);
   else if (WEB.test(src) || /^mailto:/i.test(src)) void Linking.openURL(src);
 }
 
@@ -96,7 +97,7 @@ function Words({ spans }: { spans: Span[] }) {
           const { kind, src } = s.mention;
           const can = WEB.test(src) || /^mailto:/i.test(src) || !!files;
           return (
-            <Text key={i} onPress={can ? () => open(src, files) : undefined} onLongPress={can ? () => hold(src, files) : undefined} accessibilityRole={can ? 'link' : undefined}
+            <Text key={i} onPress={can ? () => open(src, files, undefined, s.text) : undefined} onLongPress={can ? () => hold(src, files) : undefined} accessibilityRole={can ? 'link' : undefined}
               style={[style, { color: can ? color.text : color.dim },
                 can && { textDecorationLine: 'underline', textDecorationColor: color.lineStrong }]}>
               <MentionIcon kind={kind} tint={color.faint} />{s.text}
@@ -127,7 +128,7 @@ function Picture({ src, alt }: { src: string; alt: string }) {
   if (uri === null || broken) {
     return (
       <View style={{ alignSelf: 'flex-start', borderWidth: 1, borderRadius: corner.small, borderStyle: 'dashed', borderColor: color.line, paddingVertical: 2, paddingHorizontal: 8 }}>
-        <T style={{ fontFamily: font.mono, fontSize: 12.5, lineHeight: 18, color: color.faint }}>missing image: {src}</T>
+        <T style={{ fontFamily: font.mono, fontSize: 12.5, lineHeight: 18, color: color.faint }}>missing image: {shownName(src)}</T>
       </View>
     );
   }

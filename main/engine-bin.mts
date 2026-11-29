@@ -246,7 +246,9 @@ export const ENGINES = {
    * The Claude desktop app keeps its own copy, one folder per version, and it
    * shares the CLI's sign-in, so someone who only uses Claude Code inside that
    * app has nothing else. It is tried last because it updates with the app and
-   * lags a real install.
+   * lags a real install. The editor extension carries one too, at
+   * resources/native-binary/claude (read off its real package, 2.1.331), for
+   * someone who only runs Claude Code from VS Code or Cursor.
    */
   claude: engine({
     bin: 'claude',
@@ -258,10 +260,22 @@ export const ENGINES = {
     ],
     appCopies: (home, readdir = defaultReaddir) => {
       const dir = path.join(home, 'Library/Application Support/Claude/claude-code');
-      return readdir(dir)
+      const desktop = readdir(dir)
         .filter((v) => /^\d+(\.\d+)*$/.test(v))
         .sort(newestFirst)
         .map((v) => path.join(dir, v, 'claude.app/Contents/MacOS/claude'));
+      const editors = ['.vscode', '.cursor', '.windsurf', '.vscode-insiders', '.vscode-oss'].flatMap((editor) => {
+        const extensions = path.join(home, editor, 'extensions');
+        const versions = new Map<string, string>();
+        for (const folder of readdir(extensions)) {
+          const v = /^anthropic\.claude-code-(\d+(?:\.\d+)*)(?:-[a-z0-9-]+)?$/i.exec(folder)?.[1];
+          if (v) versions.set(folder, v);
+        }
+        return [...versions.keys()]
+          .sort((a, b) => newestFirst(versions.get(a)!, versions.get(b)!))
+          .map((folder) => path.join(extensions, folder, 'resources/native-binary/claude'));
+      });
+      return [...desktop, ...editors];
     },
     // Any one of these means Claude Code has run on this machine.
     evidence: (home) => [
@@ -334,6 +348,21 @@ export const ENGINES = {
         'vendor', `${cpu}-pc-windows-msvc`, 'bin', 'codex.exe',
       ]),
     },
+  }),
+
+  /**
+   * OpenCode is optional, as Codex is. Its installer puts the binary in
+   * `~/.opencode/bin`; a Homebrew or npm install is found by the shell.
+   */
+  opencode: engine({
+    bin: 'opencode',
+    name: 'OpenCode',
+    installUrl: 'https://opencode.ai/docs',
+    ownPaths: (home) => [path.join(home, '.opencode/bin/opencode')],
+    evidence: (home) => [
+      path.join(home, '.local/share/opencode'),  // its sessions and sign-ins
+      path.join(home, '.config/opencode'),
+    ],
   }),
 };
 
@@ -466,6 +495,7 @@ export function shellRunner(env: NodeJS.ProcessEnv = process.env): ShellRun {
         // spawn blocks the whole app until the shell has exited (2026-10-16).
         killSignal: 'SIGKILL',
         env,
+        windowsHide: true,
       });
     } catch (e) {
       const failed = e as ShellFailure | null;
@@ -492,6 +522,7 @@ export function shellRunnerLater(env: NodeJS.ProcessEnv = process.env): ShellRun
   return (shell, [flags, command], timeout = 4000) => new Promise<string>((resolve, reject) => {
     const child = execFile(shell, [flags, `echo ${REACHED}; ${command}`], {
       encoding: 'utf8', timeout, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024, env,
+      windowsHide: true,
     }, (err, stdout) => {
       if (!err) {
         const answer = afterReached(stdout);

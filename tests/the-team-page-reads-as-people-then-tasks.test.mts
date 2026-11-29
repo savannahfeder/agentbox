@@ -17,7 +17,7 @@ describe('the Team page', () => {
     const nav = read('renderer/src/components/WorkspaceNavigation.tsx');
     const team = nav.slice(nav.indexOf('data-tab="team"'), nav.indexOf('<span>Team</span>'));
     expect(team).not.toMatch(/M4\.5 10h15/);
-    expect(team).toMatch(/aria-hidden="true"/);
+    expect(team).toContain('<SidebarGlyph name="team" />');
   });
 });
 
@@ -26,7 +26,7 @@ describe('leaving the Team page', () => {
   it('is what the sidebar\'s Inbox does', () => {
     const app = read('renderer/src/App.tsx');
     const open = app.slice(app.indexOf('  const openView = (next: View) => {'));
-    expect(open.slice(0, open.indexOf('\n'))).toMatch(/setTodayOn\(false\); setTasksOn\(false\);/);
+    expect(open.slice(0, open.indexOf('\n'))).toMatch(/setTodayOn\(false\); setChatsPlace\(null\);/);
   });
 });
 

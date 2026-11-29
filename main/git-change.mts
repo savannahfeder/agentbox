@@ -29,6 +29,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ChangedFile, Hunk, Row, RowNums } from './code-change.mts';
+import { HOOK_FREE } from './hook-free-git.mts';
+import { taskBranch } from './task-folders.mts';
+
+const TASK_BRANCHES = `${path.posix.dirname(taskBranch('w-0'))}/`;
 
 export interface RepoSnapshot { root: string; head: string | null; before: Map<string, string | null>; at: number }
 
@@ -42,6 +46,8 @@ export interface RepoChange {
   stands: WorkStands;
   knowsYou: boolean | null;
   at?: number;
+  /** A thread's own branch with no difference from main and nothing loose. */
+  nothingLeft?: boolean;
 }
 
 interface HunkStarts { old: number; now: number }
@@ -62,11 +68,12 @@ function git(cwd: string, args: readonly string[], { maxBuffer = 64 * 1024 * 102
   // A user's `diff.mnemonicPrefix` rewrites a/ and b/ into c/ i/ o/ w/.
   // The reader below only knows one prefix. Turn the setting off for this
   // process so a checkout reads the same on every machine.
-  return execFileSync('git', ['--no-pager', '-c', 'diff.mnemonicPrefix=false', ...args], {
+  return execFileSync('git', ['--no-pager', '-c', 'diff.mnemonicPrefix=false', ...HOOK_FREE, ...args], {
     cwd,
     encoding: 'utf8',
     maxBuffer,
     stdio: ['ignore', 'pipe', 'ignore'],
+    windowsHide: true,
   });
 }
 
@@ -152,6 +159,27 @@ function cutFrom(root: string): string | null {
   return null;
 }
 
+/** Where a thread's own task branch left main, or null on any other branch
+ *  and once main already holds the branch, where the run's own change is the
+ *  only thing left worth showing. */
+function wholeBranchBase(root: string): string | null {
+  const here = tryGit(root, ['rev-parse', '--abbrev-ref', 'HEAD'])?.trim();
+  if (!here?.startsWith(TASK_BRANCHES)) return null;
+  const base = cutFrom(root);
+  const now = tryGit(root, ['rev-parse', 'HEAD'])?.trim();
+  return base && base !== now ? base : null;
+}
+
+function nothingLeftOnTheBranch(root: string): boolean {
+  const here = tryGit(root, ['rev-parse', '--abbrev-ref', 'HEAD'])?.trim();
+  if (!here?.startsWith(TASK_BRANCHES)) return false;
+  const base = cutFrom(root);
+  if (!base) return false;
+  if (tryGit(root, ['diff', '--quiet', base, '--']) === null) return false;
+  const untracked = tryGit(root, ['ls-files', '-z', '--others', '--exclude-standard']);
+  return untracked !== null && !zList(untracked).some((rel) => !NOT_CODE.test(rel));
+}
+
 function isAncestor(root: string, older: string, newer: string): boolean {
   return tryGit(root, ['merge-base', '--is-ancestor', older, newer]) !== null;
 }
@@ -207,8 +235,8 @@ function startOfThisRun(root: string, head: string): { base: string; only: Set<s
  * round's commit is still sitting there unshipped, and a round that discards
  * the work leaves a folder with nothing in it either way.
  *
- * `committed` is whether this branch holds a commit the branch it was cut from
- * does not. `uncommitted` is whether anything is still loose in the tree.
+ * `committed` is whether this branch's commits differ from the branch it was
+ * cut from. `uncommitted` is whether anything is still loose in the tree.
  * Either comes back null where it cannot be read honestly — no repository, a
  * folder already let go, or a checkout on the default branch itself — and null
  * is what makes the offer fall back to the one it made before this existed.
@@ -223,9 +251,11 @@ export function whereTheWorkStands(root: string | null | undefined): WorkStands 
   if (!head) return { committed: false, uncommitted };
   const base = cutFrom(root);
   if (!base) return { committed: null, uncommitted };
-  const ahead = tryGit(root, ['rev-list', '--count', `${base}..HEAD`])?.trim();
-  if (ahead === null || ahead === undefined || ahead === '') return { committed: null, uncommitted };
-  return { committed: Number(ahead) > 0, uncommitted };
+  // What the commits add up to, not how many there are: a change reverted on
+  // its own branch leaves two commits and nothing to ship.
+  const differs = tryGit(root, ['diff', '--name-only', base, 'HEAD']);
+  if (differs === null) return { committed: null, uncommitted };
+  return { committed: differs.trim() !== '', uncommitted };
 }
 
 /**
@@ -397,7 +427,12 @@ export function changeFromRepo(snapshot: RepoSnapshot | null | undefined): RepoC
     const root = snapshot?.root ?? null;
     return { files: [], plus: 0, minus: 0, root, stands: whereTheWorkStands(root), knowsYou: gitKnowsYou(root) };
   }
-  const { root, head, before } = snapshot;
+  const { root, head } = snapshot;
+  // A thread's own branch holds only that thread's work, so its change is what
+  // Ship it lands: everything since the branch left main, earlier rounds and
+  // loose files included, not just this round.
+  const branchBase = head ? wholeBranchBase(root) : null;
+  const before = branchBase ? new Map<string, string | null>() : snapshot.before;
   const files = new Map<string, ChangedFile>();
   const add = (file: ChangedFile): void => {
     if (!file.hunks.length) return;
@@ -420,7 +455,7 @@ export function changeFromRepo(snapshot: RepoSnapshot | null | undefined): RepoC
   // 1. Everything tracked, against the commit the run started on. The files
   //    we kept a copy of are cut out here and done properly below.
   if (head) {
-    const { base, only } = startOfThisRun(root, head);
+    const { base, only } = branchBase ? { base: branchBase, only: null } : startOfThisRun(root, head);
     const excludes = [...before.keys()].map((rel) => `:(exclude,literal)${rel}`);
     const patch = tryGit(root, [
       'diff', '--no-color', '--no-ext-diff', '-U3', '-M', base, '--', '.', ...excludes,
@@ -468,5 +503,6 @@ export function changeFromRepo(snapshot: RepoSnapshot | null | undefined): RepoC
     // honest answer to "how long did this take" for a run whose conversation
     // carried no edits at all.
     at: snapshot.at,
+    nothingLeft: nothingLeftOnTheBranch(root),
   };
 }

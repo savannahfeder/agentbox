@@ -15,10 +15,11 @@
 // outranks a prose hit. Nothing is dropped for ranking low.
 
 import { searchText } from './format';
-import { fold, withHumps, wordStart } from '../../shared/word-match.mts';
+import { fold, termEnd, termStart, withHumps, wordStart } from '../../shared/word-match.mts';
 import { rowSummary, SUMMARY_BUDGET } from './list-rules';
 import { ticketQuery } from './ticket-references';
 import { isCause } from '../../shared/causes.mts';
+import { openedBand } from '../../shared/opened-lately.mts';
 
 export interface Searchable {
   id: string;
@@ -41,6 +42,17 @@ export interface SearchHit<T> {
   item: T;
   // The sentence the query was found in, ready for the row's summary line.
   summary: string;
+  /** With `Lately`: 3 a ticket id, 2 opened in the last two hours, 1 in the last day, 0 neither. */
+  lead?: number;
+}
+
+/** What you opened lately (../../shared/opened-lately), which a search puts first. */
+export interface Lately {
+  /** When each thread was last opened, by id. */
+  opened: Readonly<Record<string, number>>;
+  now: number;
+  /** Threads whose words main found inside them (main/everything-found.mts), by id, with the line. */
+  inside?: ReadonlyMap<string, string>;
 }
 
 // The words decide what is kept. The phrase decides what comes first and what
@@ -133,7 +145,7 @@ function haystack(i: Searchable): Hay {
 // Earlier terms must be whole words, so "to" in "how to work" does not light
 // "tonight".
 function termAt(hay: string, terms: string[], i: number, from = 0): number {
-  return wordStart(hay, terms[i], from, i < terms.length - 1);
+  return termStart(hay, terms[i], from, i < terms.length - 1);
 }
 
 function hasEvery(hay: string, terms: string[]): boolean {
@@ -180,18 +192,36 @@ export function searchScore(i: Searchable, query: string): number {
 // Best first, then newest. The list stops grouping by day while a query is up,
 // because a relevance sort would tear the day groups apart; each row still
 // shows its own time. An empty query returns every task, newest first.
-export function searchItems<T extends Searchable>(items: T[], query: string): Array<SearchHit<T>> {
+//
+// With `lately`, a ticket id still goes first, then what you opened lately
+// however loosely it matched, then the rest as above.
+export function searchItems<T extends Searchable>(items: T[], query: string, lately?: Lately): Array<SearchHit<T>> {
   const q = parseQuery(query);
   if (q.terms.length === 0) {
     return [...items]
       .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
       .map((item) => ({ item, summary: hitSummary(item, []) }));
   }
+  const updated = (i: T) => i.updatedAt ?? 0;
+  if (!lately) {
+    return items
+      .map((item) => ({ item, n: score(item, q) }))
+      .filter((r) => r.n > 0)
+      .sort((a, b) => b.n - a.n || updated(b.item) - updated(a.item))
+      .map(({ item }) => ({ item, summary: hitSummary(item, q.terms, q.phrase) }));
+  }
+  const opened = (i: T) => lately.opened[i.id] ?? 0;
   return items
-    .map((item) => ({ item, n: score(item, q) }))
+    .map((item) => {
+      const band = openedBand(opened(item), lately.now);
+      const n = score(item, q);
+      // Its words are only in what main read: an older message, a file, a comment.
+      const inside = n === 0 && band > 0 ? lately.inside?.get(item.id) : undefined;
+      return { item, n: inside ? 1 : n, lead: n >= 5 ? 3 : band, inside };
+    })
     .filter((r) => r.n > 0)
-    .sort((a, b) => b.n - a.n || (b.item.updatedAt ?? 0) - (a.item.updatedAt ?? 0))
-    .map(({ item }) => ({ item, summary: hitSummary(item, q.terms, q.phrase) }));
+    .sort((a, b) => b.lead - a.lead || b.n - a.n || (a.lead === 1 || a.lead === 2 ? opened(b.item) - opened(a.item) : 0) || updated(b.item) - updated(a.item))
+    .map(({ item, lead, inside }) => ({ item, summary: inside ?? hitSummary(item, q.terms, q.phrase), lead }));
 }
 
 // The sentence the words were found in. On a finished row the result is asked
@@ -306,15 +336,15 @@ export function splitHits(text: string, terms: string[], phrase = ''): Run[] {
   // Spans for every term and for the phrase, merged so "how to work" lights as
   // one run and overlapping terms do not nest.
   const spans: Array<[number, number]> = [];
-  const push = (needle: string, find: (from: number) => number) => {
+  const push = (find: (from: number) => number, end: (at: number) => number) => {
     let at = find(0);
     while (at >= 0) {
-      spans.push([at, at + needle.length]);
+      spans.push([at, end(at)]);
       at = find(at + 1);
     }
   };
-  wanted.forEach((t, i) => push(t, (from) => termAt(lower, wanted, i, from)));
-  if (phrase) push(phrase, (from) => wordStart(lower, phrase, from));
+  wanted.forEach((t, i) => push((from) => termAt(lower, wanted, i, from), (at) => termEnd(lower, t, at)));
+  if (phrase) push((from) => wordStart(lower, phrase, from), (at) => at + phrase.length);
   if (spans.length === 0) return [{ text, hit: false }];
   spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const merged: Array<[number, number]> = [];

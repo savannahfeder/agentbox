@@ -11,11 +11,11 @@
 // it wrong.
 //
 // WHAT IS DIFFERENT IS WHAT IS IN THE STORE. A new user opens on an empty one,
-// which is correct for testing a first run and useless for a demo: an inbox
-// with nothing in it demonstrates nothing. So this seeds three invented
-// products and a day of invented work first (shared/demo-world.mts), and
-// because the store then has projects in it, the welcome walk does not run
-// (`firstRunNeeded` counts projects) and the copy opens straight on the inbox.
+// which demonstrates nothing. So this seeds an invented team's shared projects
+// and their morning first (shared/demo-world.mts), and because the store then
+// has projects in it, the welcome walk does not run and the copy opens on the
+// inbox. The copy signs in to that team inside itself (main/demo-team.mts),
+// never to the real team cloud.
 //
 // AND HER ~/.claude IS NOT LINKED THROUGH, which is the one place this is
 // deliberately stricter than the new-user row. That folder holds the Claude
@@ -25,14 +25,18 @@
 // row in the demo starts a real agent on an invented product, which is the
 // most convincing thing the demo can do.
 //
-// NOTHING IS DELETED HERE, EVER, and there is no version of this file that may
-// delete anything outside `HOMES` below.
+// NOTHING IS DELETED HERE, EVER: not even the demo homes, because one may be
+// open on a call (tests/the-demo-inbox-is-not-hers).
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { DEMO_DOCS, DEMO_ENV, DEMO_PRODUCTS, demoLedgerLines } from '../shared/demo-world.mts';
+import { DEMO_ACCOUNT, DEMO_AI_TEAMMATE, DEMO_DOCS, DEMO_ENV, DEMO_ME, DEMO_PRODUCTS, DEMO_TEAM, demoLedgerLines, demoTeammateChat } from '../shared/demo-world.mts';
+import { DEFAULT_LIMIT } from '../shared/teammates.mts';
+import { dateKey, periodKey } from '../shared/repeats.mts';
+import { teamDir, writeChat, writeTeammate } from './store/teammates-files.mts';
+import { writeSeededAt } from './demo-team.mts';
 import { prepareHome } from '../shared/fresh-user-home.mts';
 import { relaunchCommand } from './fresh-user.mts';
 import { defaultStoreRoot, encodeProjectPath, storeRootEnv } from './store/home.mts';
@@ -45,11 +49,7 @@ import { NAME, nameSlug } from '../shared/product-name.mjs';
  *  under the wrong fixed id. */
 export const HOMES = path.join(os.tmpdir(), `${nameSlug}-demo`);
 
-/**
- * The account the demo store is laid out under. It matches the id
- *  `main/config.mts` defaults to, because the demo copy has no config file and
- *  will therefore look for its products at exactly this path. */
-export const DEMO_ACCOUNT = '00000000-0000-4000-8000-000000000000';
+export { DEMO_ACCOUNT };
 
 /**
  * Named by the clock, like a fresh-user home, so the newest sorts last and two
@@ -69,18 +69,6 @@ export function demoHomes(): string[] {
     .map((name) => path.join(HOMES, name))
     .filter((dir) => { try { return fs.statSync(dir).isDirectory(); } catch { return false; } })
     .sort();
-}
-
-/**
- * Delete every demo home. Only ever this /tmp folder: `HOMES` is not
- *  configurable, and that is on purpose. */
-export function clearDemoHomes(): { ok: boolean; error?: string } {
-  try {
-    fs.rmSync(HOMES, { recursive: true, force: true });
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, error: (err as Error)?.message ?? String(err) };
-  }
 }
 
 /**
@@ -142,16 +130,27 @@ export function seedDemoStore(home: string, { now = Date.now() }: { now?: number
       name: product.name,
       createdAt: new Date(now - 21 * 86_400_000).toISOString(),
       oneLiner: product.oneLiner,
+      // Shared with the invented team the copy signs in to (main/demo-team.mts).
+      team: { projectId: product.projectId, teamId: DEMO_TEAM.id, visibility: 'team', people: [], sharedBy: DEMO_ME.id },
     }, null, 2)}\n`);
 
     // The documents, and the catalog that makes them visible. A file on disk
     // with no entry in index.json is a file the pane does not know about
     // (main/store/project.mts), so both halves or neither.
-    const docs = DEMO_DOCS[product.slug as keyof typeof DEMO_DOCS] ?? [];
+    const docs = DEMO_DOCS[product.slug] ?? [];
     for (const doc of docs) {
       const file = path.join(dir, doc.path);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${doc.text}\n`);
+    }
+    // The pictures the agents' answers name on a line of their own, which the
+    // thread draws from the project's folder.
+    for (const line of ledgers[product.slug] ?? []) {
+      const said = String((line.patch as { result?: unknown } | undefined)?.result ?? '');
+      for (const [, file] of said.matchAll(/^designs\/([\w-]+\.png)$/gm)) {
+        fs.mkdirSync(path.join(dir, 'designs'), { recursive: true });
+        fs.copyFileSync(new URL(`../shared/demo-pictures/${file}`, import.meta.url), path.join(dir, 'designs', file));
+      }
     }
     fs.writeFileSync(path.join(dir, 'index.json'), `${JSON.stringify({
       schemaVersion: 2,
@@ -181,8 +180,31 @@ export function seedDemoStore(home: string, { now = Date.now() }: { now?: number
     const ids = new Set((ledgers[product.slug] ?? []).map((line) => line.id));
     written.push({ slug: product.slug, dir, machinery, rows: ids.size });
   }
+  seedDemoTeammate(demoPaths(home).storeRoot, now);
+  writeSeededAt(home, now);
 
   return { accountRoot, appHome, products: written };
+}
+
+/**
+ * The AI teammate, as `Teammates.create` writes one, and what it said in the
+ * team chat. Its rounds wait two days, so it does not wake and start an agent
+ * while the demo is on a screen; your words to it still reach it at once.
+ */
+function seedDemoTeammate(storeRoot: string, now: number) {
+  const dir = teamDir(storeRoot, DEMO_ACCOUNT);
+  const t = DEMO_AI_TEAMMATE;
+  const made = now - 6 * 86_400_000;
+  writeTeammate(dir, t.id, {
+    name: t.name, letter: t.name[0], role: t.role, job: t.job, goal: t.goal, counted: t.counted, asksFirst: t.asksFirst,
+    works: t.works, product: t.product, engine: 'claude', model: null, effort: null, limit: DEFAULT_LIMIT,
+    status: 'active', starter: t.starter, voice: t.voice, createdAt: made, paused: false, firstRun: 'served',
+    served: periodKey(t.works, now) ?? '', pausedUntil: dateKey(now + 2 * 86_400_000),
+  }, made);
+  writeChat(dir, { kind: 'act', from: t.id, verb: 'started', ts: made + 60_000 }, made + 60_000);
+  for (const line of demoTeammateChat(now)) {
+    writeChat(dir, { kind: 'msg', from: t.id, to: [], text: line.text, ...(line.run ? { run: line.run } : {}), ts: line.at }, line.at);
+  }
 }
 
 /**

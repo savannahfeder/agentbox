@@ -54,6 +54,9 @@ export interface RouteOffer { role: string; why: string; gains?: string[]; answe
 export interface Routed { to?: string; ask?: string[]; why: string; at: number; by: 'auto' | 'you'; offer?: RouteOffer }
 export interface SaidAt { said: string; at: number }
 export interface TeammateFrom { teammate: string; name: string }
+/** A thread owner asking one teammate for something on it (shared/thread-asks.mts). */
+export interface AskPatch { kind: 'help' | 'review'; owner: string; thread: string; product: string; step?: string; note?: string }
+export type Verdict = 'done' | 'yes' | 'changes';
 export type MessageEditPatch = { on: string; gone: true; text?: undefined } | { on: string; text: string; gone?: undefined };
 /** `place`: where in the file it points, as an in-app note does (shared/artifact-marks.mts). */
 export interface LinkComment { name: string; file: string; text: string; place?: NotePlace }
@@ -106,11 +109,16 @@ export type WorkItemPatch = {
   handedOver?: SaidAt;
   linkComment?: LinkComment;
   linkReply?: { file: string; text: string };
+  saidOutside?: string;
+  chatAt?: number;
   comment?: { text: string; name?: string };
   artifact?: ArtifactMarkPatch;
   putAway?: boolean;
   signIn?: SignInAsk;
   signInAnswer?: SignInAnswer;
+  ask?: AskPatch;
+  verdict?: Verdict;
+  approvedFiles?: string[];
 };
 export type WorkItemField = keyof WorkItemPatch;
 export type PatchInput = { readonly [K in WorkItemField]?: unknown };
@@ -130,7 +138,8 @@ export interface FieldWrite {
   forAgent?: AgentVoice;
 }
 
-export interface TalkLine { by: string; ts: number; text: string; voice?: AgentVoice; forAgent?: AgentVoice }
+/** `cut`: the words ran past what the record keeps, so `text` is their start. */
+export interface TalkLine { by: string; ts: number; text: string; voice?: AgentVoice; forAgent?: AgentVoice; cut?: true }
 export interface TalkThread { by: string; text: string; voice?: AgentVoice; replies: TalkLine[] }
 export interface Talk {
   chat: TalkLine[];
@@ -174,6 +183,7 @@ interface Said {
   crossed?: number;
   voice?: AgentVoice;
   forAgent?: AgentVoice;
+  cut?: true;
 }
 interface Close { by: string; ts: number; done: boolean; spoke: boolean }
 type ArtifactLine = ArtifactMarkPatch & { by: string | null; ts: number; uid: string | null };
@@ -393,6 +403,13 @@ export const WORK_ITEM_FIELDS: readonly WorkItemField[] = [
   // THE OWNER'S ANSWER TO THOSE, POSTED ON THE LINK PAGE: `{ file, text }`. It
   // answers the comments before it and starts no agent.
   'linkReply',
+  // WHAT YOU TYPED TO A CHAT BROUGHT IN, WHERE IT STARTED (main/chat-follow.mts),
+  // written by the app as yours. Like `linkReply` it starts no agent: the agent
+  // it was typed to already has it.
+  'saidOutside',
+  // HOW FAR THAT CHAT HAS BEEN READ, in its own times: the row's last write is
+  // no measure, since the write-up of one answer lands after the next message.
+  'chatAt',
   // WORDS A TEAMMATE LEFT ON A SHARED THREAD: `{ text }`, on a line the sync
   // writes from the cloud's own comment (main/team/thread-share.mts). A delta
   // like `react`, read back as `waitingComments` until the owner deals with
@@ -408,6 +425,11 @@ export const WORK_ITEM_FIELDS: readonly WorkItemField[] = [
   // A SIGN-IN LINK A RUNNING AGENT IS WAITING ON, AND THE ANSWER TO IT
   // (shared/sign-in-ask.mjs). Latest wins on both, whoever wrote it.
   'signIn', 'signInAnswer',
+  // A TASK THAT ASKS FOR HELP OR A REVIEW ON ONE THREAD, and what its holder
+  // said when they handed it back (shared/thread-asks.mts).
+  'ask', 'verdict',
+  // The files they approved while the ask was on them, by name, on the verdict's line.
+  'approvedFiles',
 ];
 
 // THE SUMMARY IS SHARED BETWEEN THE PERSON AND THE AGENT. Everywhere else the
@@ -671,7 +693,7 @@ function coerceField(field: string, value: Unchecked): PatchValue | undefined {
     // rule about how the app writes, and it lives with the writer in
     // main/row-label.mts. This module holds no taxonomy, only storage.
     case 'label': return str(value, MAX_TITLE);
-    case 'body': case 'result': case 'note': case 'answer': case 'typed': return str(value, MAX_TEXT_BYTES);
+    case 'body': case 'result': case 'note': case 'answer': case 'typed': case 'saidOutside': return str(value, MAX_TEXT_BYTES);
     // kind and product are free strings on purpose: the taxonomy of work is the
     // caller's to invent and change without a migration here.
     //
@@ -733,7 +755,7 @@ function coerceField(field: string, value: Unchecked): PatchValue | undefined {
     //
     // A ts rather than a flag, so her NEXT answer outdates it by carrying a
     // later one, with nothing to clear and nobody who has to remember to.
-    case 'answeredThrough': return Number.isFinite(value) ? Math.trunc(value as number) : undefined;
+    case 'chatAt': case 'answeredThrough': return Number.isFinite(value) ? Math.trunc(value as number) : undefined;
     // An empty list is a real value: it is how the last label, `ship` above
     // all, comes off.
     case 'labels': {
@@ -804,6 +826,21 @@ function coerceField(field: string, value: Unchecked): PatchValue | undefined {
     case 'signIn': return cleanSignIn(value);
     case 'signInAnswer': return cleanSignInAnswer(value);
     case 'putAway': return typeof value === 'boolean' ? value : undefined;
+    case 'ask': {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+      const kind = value.kind === 'help' || value.kind === 'review' ? value.kind : null;
+      const owner = shortId(value.owner);
+      const thread = shortId(value.thread);
+      const product = str(value.product, MAX_SHORT);
+      const step = str(value.step, MAX_SUMMARY);
+      const note = str(value.note, MAX_SUMMARY);
+      return kind && owner && thread && product ? { kind, owner, thread, product, ...(step ? { step } : {}), ...(note ? { note } : {}) } : undefined;
+    }
+    case 'verdict': return value === 'done' || value === 'yes' || value === 'changes' ? value : undefined;
+    case 'approvedFiles': {
+      if (!Array.isArray(value)) return undefined;
+      return [...new Set(value.map((v) => str(v, MAX_SHORT)).filter(Boolean) as string[])].slice(0, MAX_LABELS);
+    }
     case 'shippedAt': return Number.isFinite(value) && (value as number) >= 0 ? Math.trunc(value as number) : undefined;
     case 'linkComment': {
       if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
@@ -908,7 +945,9 @@ export function finishItem(raw: FoldingItem, now = Date.now()): WorkItem {
     const said = edits?.size ? item.said.flatMap((s) => {
       const e = s.uid ? edits.get(s.uid) : null;
       if (!e) return [s];
-      return e.gone ? [] : [{ ...s, text: e.text!.trim().slice(0, TALK_TEXT) }];
+      if (e.gone) return [];
+      const { text, cut } = talkText(e.text!);
+      return [{ ...s, text, cut }];
     }) : item.said;
     delete item.said;
     if (Array.isArray(item.people) && item.people.length) {
@@ -1006,7 +1045,7 @@ export function foldRawInto(items: Map<string, FoldingItem>, lines: unknown, tou
     if (line.by && words && words.trim() && !told) {
       const close = item.status === 'done' ? item.wrote.status : null;
       const crossed = close?.by && close.by !== line.by && line.ts < close.ts && !item.said?.some((s) => s.uid && s.uid === line.uid);
-      (item.said ??= []).push({ uid: line.uid ?? null, by: line.by, ts: line.ts, text: words.trim().slice(0, TALK_TEXT), inReplyTo: patch.inReplyTo ?? null, body: typeof patch.answer !== 'string', ...(crossed ? { crossed: close.ts } : {}), ...(patch.voice ? { voice: patch.voice } : {}), ...(patch.forAgent ? { forAgent: patch.forAgent } : {}) });
+      (item.said ??= []).push({ uid: line.uid ?? null, by: line.by, ts: line.ts, ...talkText(words), inReplyTo: patch.inReplyTo ?? null, body: typeof patch.answer !== 'string', ...(crossed ? { crossed: close.ts } : {}), ...(patch.voice ? { voice: patch.voice } : {}), ...(patch.forAgent ? { forAgent: patch.forAgent } : {}) });
     }
     // Who closed the chat and when, so `whatWaits` can tell a reopen by your own
     // message (still settled) from an undo of the close (not).
@@ -1122,7 +1161,11 @@ export function foldWorkItems(lines: unknown, now = Date.now()): Map<string, Wor
 // A reply taken back reads as this, and is nobody's news.
 const WITHDRAWN = '(withdrawn)';
 // How much of a message the record keeps: enough for a row's one line.
-const TALK_TEXT = 280;
+export const TALK_TEXT = 280;
+const talkText = (words: string): { text: string; cut?: true } => {
+  const all = words.trim();
+  return all.length > TALK_TEXT ? { text: all.slice(0, TALK_TEXT), cut: true } : { text: all };
+};
 // How many of the newest messages the record keeps, in the chat and in each
 // thread. The counts it answers stop at your own newest word, which in a chat
 // you are part of is never this far back.
@@ -1157,12 +1200,21 @@ export const GIVEN_TASK = 'given-task';
 /** The mark on a thread about one piece of work, started with a subject in a message record. */
 export const WORK_THREAD = 'work-thread';
 
+/** A task closed by whoever gave it: taken back. Like a hand-back, words on it after are a message, not the task again. */
+export function takenBack(item: { status?: string; labels?: readonly string[]; assignee?: string | null; wrote?: Record<string, { by?: string } | undefined> }): boolean {
+  const by = item.status === 'done' ? item.wrote?.status?.by : null;
+  return !!by && !!item.assignee && by !== item.assignee && (item.labels ?? []).includes(GIVEN_TASK);
+}
+
 // A reply reopens a closed chat only if its sender's Mac saw the close, since
 // that is what writes the reopen. One that did not (stamped after the close, or
 // before it but reaching this Mac after) reopens it here, or it is on no list.
 function reopenIfWrittenPastTheClose(item: FoldingItem, said: Said[]): void {
   const close = item.status === 'done' ? item.wrote.status : null;
   if (!close?.by) return;
+  // An ask handed back (shared/thread-asks.mts) stays handed back: a thank-you after it is a message, not more work.
+  if (item.ask && item.verdict) return;
+  if (takenBack(item)) return;
   const others = said.filter((s) => s.by !== close.by && !s.body);
   const crossed = others.filter((s) => s.crossed === close.ts);
   if (!crossed.length && !others.some((s) => s.ts > close.ts)) return;
@@ -1179,7 +1231,7 @@ function talkOf(said: Said[]): Talk {
   for (const s of lines) {
     // A rename that sends the same opening words again is not a new message.
     if (s.body) { if (bodies.has(s.text)) continue; bodies.add(s.text); }
-    const said1 = { by: s.by, ts: s.ts, text: s.text, ...(s.voice ? { voice: s.voice } : {}), ...(s.forAgent ? { forAgent: s.forAgent } : {}) };
+    const said1: TalkLine = { by: s.by, ts: s.ts, text: s.text, ...(s.voice ? { voice: s.voice } : {}), ...(s.forAgent ? { forAgent: s.forAgent } : {}), ...(s.cut ? { cut: true } : {}) };
     const parent = s.inReplyTo ? parents.get(s.inReplyTo) : null;
     if (parent) {
       (threads[s.inReplyTo!] ??= { by: parent.by, text: parent.text, replies: [], ...(parent.voice ? { voice: parent.voice } : {}) }).replies.push(said1);

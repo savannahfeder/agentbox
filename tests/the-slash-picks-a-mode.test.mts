@@ -549,7 +549,7 @@ describe('the way back', () => {
      both set a permission mode there anyway. Same rule as the paragraph above,
      one level up: the list and the KEYS have to be decided off one answer. */
   it('decides open-or-shut off the same rows it draws', () => {
-    expect(focus).toContain('const menuRows = slashRows(query, mode !== null, claudeCode, nativeNames);');
+    expect(focus).toContain("const menuRows = slashRows(query, mode !== null, claudeCode, nativeNames).filter((row) => canSetMode || row.kind === 'command');");
     expect(focus).toContain('const slashOpen = menuRows.length > 0;');
     expect(focus).not.toContain('const slashRows =');
   });
@@ -560,7 +560,7 @@ describe('the way back', () => {
     // mode set on a Codex row was silently dropped by the run; it reaches
     // `thread/start` now, so the control is honest on either engine. An
     // external agent row still has none.
-    expect(focus).toContain('const canSetMode = !item.agent;');
+    expect(focus).toContain('const canSetMode = !item.agent && ownControls;');
     expect(focus.match(/const claudeCode = /g)).toHaveLength(1);
   });
 });

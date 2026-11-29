@@ -70,6 +70,10 @@ function Post({ p, face, at, since, all, onOpen, onPerson }: {
         <p className="su-list-l">Working on</p>
         <ul className="su-done">{p.working.map((l) => <li key={l.key}><button type="button" className="su-link" onClick={() => onOpen(l)}>{titleOf(l)}</button></li>)}</ul>
       </>}
+      {open && (p.helped?.length ?? 0) > 2 && <>
+        <p className="su-list-l">Helped on</p>
+        <ul className="su-done">{p.helped!.map((l) => <li key={l.key}><button type="button" className="su-link" onClick={() => onOpen(l)}>{titleOf(l)}</button></li>)}</ul>
+      </>}
     </div>
   </article>;
 }
@@ -96,7 +100,7 @@ function Settings({ s, onChange, onClose }: { s: StandupSettings; onChange: (s: 
   </section>;
 }
 
-export function StandupPage({ now, faces, team = [], dayFor, onOpen, onPerson }: {
+export function StandupPage({ now, faces, team = [], dayFor, onOpen, onPerson, matesOn = true }: {
   now: number;
   faces: ReadonlyMap<string, Member>;
   /** Everyone who could post: a teammate with nothing is named, so quiet never reads as missing. */
@@ -105,6 +109,8 @@ export function StandupPage({ now, faces, team = [], dayFor, onOpen, onPerson }:
   dayFor: (window: { from: number; to: number }) => { people: TodayPerson[] };
   onOpen: (l: TodayLine) => void;
   onPerson?: (key: string) => void;
+  /** AI teammates are on; off, there is nothing for them to post. */
+  matesOn?: boolean;
 }) {
   const [s, setS] = useState<StandupSettings>(() => readStandup(store() ?? { getItem: () => null }));
   const [picked, setPicked] = useState<number | null>(null);
@@ -127,7 +133,7 @@ export function StandupPage({ now, faces, team = [], dayFor, onOpen, onPerson }:
       <div className="su-top">
         <h2>{dayTitle(day)}</h2><span className="su-date">{dateOf(day)}</span>
         <div className="su-r">
-          <button type="button" className="su-tog" role="switch" aria-checked={s.mates} title="Off, their work is counted in your post" onClick={() => change({ ...s, mates: !s.mates })}><i />AI teammates post too</button>
+          {matesOn && <button type="button" className="su-tog" role="switch" aria-checked={s.mates} title="Off, their work is counted in your post" onClick={() => change({ ...s, mates: !s.mates })}><i />AI teammates post too</button>}
           <button type="button" className={`su-icon${setting ? ' on' : ''}`} aria-expanded={setting} aria-label="Standup settings" title="Standup settings" onClick={() => setSetting(!setting)}>{I.sliders()}</button>
         </div>
       </div>
@@ -136,7 +142,7 @@ export function StandupPage({ now, faces, team = [], dayFor, onOpen, onPerson }:
         <button type="button" className="su-ar" aria-label="The week before" onClick={() => moveWeek(-1)}>{I.back()}</button>
         {week.map((d) => <button type="button" role="tab" key={d.day} disabled={d.ahead} aria-selected={d.day === day && !searching}
           className={`su-day${d.day === day && !searching ? ' on' : ''}`} onClick={() => { setQ(''); setPicked(d.day); }}>{d.label}</button>)}
-        <button type="button" className="su-ar" aria-label="The week after" disabled={nextWeekAhead} onClick={() => moveWeek(1)}>{I.chev()}</button>
+        <button type="button" className="su-ar" aria-label="The week after" disabled={nextWeekAhead} onClick={() => moveWeek(1)}>{I.forward()}</button>
         <label className="su-search">{I.search()}<input value={q} placeholder="Search standups" aria-label="Search standups" onChange={(e) => setQ(e.target.value)} /></label>
       </div>
       {days.map((d, i) => {
@@ -147,15 +153,19 @@ export function StandupPage({ now, faces, team = [], dayFor, onOpen, onPerson }:
         if ((searching || i > 0) && !posts.length) return null;
         return <section key={d} className="su-dayfeed" aria-label={dayTitle(d)}>
           {(i > 0 || searching) && <div className="su-sep">{dayTitle(d)} {dateOf(d)}</div>}
-          {posts.length === 0 && <p className="su-empty">Nothing moved.</p>}
-          {posts.map((p) => <Post key={`${d}/${p.key}`} p={p} face={faces.get(p.key)} at={d === midnight(now) ? clockOf(s.at) : null} since={since} all={searching}
-            onOpen={onOpen} onPerson={onPerson} />)}
-          {i === 0 && !searching && (() => {
-            const quiet = team.filter((t) => (t.kind === 'person' || s.mates) && !posts.some((p) => p.key === t.key))
-              .map((t) => (t.kind === 'person' ? t.name.split(/\s+/)[0] : t.name));
-            if (!quiet.length) return null;
+          {(() => {
+            const quiet = i === 0 && !searching
+              ? team.filter((t) => (t.kind === 'person' || s.mates) && !posts.some((p) => p.key === t.key))
+                .map((t) => (t.kind === 'person' ? t.name.split(/\s+/)[0] : t.name))
+              : [];
             const names = quiet.length === 1 ? quiet[0] : `${quiet.slice(0, -1).join(', ')} and ${quiet[quiet.length - 1]}`;
-            return <p className="su-quiet">Nothing from {names} since {dayTitle(previousStandupDay(d, s))}’s standup.</p>;
+            // With no posts, the quiet line is the whole day, at the column's edge rather than under a face.
+            return <>
+              {posts.length === 0 && !quiet.length && <p className="su-empty">Nothing moved.</p>}
+              {posts.map((p) => <Post key={`${d}/${p.key}`} p={p} face={faces.get(p.key)} at={d === midnight(now) ? clockOf(s.at) : null} since={since} all={searching}
+                onOpen={onOpen} onPerson={onPerson} />)}
+              {quiet.length > 0 && <p className={`su-quiet${posts.length ? '' : ' alone'}`}>Nothing from {names} since {dayTitle(previousStandupDay(d, s))}’s standup.</p>}
+            </>;
           })()}
         </section>;
       })}

@@ -13,7 +13,7 @@ import type { Room, RoomMessage } from '../../../renderer/src/types';
 import { Name } from '../../../shared/product-name.mjs';
 import { cardName, initialsOf, markMentions, mentionsIn } from '../../../renderer/src/team/rooms/room-rules';
 import { clockOf } from '../../../renderer/src/teammates/chat-lines';
-import { newLineAt, READ_AFTER_MS } from '../../../renderer/src/team/rooms/room-chat-rules';
+import { newLineAt, READ_AFTER_MS, replyBoxWords } from '../../../renderer/src/team/rooms/room-chat-rules';
 import { updatedWords } from '../../../renderer/src/threads/page-rules';
 import { bodyParts, chatRoots, dayWords, groupName, groupsInOrder, groupToOpen, onWords, peopleInOrder, pictureType, repliesTo, startsRun } from '../lib/groups';
 import { chatDraft, chatDraftKey, chatFiles, keepChatDraft, keepChatFiles } from '../lib/chat-drafts';
@@ -26,7 +26,7 @@ import { useCloud } from '../state/cloud';
 import { useGroups } from '../state/groups';
 import { AttachSheet, Attached } from './Attach';
 import { Markdown } from './Markdown';
-import { Back, Caret, Clip } from './icons';
+import { Back, Caret, Clip, FileMark } from './icons';
 import { footRoom, IconButton, RunningMark, Sheet, SheetHead, SheetRow, T, TopBar } from './parts';
 import { color, corner, font, size } from './theme';
 
@@ -111,7 +111,7 @@ function RoomFile({ roomId, name, label }: { roomId: string; name: string; label
   };
   return (
     <Pressable onPress={() => void open()} onLongPress={hold ?? undefined} delayLongPress={350} disabled={busy} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, height: 34, paddingHorizontal: 11, borderWidth: 1, borderRadius: corner.small, borderColor: color.line, backgroundColor: pressed ? color.picked : color.fill, opacity: busy ? 0.6 : 1 })}>
-      <Clip size={14} />
+      <FileMark size={14} />
       <T numberOfLines={1} style={{ flexShrink: 1, fontSize: 13.5, color: color.dim }}>{label}</T>
     </Pressable>
   );
@@ -213,7 +213,7 @@ function PeopleSheet({ room, open, close, blocked, unblock }: { room: Room; open
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 7 }}>
               <T numberOfLines={1} style={{ flexShrink: 1, fontSize: 15.5, lineHeight: 21 }}>{cardName(c)}</T>
             </View>
-            <T numberOfLines={1} style={{ fontSize: 13, lineHeight: 19, color: c.agents ? color.dim : color.faint }}>{onWords(c)}</T>
+            {!!onWords(c) && <T numberOfLines={1} style={{ fontSize: 13, lineHeight: 19, color: c.agents ? color.dim : color.faint }}>{onWords(c)}</T>}
           </View>
           {blocked.has(c.id) ? (
             <Pressable onPress={() => unblock(c.id)} accessibilityRole="button" accessibilityLabel={`Unblock ${cardName(c)}`}
@@ -527,7 +527,7 @@ export function GroupsPlace({ tabs, onBack }: { tabs?: ReactNode; onBack?: () =>
           {files.length > 0 && <View style={{ paddingBottom: 8 }}><Attached files={files} drop={(i) => setFiles((f) => f.filter((_, n) => n !== i))} /></View>}
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', borderWidth: 1, borderRadius: corner.small, borderColor: canWrite ? color.lineStrong : color.line, backgroundColor: color.field }}>
             {!editing && <IconButton label="Attach a photo or file" onPress={() => setSheet('attach')}><Clip size={17} /></IconButton>}
-            <TextInput value={text} onChangeText={editing ? setShown : setText} multiline {...(Platform.OS === 'web' ? { numberOfLines: 1 } : {})} placeholder={root ? 'Reply in thread' : `Message ${groupName(room)}`} placeholderTextColor={color.faint}
+            <TextInput value={text} onChangeText={editing ? setShown : setText} multiline {...(Platform.OS === 'web' ? { numberOfLines: 1 } : {})} placeholder={root ? replyBoxWords(root, g.meId, nameOf) : `Message ${groupName(room)}`} placeholderTextColor={color.faint}
               style={[{ flex: 1, minHeight: 42, maxHeight: 140, paddingTop: 10, paddingBottom: 10, paddingLeft: editing ? 14 : 2, paddingRight: 14, fontFamily: font.regular, fontSize: 15.5, lineHeight: 22, color: color.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
             {canWrite && <IconButton label={editing ? 'Save' : 'Send'} onPress={() => void send()}><SendGlyph tint={sending ? color.faint : color.accent} /></IconButton>}
           </View>

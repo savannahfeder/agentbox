@@ -477,6 +477,7 @@ describe('clearing a mode puts the row back on the project setting', () => {
         _fruitless: {},
         _profileCooldown: {},
         _liveSessions: {},
+        _runNow: new Map(),
         emit: () => {},
         tick: () => {},
         // `true` exits 0 at once and emits a real 'spawn' event before it does.
@@ -683,10 +684,13 @@ describe('the wiring from the reply box is present in the source', () => {
     const focus = fs.readFileSync('renderer/src/components/Focus.tsx', 'utf8');
     // SINCE 2026-09-23 BOTH ENGINES MAY SET ONE, so the rule is about the
     // external agent row alone: that value really is thrown away by the send.
-    expect(focus).toContain('const canSetMode = !item.agent;');
+    expect(focus).toContain('const canSetMode = !item.agent && ownControls;');
     expect(focus).toContain('const claudeCode = (runningEngine ?? DEFAULT_ENGINE) === DEFAULT_ENGINE;');
     // The slash menu: no query means no rows means no menu.
-    expect(focus).toContain('const query = !item.agent ? slashQuery(text) : null;');
+    // A terminal session that can move in opens it too; its modes are filtered out below.
+    expect(focus).toContain('const toAgent = (!item.agent || movesIn) && !talkTo?.length && ownControls;');
+    expect(focus).toContain(".filter((row) => canSetMode || row.kind === 'command');");
+    expect(focus).toContain('const query = toAgent ? slashQuery(text) : null;');
     // And Claude Code's own Shift+Tab.
     expect(focus).toContain("e.key === 'Tab' && e.shiftKey && canSetMode");
     // And there is no longer a chip to guard at all.

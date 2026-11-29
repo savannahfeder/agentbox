@@ -1,6 +1,6 @@
 import { openSourceFile } from './open-source-file.mts';
 import {submitReply} from './live-replies.mts';
-import { noteToItsAgent, replyWithWaitingNotes, waitingNotes } from './notes-wake.mts';
+import { noteToItsAgent, notesLeftUnsent, notReached, replyWithWaitingNotes, waitingNotes } from './notes-wake.mts';
 import { leftByAMove } from '../shared/move-thread.mts';
 import { moveThread } from './move-thread.mts';
 import { whereTheWorkStands, type WorkStands } from './git-change.mts';
@@ -8,6 +8,7 @@ import { gitJob } from './git-change-offthread.mts';
 import { taskFolderPath } from './task-folders.mts';
 import { GROUPS } from '../shared/connections-catalog.mts';
 import { projectSeenBy } from '../shared/thread-cards.mts';
+import { phoneSeenOf } from '../shared/phone-settings.mts';
 import { createEngineSetup, engineSetUpHere } from './engine-setup.mts';
 // IPC: a thin, typed-by-convention surface. The renderer asks; the main
 // process derives from files and answers. Pushes go one way: "state changed,
@@ -46,20 +47,23 @@ import { cardsInFront } from '../shared/which-card-is-in-front.mts';
 import { restartNeeded } from './staleness.mts';
 import { artifactRoots, resolveArtifact } from './artifact-path.mts';
 import { filesKeeper, filesSettingsOf, type FilesKeeper, type FilesStorage } from './files-cloud.mts';
+import { answerFileAsks, setFilesComeBack } from './files-come-back.mts';
 import { folderPictures } from './folder-pictures.mts';
 import { docUrl } from './doc-scheme.mts';
 import { readDoc, writeDoc } from './doc-file.mts';
 import { linkCopyOf, linkKindOf, linkSource } from './file-link.mts';
 import { bringSharedFile, fileLinkToken, projectToBringInto } from './bring-shared-file.mts';
 import { familyKeyOf, type Mark } from '../shared/artifact-marks.mts';
-import { readItemHistory } from './store/work-items.mts';
+import { newWorkItemId, readItemHistory } from './store/work-items.mts';
 import { readChange, readChangeSummary, withStandsNow } from './code-change.mts';
+import { mayBeHandedOver, startFromHandedCommits } from './handed-commits.mts';
 import { findFile, readCodeFile, writeCodeFile } from './code-file.mts';
 import { readNote, writeNote } from './rail-note.mts';
 import { teamForWindow } from './team/index.mts';
 import { isOnTeam } from '../shared/rooms-on.mts';
 import { liveForTheWholeTeam, liveRoomFor } from './team/live-room.mts';
 import { openForThePerson } from './opens-a-program.mts';
+import { appsThatOpen, type AppThatOpens } from './open-with.mts';
 import { addClaudeAccount, addCodexAccount, alphaFeatures, cornerTagTurnedOff, countsTurnedOff, lookAgainFor, outsideAgentsMode, permissionMode, pointAtEngineBin, readSettings, searchForEngineBin, setProjectSetting, setWorkspaceSetting } from './settings.mts';
 import { ICON_KINDS, clearProjectIcon, setProjectIcon, setProjectName } from './project-identity.mts';
 import { ClaudeUsage } from './claude-usage.mts';
@@ -70,21 +74,25 @@ import { usageEngine } from '../shared/usage.mts';
 import { DEFAULT_ENGINE, isEngine } from '../shared/engines.mts';
 import { routedPatch, PICKED_WHY } from '../shared/auto-route.mts';
 import * as agents from './agents.mts';
+import { readCodexLive, codexConversation, revealCodex } from './codex-live.mts';
 import { findAgentFolders, readAgentFiles, readFolderAgents } from './agent-files.mts';
-import { readCodexThreadsOffThread } from './codex-threads.mts';
+import { readChatEndsOffThread, readClaudeThreadsOffThread, readCodexThreadsOffThread } from './chat-reader.mts';
 import { appSessionFolders } from './agent-homes.mts';
 import { readImportableThreads, readSearchableThreads } from './importable-threads.mts';
-import { readChatEnds } from './agent-sessions.mts';
 import { markImported } from '../shared/agent-import.mts';
 import { codexIdOf, importChoice, isCodexImportRow, isNotImportedRow } from '../shared/codex-import.mts';
 import { checkProjectFolder, chooserStartsIn, folderFromChooser } from '../shared/project-folder-check.mts';
 import { openFreshUser } from './fresh-user.mts';
 import { openDemo } from './demo.mts';
 import { AgentSchedule } from './agent-schedule.mts';
-import { agentKey } from '../shared/agents.mts';
+import { agentKey, agentRowId } from '../shared/agents.mts';
+import { chatFromSession, rowForSession } from '../shared/bring-in.mts';
 import { machineryPath } from './store/home.mts';
 import { EVENT_NAMES } from '../shared/analytics-events.mts';
 import { appFinder } from './everything-found.mts';
+import { openedOf } from '../shared/opened-lately.mts';
+import { askSmallModel } from './row-label.mts';
+import { findByDescription, FIND_BUDGET_MS, type FindCandidate } from '../shared/find-by-description.mts';
 import { appFilesPlace } from './files-place.mts';
 import { Name } from '../shared/product-name.mjs';
 import { ghToken, setUpGit, startGhLogin } from './github-browser-sign-in.mts';
@@ -93,20 +101,21 @@ import { handedOnByReply, isGivenTask, visibilityWhenMade } from '../shared/team
 import { closeRefusal, closedAnywayNote } from '../shared/not-shipped.mts';
 import { lightRunning, snapshotSender } from '../shared/snapshot-delta.mts';
 import { wakesItselfAt } from '../shared/answers.mts';
-import { traceAnswer } from '../shared/trace-delta.mts';
+import type { WasBeforeClose } from '../shared/reopen-as-it-was.mts';
 import { saveAttachments } from './save-attachments.mts';
 import { stageAttachment, stageAttachmentPart } from './stage-attachment.mts';
 import type { StagedPart } from './stage-attachment.mts';
-import { readRunTraces } from './run-traces.mts';
+import { newestRunTraces, readRunTraces } from './run-traces.mts';
 import { openInBrowser } from './open-in-browser.mts';
 import type { AnswerInput, ComposeInput, Store, StoreConfig } from './store.mts';
 import type { Supervisor, SupervisorConfig } from './supervisor.mts';
 import type { SettingsConfig } from './settings.mts';
-import type { createTeamService } from './team/index.mts';
+import type { createTeamService, PictureIn } from './team/index.mts';
 import type { UpdateTerminals } from './agent-updates.mts';
 import type { AttachmentFile } from './save-attachments.mts';
 import type { PostInput } from './teammates.mts';
 import type { ConversationInput } from './agents.mts';
+import type { FreezeCounter } from './setup-freezes.mts';
 import type { ConnectionTile } from './connections/index.mts';
 
 export interface IpcEvent { sender?: unknown; senderFrame?: { parent?: unknown } | null }
@@ -140,6 +149,7 @@ export interface IpcHost<W extends IpcWindow = IpcWindow> {
     quit(): void;
     focus?(options?: { steal: boolean }): void;
     accessibilitySupportEnabled?: boolean;
+    getFileIcon?(path: string, options?: { size?: 'small' | 'normal' | 'large' }): Promise<{ toDataURL(): string }>;
   };
   dialog: { showOpenDialog(window: W, options: IpcOpenDialog): Promise<{ canceled: boolean; noDialog?: boolean; filePaths: string[] }> };
   shell?: IpcShell;
@@ -198,10 +208,12 @@ export interface IpcDeps<W extends IpcWindow = IpcWindow> {
   connections?: IpcConnections | null;
   copies?: IpcCopies | null;
   onCount?: () => void;
+  /** Freezes during setup or an import (main/setup-freezes.mts); the desktop's. */
+  froze?: FreezeCounter | null;
   /** The live relay's address, null when this cloud has none. */
   liveAt?: string | null;
-  /** Turns the window's glass on or off when the Alpha switch flips. */
-  glass?: (on: boolean) => void;
+  /** The apps that can open a file (main/open-with.mts). */
+  listApps?: (file: string) => Promise<AppThatOpens[]>;
 }
 
 export interface TeammateArgs {
@@ -227,10 +239,15 @@ type WorkspaceSet = { key: string; value?: unknown };
 interface FilesPlace {
   forAgents(): Promise<unknown>;
   list(): Promise<unknown>;
+  listSoon(): Promise<unknown>;
   makeFolder(ask: { project?: string; name?: string; parent: string | null }): Promise<{ id?: string }>;
   renameFolder(ask: { id: string; name?: string }): Promise<{ id?: string }>;
   moveFile(ask: { key: string; folder: string | null }): Promise<{ id?: string }>;
-  newDocument(ask: { project: string; name: string; kind: 'document' | 'table'; folder: string | null }): Promise<{ key: string }>;
+  renameFile(ask: { key: string; name: string }): Promise<{ id?: string }>;
+  setIcon(ask: { key: string; icon: string }): Promise<{ id?: string }>;
+  removeFolder(ask: { id: string }): Promise<{ ids: string[] }>;
+  restoreFolders(ask: { ids: string[] }): Promise<{ back: number }>;
+  newDocument(ask: { project: string; name?: string; kind: 'document' | 'table'; folder: string | null }): Promise<{ key: string; title: string }>;
   addFiles(ask: { project: string; folder: string | null; paths: string[] }): Promise<{ added: number; refused: string[]; keys: string[] }>;
   open(key: string): Promise<unknown>;
   edit(key: string, text?: string): Promise<{ ok: boolean } & Record<string, unknown>>;
@@ -239,7 +256,7 @@ interface FilesPlace {
   lineFor(ask: { product: string; id: string; room?: string | null }): Promise<unknown>;
   mark(key: string, mark: unknown): Promise<{ ok: boolean; wrote?: { product: string; id: string } } & Record<string, unknown>>;
   pictureNamed(src: unknown): Promise<string | null>;
-  newDocument(ask: { project: string; name: string; kind?: 'document' | 'table'; folder?: string | null; by?: string | null }): Promise<{ key: string }>;
+  newDocument(ask: { project: string; name?: string; kind?: 'document' | 'table'; folder?: string | null; by?: string | null }): Promise<{ key: string; title: string }>;
   addFiles(ask: { project: string; paths?: string[]; folder?: string | null; by?: string | null }): Promise<{ added: number; refused: string[]; keys: string[] }>;
   trash(ask: { keys: readonly string[]; older?: boolean }): Promise<{ ok: boolean; moved: number; bytes: number; error?: string; undo?: string }>;
   untrash(token: string): Promise<{ ok: boolean; back?: number; error?: string }>;
@@ -290,10 +307,10 @@ const NO_UPDATER: IpcUpdater = {
 };
 
 const TEAMMATE_OPS = new Set(['create', 'describe', 'start', 'update', 'stop', 'remove', 'post', 'goAhead', 'remember', 'forget', 'method', 'unsend']);
-const ROOM_OPS = new Set(['refresh', 'send', 'markRead', 'markDone', 'markUnread', 'react', 'decide','edit', 'deleteMessage', 'putFile', 'putFileFrom', 'file', 'fileOnDisk', 'fileText', 'markFile', 'older', 'saveProfile', 'goInvisible', 'comeBack', 'link', 'revokeLink', 'preview', 'listed', 'invitesSent', 'joinByLink', 'joinListed', 'acceptInvite', 'invite', 'create', 'rename', 'leave', 'remove', 'pin', 'mute'] as const);
+const ROOM_OPS = new Set(['refresh', 'send', 'markRead', 'markDone', 'undoDone', 'later', 'markUnread', 'react', 'decide','edit', 'deleteMessage', 'putFile', 'putFileFrom', 'file', 'fileOnDisk', 'fileText', 'markFile', 'older', 'saveProfile', 'goInvisible', 'comeBack', 'link', 'revokeLink', 'preview', 'listed', 'invitesSent', 'joinByLink', 'joinListed', 'acceptInvite', 'invite', 'create', 'rename', 'leave', 'remove', 'pin', 'mute'] as const);
 type RoomOp = typeof ROOM_OPS extends Set<infer O> ? O : never;
 
-export function registerIpc<W extends IpcWindow>({ store, supervisor, config, window, analytics = NO_ANALYTICS, docGrants = null, updater = NO_UPDATER, host, team = null, connections = null, copies = null, onCount = () => {}, liveAt = null, glass = () => {} }: IpcDeps<W>) {
+export function registerIpc<W extends IpcWindow>({ store, supervisor, config, window, analytics = NO_ANALYTICS, docGrants = null, updater = NO_UPDATER, host, team = null, connections = null, copies = null, onCount = () => {}, froze = null, liveAt = null, listApps = (file) => appsThatOpen(file) }: IpcDeps<W>) {
   // The three Electron things, or a plain Node stand-in for them. There is no
   // default: a caller that forgets says so here rather than throwing eighty
   // lines further down on `ipcMain.handle` of undefined.
@@ -386,14 +403,16 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   // becomes a no, by the same rule and in the same place as a yes the spool
   // would not take: `allow` and `note` stop meaning what she pressed and start
   // meaning what was actually recorded.
-  const answerApproval = (id: string, allow: boolean, note?: string) => {
-    const shown = approvals.cardShown(config.storeRoot, id);
+  // `phoneCard`: the card her phone answered on, which is what gets signed.
+  const answerApproval = (id: string, allow: boolean, note?: string, phoneCard?: string) => {
+    const phone = phoneCard !== undefined ? { card: phoneCard } : undefined;
+    const shown = phone ? phoneCard : approvals.cardShown(config.storeRoot, id);
     if (allow && supervisor.codexCardChanged?.(id, shown)) {
       console.warn(`zero: approval ${id} was drawn from a request that has since been rewritten; the founder's Allow was for a different card and nothing has been allowed`);
       allow = false;
       note = CARD_CHANGED;
     }
-    const ok = approvals.answer(config.storeRoot, id, allow, note);
+    const ok = approvals.answer(config.storeRoot, id, allow, note, phone);
     if (!ok) { allow = false; note = SPOOL_REFUSED; }
     const settled = supervisor.settleCodexApproval?.(id, allow, note) ?? false;
     if (!ok && settled) console.warn(`zero: approval ${id} could not be recorded in the spool; the worker waiting on it has been denied`);
@@ -410,10 +429,11 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   // appears): a browser SDK autocaptures the text of what was clicked, and in
   // Agentbox that text is task titles. A NUMBER MAY RIDE WITH THE NAME, and only
   // a number (2026-10-06): which setup step was reached.
-  ipcMain.handle('zero:onboarding-arm', () => analytics.onboardingArm?.() ?? 'classic');
+  ipcMain.handle('zero:onboarding-arm', () => analytics.onboardingArm?.() ?? 'tour');
   ipcMain.handle('zero:track', (_e, { name, count }: { name: string; count?: unknown } = {} as { name: string; count?: unknown }) => {
     if (!EVENT_NAMES.includes(name)) return false;
     onCount();
+    froze?.saw(name, count);
     return analytics.track(name, Number.isFinite(count) ? { count } : undefined);
   });
 
@@ -428,11 +448,12 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   // answer in THIS process, ahead of the page: reading a different order from
   // the one on screen means ⌘Y allows a command nobody was reading.
   let looking: { product: string | null; id: string } | null = null;
-  const pendingApprovals = () => cardsInFront(approvals.listPending(config.storeRoot), looking);
+  // Read at a press (the chord, the menu): finds the card, signs nothing new.
+  const pendingApprovals = () => cardsInFront(approvals.listPending(config.storeRoot, { drawn: false }), looking);
   // When each card was first sent to the window, so a chord in its first moment answers nothing (shared/card-settles.mts).
   const sentAt = new Map<string, number>();
   const sendingApprovals = () => {
-    const cards = pendingApprovals();
+    const cards = cardsInFront(approvals.listPending(config.storeRoot), looking);
     const now = Date.now();
     for (const id of [...sentAt.keys()]) if (!cards.some((c) => c.id === id)) sentAt.delete(id);
     for (const c of cards) if (!sentAt.has(c.id)) sentAt.set(c.id, now);
@@ -457,7 +478,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   // and a request rewritten since gets nothing.
   ipcMain.handle('zero:approve', (_e, { id, allow, note, card }: { id: string; allow: boolean; note?: string; card?: string }) => {
     if (card !== undefined && !approvals.cardStillShown(config.storeRoot, id, card)) return { ok: false, error: 'the card changed after your phone showed it, so nothing was allowed' };
-    return { ok: answerApproval(id, allow, note) };
+    return { ok: answerApproval(id, allow, note, card) };
   });
 
   // AN AGENT ROW IS NOT A WORK ITEM. Rows for her Claude Code agents are drawn
@@ -507,7 +528,10 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     },
   });
 
-  ipcMain.handle('zero:refresh-usage', async (event, { engine = DEFAULT_ENGINE, ask = false }: { engine?: string; ask?: boolean } = {}) => {
+  // The cloud's look at the same account can be the newer reading after a reset.
+  supervisor.onCloudReading = (profile, reading) => usage.adopt({ ...reading, profile });
+
+  ipcMain.handle('zero:refresh-usage',async (event, { engine = DEFAULT_ENGINE, ask = false }: { engine?: string; ask?: boolean } = {}) => {
     if (event.senderFrame?.parent || (event.sender && event.sender !== window.webContents)) throw Error('Usage refresh is only available in the main app window.');
     // Codex asks OpenAI only when the person pressed Refresh (`ask`); opening
     // the page reads what this computer already has.
@@ -553,19 +577,53 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     try { codex = supervisor.codexAccountUsage(); } catch { /* no Codex reading */ }
     return { claude, codex };
   };
+  let seenHere: Record<string, number> = {};
+  const seenForPhone = () => seenHere;
 
   // Agents this run has already counted. In memory on purpose: a fresh launch
   // seeing the same agent again is a fresh fact about the app being used.
   const seenAgents = new Set<string>();
 
+  const sessionDirsNow = () => appSessionFolders({ config, supervisor });
+  // Every Codex home a person's sessions can be in, as the import reads them, worked out once a minute.
+  let codexHomes: { at: number; dirs: string[] } = { at: 0, dirs: [] };
+  const codexHomesNow = () => {
+    if (Date.now() - codexHomes.at > 60_000) {
+      try { codexHomes = { at: Date.now(), dirs: sessionDirsNow().codexDirs }; } catch { codexHomes = { at: Date.now(), dirs: [] }; }
+    }
+    return codexHomes.dirs;
+  };
+  // The snapshot is built many times a second when things move; Codex's folders are read at most every two seconds.
+  let codexLive: { at: number; agents: ReturnType<typeof readCodexLive> } = { at: 0, agents: [] };
+  const codexLiveNow = () => {
+    if (Date.now() - codexLive.at > 2_000) codexLive = { at: Date.now(), agents: readCodexLive({ products: store.listProducts(), codexDirs: codexHomesNow() }) };
+    return codexLive.agents;
+  };
+  // Codex says nothing when a session moves, so its folders are watched: a
+  // change to where a session stands, or what it says, sends a new snapshot.
+  let codexSeen = '';
+  const codexWatch = setInterval(() => {
+    if (outsideAgentsMode(config) === 'off') return;
+    try {
+      const now = codexLiveNow().map((a) => [a.sessionId, a.status, a.saidAt, a.approval?.command ?? '', a.question?.length ?? 0, a.asked.length].join('|')).join('\n');
+      if (now !== codexSeen) { const first = !codexSeen; codexSeen = now; if (!first) push(); }
+    } catch { /* a reading that failed is tried again next time */ }
+  }, 3_000);
+  codexWatch.unref?.();
   const liveAgents = () => {
     try {
-      const live = agentSchedule.decorate(agents.listAgents({
+      const claude = agents.listAgents({
         zeroPid: process.pid,
         sessionIds: Object.values(supervisor._liveSessions ?? {}).map((s) => s?.sessionId),
         products: store.listProducts(),
         claudeBin: config.claudeBin,
-      }));
+      });
+      let codexRead: typeof claude = [];
+      let codexOk = true;
+      try { codexRead = codexLiveNow(); } catch { codexRead = []; codexOk = false; }
+      // One list, decorated once, and swept only on real readings of both:
+      // the schedule forgets a key it is not shown, which would reopen closed rows.
+      const live = agentSchedule.decorate([...claude, ...codexRead], Date.now(), { sweep: agents.measured() && codexOk });
       // "An agent was seen", ONCE per agent per run of the app. This list is
       // rebuilt every few seconds, so counting it here without the set would
       // send one event per agent per tick, all day. The keys are only ever
@@ -581,6 +639,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
         const key = agentKey(agent);
         if (!key || seenAgents.has(key)) continue;
         seenAgents.add(key);
+        if (agent.engine === 'codex') continue;
         analytics.track('agent_seen', { engine: 'claude' });
       }
       return live;
@@ -617,7 +676,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     return taskPlace(product,id);
   }});
   const taskPlace=(product: string,id: string)=>{
-    const agent=id.startsWith('agent:')?liveAgents().find(a=>'agent:'+a.pid===id && (a.product??'')===product):null;
+    const agent=id.startsWith('agent:')?liveAgents().find(a=>agentRowId(a)===id && (a.product??'')===product):null;
     return terminalPlace({store,supervisor,product,id,agent});
   };
   /*
@@ -723,7 +782,6 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
       // title-free activity of their private work. Null on a build with no
       // team cloud, which is the single-person app.
       team: team ? teamForWindow(team.state(), alpha.multiplayer) : null,
-      // Which alpha features are on (Settings, Alpha features).
       alpha,
       // TEAMMATES: who they are, what each is on, and the one team chat.
       teammates: alpha.teammates ? (() => { try { return store.teammatesView(items, now); } catch (err) { return { list: [], chat: [], runs: [], error: (err as Error).message }; } })() : null,
@@ -818,7 +876,8 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   // anywhere outside its own store, and it writes into a socket rather than to
   // disk. The reader refuses a send to an agent frozen on a permission box, and
   // reports back whether the agent actually moved rather than assuming it did.
-  ipcMain.handle('zero:agent-reply', async (_e, { pid, text }: { pid: unknown; text: string }) => {
+  ipcMain.handle('zero:agent-reply', async (_e, { pid, text, engine }: { pid: unknown; text: string; engine?: unknown }) => {
+    if (engine === 'codex') return { ok: false, reason: 'Answer this one in Codex.' };
     try {
       const out = await agents.reply(Number(pid), text);
       // AND THE ROW REMEMBERS THAT THE USER SPOKE. Only on a delivered message: a
@@ -860,10 +919,50 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     return { ok: true, repliedAt: mark };
   });
 
-  // For the agent a reply cannot reach: bring the app it is running inside to
-  // the front. Named honestly, because it is the app and not the pane.
-  ipcMain.handle('zero:agent-reveal', async (_e, { pid }: { pid: unknown }) => {
+  // A session started outside Agentbox becomes one of its threads. The row it
+  // had leaves the inbox the way Done takes it out, so a session that moves on
+  // in its terminal afterwards still comes back.
+  ipcMain.handle('zero:bring-in-session', (_e, { pid, engine, sessionId }: { pid?: unknown; engine?: unknown; sessionId?: unknown } = {}) => {
+    const agent = liveAgents().find((a) => (engine === 'codex'
+      ? a.engine === 'codex' && a.sessionId === sessionId
+      : a.engine !== 'codex' && a.pid === Number(pid)));
+    if (!agent) return { ok: false, reason: 'That session has closed.' };
+    const product = agent.product ?? null;
+    if (!product) return { ok: false, reason: `Its folder is not one of your projects, so ${Name} has nowhere to put it.` };
+    const chat = chatFromSession(agent);
+    if (!chat) return { ok: false, reason: `${Name} cannot tell this session from another yet. Try again once it has said something.` };
+    let id: string | null = null;
     try {
+      const had = rowForSession(store.listItems().filter((i) => i.product === product), agent);
+      // Moved before: that thread is brought up to where the session is now, and opened again if it was closed.
+      if (had?.id) {
+        id = had.id;
+        if (chat.source === 'codex') store.answerCodexImport(product, had.id, 'yes', { thread: chat });
+        else {
+          store.recordSessionResult(product, had.id, { result: chat.lastSaid, status: null });
+          // Her press, so it outranks her own close.
+          if (had.status === 'done') store.answerItem(product, had.id, { status: 'open' });
+        }
+      } else {
+        const out = chat.source === 'codex'
+          ? store.importCodexThreads(product, [chat], { land: 'inbox' })
+          : store.importThreadRows(product, [chat], { land: 'inbox' });
+        id = out.ids[0] ?? rowForSession(store.listItems().filter((i) => i.product === product), agent)?.id ?? null;
+      }
+    } catch (err) {
+      return { ok: false, reason: `It could not be brought in: ${(err as Error).message}` };
+    }
+    if (!id) return { ok: false, reason: 'It could not be brought in.' };
+    agentSchedule.close(agentKey(agent), agent.lastActiveAt || Date.now());
+    push();
+    return { ok: true, product, id };
+  });
+
+  // For the agent a reply cannot reach: bring the window it runs in to the
+  // front, the very tab where the app can be told which.
+  ipcMain.handle('zero:agent-reveal', async (_e, { pid, engine, sessionId }: { pid: unknown; engine?: unknown; sessionId?: unknown }) => {
+    try {
+      if (engine === 'codex') return await revealCodex(liveAgents().find((a) => a.engine === 'codex' && a.sessionId === sessionId) ?? null);
       return await agents.reveal(Number(pid));
     } catch {
       return { ok: false, reason: `${Name} cannot tell which window it is running in.` };
@@ -882,6 +981,11 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
       // agent is a rule with one copy of it (shared/agents.mts) and the
       // renderer already hands over both halves it needs.
       const key = agentKey({ sessionId: payload?.sessionId as string | undefined, pid: Number(payload?.pid), startedAt: payload?.startedAt });
+      // The file is looked up here, never taken from the window.
+      if ((payload as { engine?: unknown } | undefined)?.engine === 'codex' || (Number(payload?.pid) === 0 && payload?.sessionId)) {
+        const found = liveAgents().find((a) => a.engine === 'codex' && a.sessionId === payload?.sessionId);
+        return found?.transcript ? codexConversation(found.transcript) : { ok: false, reason: 'That Codex conversation could not be found.' };
+      }
       return await agents.conversation({ ...(payload ?? {}), spoke: agentSchedule.spoke(key) });
     } catch {
       return { ok: false, reason: 'That conversation could not be read.' };
@@ -906,8 +1010,22 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   // answered at once (supervisor.sendNow).
   ipcMain.handle('zero:send-now', (_e, { product, id }: { product: string; id: string }) => supervisor.sendNow(product, id));
 
-  ipcMain.handle('zero:answer', async (_e, { product, id, answer, status, priority, permissionMode, engine, model, effort, now, inReplyTo, fromPhone, closeUnshipped, runAt, putAway }: AnswerInput & { product: string; id: string; now?: unknown; inReplyTo?: unknown; closeUnshipped?: boolean; runAt?: number; putAway?: unknown }) => {
+  ipcMain.handle('zero:answer', async (_e, { product, id, answer, status, priority, permissionMode, engine, model, effort, now, inReplyTo, fromPhone, closeUnshipped, runAt, putAway, reopenAs, reopen }: AnswerInput & { product: string; id: string; now?: unknown; inReplyTo?: unknown; closeUnshipped?: boolean; runAt?: number; putAway?: unknown; reopenAs?: WasBeforeClose; reopen?: boolean }) => {
     if (isAgentRow(id)) return { ok: false };
+    if (reopenAs && status === 'open' && !answer) {
+      const out = store.reopenAsItWas(product, id, reopenAs);
+      push();
+      if (out?.status === 'open') { supervisor.liftBrakeForHer?.(); supervisor.wake(); }
+      return out;
+    }
+    // Reopen on a done thread puts it back for you; the reply it had already
+    // heard does not run again.
+    if (reopen && status === 'open' && !answer) {
+      const out = store.answerItem(product, id, { status: 'open' });
+      if (out) supervisor.keepReplyHeard({ ...out, product });
+      push();
+      return out;
+    }
     // Out of your own Needs you, on a task between people: no reply, no close, no run.
     if (typeof putAway === 'boolean' && !answer && !status) {
       const out = store.answerItem(product, id, { putAway });
@@ -950,7 +1068,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
           let thread = null;
           if (choice === 'yes') {
             try {
-              const { codexDirs } = appSessionFolders({ config, supervisor });
+              const { codexDirs } = sessionDirsNow();
               thread = (await readCodexThreadsOffThread({ codexDirs })).threads.find((t) => t.id === codexIdOf(row)) ?? null;
             } catch { thread = null; }
           }
@@ -978,7 +1096,8 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     const withNotes = product && id && !later && status !== 'done'
       ? replyWithWaitingNotes({ store, product, id, answer, me: teamMe(), nameOf: noteBy, people: teamPeople() })
       : null;
-    const out = await submitReply(supervisor,{product,id,answer:withNotes?.answer ?? answer,status,permissionMode,now:!!now,later},()=>{
+    const moves = engine !== undefined || model !== undefined || effort !== undefined ? { engine, model, effort } : undefined;
+    const out = await submitReply(supervisor,{product,id,answer:withNotes?.answer ?? answer,status,permissionMode,now:!!now,later,moves},()=>{
       const said = withNotes
         ? store.answerItem(product, id, { answer: withNotes.answer, fromNotes: withNotes.fromNotes, typed: answer as string, status, priority, permissionMode, engine, model, effort, inReplyTo: thread, fromPhone })
         : store.answerItem(product, id, { answer, status, priority, permissionMode, engine, model, effort, inReplyTo: thread, fromPhone });
@@ -1039,6 +1158,11 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   ipcMain.handle('zero:phone-seen', (_e, { id, at }: { product?: string; id?: string; at?: number } = {}) => {
     if (typeof id !== 'string' || !id || !(Number(at) > 0)) return { ok: false, error: 'not a thread opened on the phone' };
     if (!window.isDestroyed()) window.webContents.send('zero:seen-on-phone', { id, at: Number(at) });
+    return { ok: true };
+  });
+  // And what the window has opened, for the phone's dots (phoneSettingsOf).
+  ipcMain.handle('zero:seen-here', (_e, { seen }: { seen?: unknown } = {}) => {
+    seenHere = phoneSeenOf(seen);
     return { ok: true };
   });
 
@@ -1114,16 +1238,37 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     try {
       const out = await team.signUp(email, password, name);
       push();
+      raiseOnceConfirmed();
       return { ok: true, team: teamNow(), confirm: !!out?.confirm };
     } catch (err) {
       return { ok: false, error: String((err as Error)?.message ?? err), team: teamNow() };
     }
   });
+  // The setup waits on "Check your email" and moves on by itself once this signs in.
+  const raiseOnceConfirmed = () => {
+    void team?.confirmation()?.then(({ ok }) => {
+      if (ok) { try { if (window?.isMinimized?.()) window.restore?.(); window?.show?.(); } catch { /* no window to raise */ } }
+      push();
+    });
+  };
+  // How the link ended, so "Check your email" can say it failed. Bounded by the session's own wait.
+  ipcMain.handle('zero:team-confirmation', async () => {
+    const waiting = team?.confirmation();
+    if (!waiting) return { ok: false, error: 'Create the account again to get a new link.' };
+    const out = await waiting;
+    return out.ok ? { ok: true, team: teamNow() } : { ...out, team: teamNow() };
+  });
+  ipcMain.handle('zero:team-resend-confirmation', teamCall(async () => {
+    await team!.resendConfirmation();
+    raiseOnceConfirmed();
+  }));
   ipcMain.handle('zero:team-create', teamCall(({ name }: { name: string }) => team!.createTeam(name)));
   // An invite answered yes. Nothing else joins a team.
   ipcMain.handle('zero:team-accept-invite', teamCall(({ teamId }: { teamId: string }) => team!.acceptInvite(teamId)));
   ipcMain.handle('zero:team-invite', teamCall(({ email }: { email: string }) => team!.invite(email)));
   ipcMain.handle('zero:team-rename', teamCall(({ name }: { name: string }) => team!.renameTeam(name)));
+  ipcMain.handle('zero:team-update-me', teamCall(({ name, photo }: { name?: unknown; photo?: PictureIn | null }) => team!.updateMe({ name, photo })));
+  ipcMain.handle('zero:team-logo', teamCall(({ photo }: { photo: PictureIn | null }) => team!.setTeamLogo(photo ?? null)));
   ipcMain.handle('zero:team-remove-member', teamCall(({ personId, handTo, mates }: { personId: string; handTo?: unknown; mates?: unknown }) => team!.removeMember(personId, { handTo: typeof handTo === 'string' ? handTo : null, mates: Array.isArray(mates) ? mates : [] })));
   ipcMain.handle('zero:team-leave', teamCall(() => team!.leaveTeam()));
   ipcMain.handle('zero:team-cancel-invite', teamCall(({ email }: { email: string }) => team!.cancelInvite(email)));
@@ -1156,6 +1301,8 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     supervisor.setThreadPins({ [id]: null });
     return made;
   }));
+  ipcMain.handle('zero:team-ask', teamCall(({ product, id, to, kind, note, step }: { product: string; id: string; to: string; kind: string; note?: string; step?: string }) => team!.askTeammate({ product, id, to, kind, note, step })));
+  ipcMain.handle('zero:team-hand-back', teamCall(({ product, id, verdict, words }: { product: string; id: string; verdict?: string; words?: string }) => team!.handBack({ product, id, verdict, words })));
   ipcMain.handle('zero:team-task-brief', (_e, { product, id }: { product: string; id: string }) => {
     if (!team) throw new Error('This build has no team cloud set up.');
     return team.taskBrief(product, id);
@@ -1165,7 +1312,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     const mates = store.teammates;
     if (!mates) return { ok: false, error: 'Teammates need a store.' };
     if (!TEAMMATE_OPS.has(op as string)) return { ok: false, error: `no teammates call named ${op}` };
-    if (!alphaFeatures(config).teammates) return { ok: false, error: 'Teammates are an alpha feature. Turn them on in Settings, Alpha features.' };
+    if (!alphaFeatures(config).teammates) return { ok: false, error: 'AI teammates are turned off. Turn them on in Settings, General.' };
     try {
       const a = (args && typeof args === 'object' ? args : {}) as TeammateArgs;
       const kill = (id: string) => supervisor.stopSession(id);
@@ -1286,8 +1433,11 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
       store.fileMark(product, id, mark);
       push();
       void team?.syncNow?.()?.catch?.(() => {});
-      try { await noteToItsAgent({ store, supervisor, product, id, mark: mark as Mark, nameOf: noteBy, people: teamPeople() }); }
+      let handed = false;
+      try { handed = await noteToItsAgent({ store, supervisor, product, id, mark: mark as Mark, nameOf: noteBy, people: teamPeople() }); }
       catch (err) { return { ok: false, error: `The note is saved, but it did not reach the agent: ${(err as Error)?.message ?? err}` }; }
+      const left = handed ? [] : notesLeftUnsent({ store, product, id, mark: mark as Mark, people: teamPeople() });
+      if (left.length) return { ok: false, error: notReached(left) };
       return { ok: true };
     } catch (err) {
       return { ok: false, error: String((err as Error)?.message ?? err) };
@@ -1327,8 +1477,16 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     await team!.syncNow();
   }));
 
-  ipcMain.handle('zero:compose', (_e, { product, title, body, kind, priority, runAt, start, labels, engine, model, effort, assignee, due, visibility, visibleTo, fromPhone, onMac, label }: ComposeInput & { product: string; onMac?: unknown; label?: unknown }) => {
+  ipcMain.handle('zero:compose', async (_e, { product, title, body, kind, priority, runAt, start, labels, engine, model, effort, assignee, due, visibility, visibleTo, fromPhone, onMac, label }: ComposeInput & { product: string; onMac?: unknown; label?: unknown }) => {
+    // A hand-over's commits become the thread's branch before its row exists, so no tick can start it on main first.
+    let handedId: string | null = null;
+    if (mayBeHandedOver(labels)) {
+      handedId = newWorkItemId();
+      const into = store.listProducts().find((p) => p.slug === product);
+      await startFromHandedCommits({ repoPath: into?.repoPath, dir: into?.dir, id: handedId, body, labels });
+    }
     const out = store.composeItem(product, {
+      ...(handedId ? { id: handedId } : {}),
       // HOW HARD IT THINKS rides through unjudged: the store keeps any word
       // shaped like a level, and the spawn is the gate that knows each
       // engine's real list (`Supervisor#spawnPlan` for Claude Code,
@@ -1468,10 +1626,10 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
 
   // AN INBOX TO STAND IN FRONT OF A ROOM WITH.
   //
-  // The same second Agentbox in a throwaway home as the row above, with three
-  // invented products and a day of invented work seeded into it first, so it
-  // opens on a populated inbox rather than on the welcome screen. It reads none
-  // of her folders and it deletes nothing (main/demo.mts).
+  // A second Agentbox in a throwaway home, with an invented team and its
+  // morning seeded into it first, so it opens on a full inbox rather than on
+  // the welcome screen. It reads none of her folders and it deletes nothing
+  // (main/demo.mts).
   ipcMain.handle('zero:open-demo', () => openDemo({ packaged: app.isPackaged }));
 
   // "Run this later", the durable half of what snooze used to pretend to be.
@@ -1732,8 +1890,13 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   // EVERY FOLDER EITHER TOOL KEEPS SESSIONS IN (main/agent-homes.mts), not only
   // ~/.claude and ~/.codex, which is where the import used to look and nothing
   // else (w-e46f2e9cea).
-  const readAllThreads = () => readImportableThreads({ config, supervisor, readCodex: readCodexThreadsOffThread });
-  ipcMain.handle('zero:agent-threads', async () => {
+  const readAllThreads = () => readImportableThreads({ config, supervisor, readCodex: readCodexThreadsOffThread, readClaude: readClaudeThreadsOffThread });
+  // A freeze while chats come in, or just after, is counted at once (main/setup-freezes.mts).
+  const whileImporting = <A extends unknown[], R>(fn: (...args: A) => R | Promise<R>) => async (...args: A): Promise<R> => {
+    froze?.importing();
+    try { return await fn(...args); } finally { froze?.importing(); }
+  };
+  ipcMain.handle('zero:agent-threads', whileImporting(async () => {
     const threads = await readAllThreads();
     lastThreads = threads;
     // Each one already in the inbox says so, and the card leaves it out
@@ -1741,7 +1904,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     let items: ReturnType<Store['listItems']> = [];
     try { items = store.listItems(); } catch { items = []; }
     return { threads: markImported(threads, items) };
-  });
+  }));
 
   /**
    * EVERY CHAT THE NAME FIELD CAN SEARCH, read once and kept (w-6418318cd5).
@@ -1764,11 +1927,11 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
    *  ending, and its copy would bring the chat in without them.
    */
   let searchable: { threads: ImportableThreads; reached: number } | null = null;
-  ipcMain.handle('zero:search-agent-threads', async (_e, { again = false }: { again?: boolean } = {}) => {
+  ipcMain.handle('zero:search-agent-threads', whileImporting(async (_e: unknown, { again = false }: { again?: boolean } = {}) => {
     if (again) searchable = null;
     if (!searchable) {
       let got: { threads: ImportableThreads; reached: number } = { threads: [], reached: 0 };
-      try { got = await readSearchableThreads({ config, supervisor, readCodex: readCodexThreadsOffThread }); } catch { got = { threads: [], reached: 0 }; }
+      try { got = await readSearchableThreads({ config, supervisor, readCodex: readCodexThreadsOffThread, readClaude: readClaudeThreadsOffThread }); } catch { got = { threads: [], reached: 0 }; }
       searchable = got;
     }
     const byId = new Map(lastThreads.map((t) => [String(t?.id ?? ''), t]));
@@ -1777,14 +1940,14 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     let items: ReturnType<Store['listItems']> = [];
     try { items = store.listItems(); } catch { items = []; }
     return { threads: markImported(lastThreads, items), reached: searchable.reached };
-  });
+  }));
 
   // So this is `zero:import-agents` with the agent taken out of it. No ticks are
   // saved, because there is nothing for the card to remember: an imported thread
   // is a row, and a row is what stops it being imported twice
   // (`threadsNeedingRows`). The row's first reply resumes the conversation as a
   // copy (`Supervisor#importedThreadFor`, GitHub #44).
-  ipcMain.handle('zero:import-threads', async (_e, { product, threads, land }: { product?: string; threads?: unknown; land?: string } = {}) => {
+  ipcMain.handle('zero:import-threads', whileImporting(async (_e: unknown, { product, threads, land }: { product?: string; threads?: unknown; land?: string } = {}) => {
     if (!product) return { ok: false, added: 0, already: 0, ids: [] };
     const want = new Set(
       (Array.isArray(threads) ? threads : [])
@@ -1796,9 +1959,9 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     // the case a test or a fresh window can reach and a person cannot.
     if (!lastThreads.length) lastThreads = await readAllThreads();
     // Two kinds, two rows.
-    const chosen = readChatEnds(lastThreads.filter((t) => want.has(String(t?.id ?? ''))));
     let out: { ids: string[]; added: number; already: number; done: number } = { ids: [], added: 0, already: 0, done: 0 };
     try {
+      const chosen = await readChatEndsOffThread(lastThreads.filter((t) => want.has(String(t?.id ?? ''))));
       // Each store method takes its own kind off the list and leaves the other.
       // Setup's last screen sorts what it brings in: finished chats go to Done.
       const how = { land: land === 'sorted' ? 'sorted' : 'inbox' };
@@ -1811,7 +1974,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     }
     push();
     return { ok: true, ...out };
-  });
+  }));
 
   // TAKING THEM, which is the half that used to do nothing.
   //
@@ -1830,7 +1993,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   // whole list already, so it could hand the paths over, but a row that names a
   // file on somebody's disk should name a file that was on the disk a moment
   // ago and not one a screen was holding from earlier in the walk.
-  ipcMain.handle('zero:import-agents', (_e, { product, agents }: { product?: string; agents?: unknown } = {}) => {
+  ipcMain.handle('zero:import-agents', whileImporting((_e: unknown, { product, agents }: { product?: string; agents?: unknown } = {}) => {
     if (!product) return { ok: false, added: 0, ids: [] };
     const names = (Array.isArray(agents) ? agents : [])
       .filter((n) => typeof n === 'string' && n.trim())
@@ -1852,6 +2015,19 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     }
     push();
     return { ok: true, ...out };
+  }));
+
+  // The window says when its own thread held (renderer/src/window-holds.ts).
+  ipcMain.handle('zero:window-held', (event, { ms }: { ms?: unknown } = {}) => {
+    if (event.senderFrame?.parent || (event.sender && event.sender !== window.webContents)) return false;
+    return froze?.held({ ms: Number(ms), part: 'windows' }) ?? false;
+  });
+
+  // And how held it was over the last minute, for the minute log (main/window-lag.mts).
+  // A browser tab's lag is its browser's, so only the desktop window is heard.
+  ipcMain.handle('zero:window-lag', (event, lag: unknown) => {
+    if (event.senderFrame?.parent || event.sender !== window.webContents) return false;
+    return supervisor.windowLag?.add(lag) ?? false;
   });
 
   ipcMain.handle('zero:supervisor-pause', (_e, paused) => {
@@ -2271,6 +2447,15 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
       return { ok: false, error: String((err as Error).message) };
     }
   });
+  ipcMain.handle('zero:sign-in-keep', (_e, { product, id, ask, keep } = {}) => {
+    try {
+      store.chooseSignInKeep(product, id, { id: ask, keep: keep !== false });
+      push();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String((err as Error).message) };
+    }
+  });
   // GitHub's own sign-in for this computer's git, started from the card on a ship that could not push.
   let ghLogin: GhLogin | null = null;
   ipcMain.handle('zero:github-browser-sign-in', async () => {
@@ -2386,10 +2571,8 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
       // Before the save: once the switch is off, nothing leaves, not even this.
       if (countsTurnedOff(payload)) { analytics.track('counts_turned_off'); analytics.flush(); }
       setWorkspaceSetting({ config, supervisor, store }, payload ?? {});
-      if (payload?.key === 'alphaRooms' || payload?.key === 'alphaMultiplayer') team?.rooms?.tick().catch(() => {});
       if (cornerTagTurnedOff(payload)) analytics.track('tag_turned_off');
       if (payload?.key === 'filesInCloud' || payload?.key === 'filesOffAfterDays') filesPlaceNow().considerNow();
-      if (payload?.key === 'alphaGlass') glass(alphaFeatures(config).glass);
       push();
       return { ok: true, ...readSettings({ config, supervisor, store, onTeam: onTeamNow }) };
     } catch (err) {
@@ -2611,11 +2794,25 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   // first ask, read ahead when the search opens.
   let finder: ReturnType<typeof appFinder> | null = null;
   const finderNow = () => (finder ??= appFinder({ store, team, readableProducts, accountRoot: config.accountRoot, storeRoot: config.storeRoot }));
-  ipcMain.handle('zero:find-in-threads', async (_e, { query, limit }: { query?: unknown; limit?: { lines?: number; files?: number; comments?: number } } = {}) => {
-    try { return { ok: true, ...(await finderNow().search(String(query ?? '').slice(0, 200), limit)) }; }
-    catch (err) { return { ok: false, error: String((err as Error)?.message ?? err), lines: [], files: [], comments: [], total: { lines: 0, files: 0, comments: 0 } }; }
+  ipcMain.handle('zero:find-in-threads', async (_e, { query, limit, opened }: { query?: unknown; limit?: { lines?: number; files?: number; comments?: number }; opened?: unknown } = {}) => {
+    try { return { ok: true, ...(await finderNow().search(String(query ?? '').slice(0, 200), { ...limit, opened: openedOf(opened) })) }; }
+    catch (err) { return { ok: false, error: String((err as Error)?.message ?? err), lines: [], files: [], comments: [], total: { lines: 0, files: 0, comments: 0 }, threads: [] }; }
   });
   ipcMain.handle('zero:warm-find-in-threads', () => { finderNow().warm().catch(() => {}); return true; });
+  // A thread found from a description, by a small model on an account with room.
+  // A project tied to one account never goes in the prompt: the walk across
+  // accounts would show its threads to another (`_askSmall`).
+  ipcMain.handle('zero:find-by-description', async (_e, { description, candidates }: { description?: unknown; candidates?: unknown } = {}) => {
+    const all = (Array.isArray(candidates) ? candidates : []).filter((c): c is FindCandidate => !!c && typeof c.key === 'string' && typeof c.product === 'string')
+      .filter((c) => !supervisor._projectProfile(c.product));
+    const until = Date.now() + FIND_BUDGET_MS;
+    const ask = (prompt: string) => supervisor._askSmall((opts) => {
+      const left = until - Date.now();
+      return left < 2000 ? '' : askSmallModel(prompt, (t) => t.trim(), { ...opts, timeoutMs: left });
+    });
+    try { return await findByDescription({ description: String(description ?? '').slice(0, 400), candidates: all, ask, outOfTime: () => until - Date.now() < 2000 }); }
+    catch (err) { return { ok: false, error: String((err as Error)?.message ?? err) }; }
+  });
   const cloudHome = () => ({ home: supervisor.config.home || os.homedir() });
   let keeperMade: FilesKeeper | null = null;
   const keeperNow = (): FilesKeeper | null => (!config.accountRoot ? null : keeperMade ??= filesKeeper({
@@ -2636,7 +2833,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
       const { execFile } = await import('node:child_process');
       return new Promise<boolean>((resolve) => {
         const into = /\.(mp4|mov|m4v|webm|mkv)$/i.test(src) ? ['-ss', '1'] : [];
-        execFile('ffmpeg', ['-y', '-loglevel', 'error', ...into, '-i', src, '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '4', to], { timeout: 30_000 },
+        execFile('ffmpeg', ['-y', '-loglevel', 'error', ...into, '-i', src, '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '4', to], { timeout: 30_000, windowsHide: true },
           (err) => resolve(!err && fsWatch.existsSync(to)));
       });
     },
@@ -2655,6 +2852,14 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   supervisor.onStarting = (item) => { void filesPlaceNow().bringBackFor({ product: item.product, id: item.id }).catch(() => {}); };
   // Files is read when it is open; the keeper also passes while it is not.
   if (config.accountRoot) setInterval(() => { void filesPlaceNow().list().catch(() => {}); }, 15 * 60_000).unref?.();
+  // Made once soon after a start, so the first time Files opens it has a list to draw at once.
+  if (config.accountRoot) setTimeout(() => { void filesPlaceNow().list().catch(() => {}); }, 30_000).unref?.();
+  // A cloud run asking for a file, and an agent's bring_back_files, get what the keeper took off this computer.
+  setFilesComeBack(keeperNow);
+  if (config.accountRoot) {
+    const asks = path.join(config.accountRoot, '.files-cloud', 'asks');
+    setInterval(() => { void answerFileAsks({ dir: asks, bases: () => store.listProducts().map((p) => p.dir).filter(Boolean) }); }, 2000).unref?.();
+  }
   ipcMain.handle('zero:files-place-trash', async (_e, { keys, older }: { keys?: unknown; older?: unknown } = {}) => {
     try {
       const out = await filesPlaceNow().trash({ keys: Array.isArray(keys) ? keys.map(String) : [], older: older === true });
@@ -2672,26 +2877,33 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   ipcMain.handle('zero:files-cloud', () => keeperNow()?.look() ?? null);
   // An agent's team_read reads folders from the view the reach tick writes.
   if (store.teammates) store.teammates.foldersForAgents = () => filesPlaceNow().forAgents();
-  ipcMain.handle('zero:files-place', async () => {
-    try { return await filesPlaceNow().list(); } catch { return { files: [], projects: [], folders: [] }; }
+  ipcMain.handle('zero:files-place', async (_e, { soon }: { soon?: unknown } = {}) => {
+    try {
+      const place = filesPlaceNow();
+      return await (soon === true ? place.listSoon() : place.list());
+    } catch { return { files: [], projects: [], folders: [] }; }
   });
-  ipcMain.handle('zero:files-place-folder', async (_e, { do: what, ...p }: { do?: string; project?: string; name?: string; parent?: string | null; id?: unknown; key?: unknown; folder?: string | null } = {}) => {
+  ipcMain.handle('zero:files-place-folder', async (_e, { do: what, ...p }: { do?: string; project?: string; name?: string; parent?: string | null; id?: unknown; ids?: unknown; key?: unknown; folder?: string | null; icon?: unknown } = {}) => {
     try {
       const place = filesPlaceNow();
       const out = what === 'make' ? await place.makeFolder({ project: p.project, name: p.name, parent: p.parent ?? null })
         : what === 'rename' ? await place.renameFolder({ id: String(p.id ?? ''), name: p.name })
           : what === 'move' ? await place.moveFile({ key: String(p.key ?? ''), folder: p.folder ?? null })
-            : null;
+            : what === 'name' ? await place.renameFile({ key: String(p.key ?? ''), name: String(p.name ?? '') })
+              : what === 'icon' ? await place.setIcon({ key: String(p.key ?? ''), icon: String(p.icon ?? '') })
+              : what === 'remove' ? await place.removeFolder({ id: String(p.id ?? '') })
+                : what === 'restore' ? await place.restoreFolders({ ids: Array.isArray(p.ids) ? p.ids.map(String) : [] })
+                  : null;
       if (!out) return { ok: false, error: 'that cannot be done here' };
       push();
-      return { ok: true, folder: out.id ?? null };
+      return { ok: true, folder: 'id' in out ? out.id ?? null : null, ...('ids' in out ? { ids: out.ids } : {}) };
     } catch (err) { return { ok: false, error: String((err as Error)?.message ?? err) }; }
   });
   ipcMain.handle('zero:files-place-new', async (_e, { project, name, kind, folder }: { project?: unknown; name?: unknown; kind?: unknown; folder?: unknown } = {}) => {
     try {
       const out = await filesPlaceNow().newDocument({ project: String(project ?? ''), name: String(name ?? ''), kind: kind === 'table' ? 'table' : 'document', folder: typeof folder === 'string' ? folder : null });
       push();
-      return { ok: true, key: out.key };
+      return { ok: true, key: out.key, title: out.title };
     } catch (err) { return { ok: false, error: String((err as Error)?.message ?? err) }; }
   });
   ipcMain.handle('zero:files-place-upload', async (_e, { project, folder }: { project?: unknown; folder?: unknown } = {}) => {
@@ -2723,8 +2935,11 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     const { wrote, ...out } = await filesPlaceNow().mark(String(key ?? ''), mark);
     if (out.ok) { push(); void team?.syncNow?.()?.catch?.(() => {}); }
     if (out.ok && wrote) {
-      try { await noteToItsAgent({ store, supervisor, ...wrote, mark: mark as Mark, nameOf: noteBy, people: teamPeople() }); }
+      let handed = false;
+      try { handed = await noteToItsAgent({ store, supervisor, ...wrote, mark: mark as Mark, nameOf: noteBy, people: teamPeople() }); }
       catch (err) { return { ok: false, error: `The note is saved, but it did not reach the agent: ${(err as Error)?.message ?? err}` }; }
+      const left = handed ? [] : notesLeftUnsent({ store, ...wrote, mark: mark as Mark, people: teamPeople() });
+      if (left.length) return { ok: false, error: notReached(left) };
     }
     return out;
   });
@@ -2784,15 +2999,8 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     return true;
   });
   ipcMain.handle('zero:connections-accept', async (_e, { id }: { id?: unknown } = {}) => { await connections?.acceptTools(String(id ?? '')); push(); return true; });
-  ipcMain.handle('zero:open-artifact', async (_e, { product, src, mode, thread }: { product: string; src?: unknown; mode?: string; thread?: unknown }) => {
-    const shell = await shellNow();
-    if (typeof src !== 'string' || !src) return { ok: false, error: 'no path' };
-    if (/^https?:/.test(src)) {
-      if (mode === 'resolve') return { ok: true, opened: src };
-      const opened = await openInBrowser(src, { shell });
-      return opened.ok ? { ok: true, opened: src } : opened;
-    }
-    let found = await resolveArtifact({
+  const findToOpen = async (product: string, src: string, thread: unknown) => {
+    const found = await resolveArtifact({
       src,
       product,
       thread: typeof thread === 'string' ? thread : null,
@@ -2801,11 +3009,43 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
       storeRoot: config.storeRoot,
       nameOf: team?.firstNameOf,
     });
-    if (!found.ok) {
-      // A document's picture can name a version that was sent under another name.
-      const inFiles = await filesPlaceNow().pictureNamed(src).catch(() => null);
-      if (!inFiles) return found;
-      found = { ...found, ok: true, path: inFiles };
+    if (found.ok) return found;
+    // A document's picture can name a version that was sent under another name.
+    const inFiles = await filesPlaceNow().pictureNamed(src).catch(() => null);
+    return inFiles ? { ...found, ok: true as const, path: inFiles } : found;
+  };
+  // THE OPEN MARK'S MENU: the apps this Mac offers for the file, default first.
+  // A copy whose shell cannot open files offers none, as its mark opened nothing.
+  ipcMain.handle('zero:open-with', async (_e, { product, src, thread }: { product?: string; src?: unknown; thread?: unknown } = {}) => {
+    if (typeof src !== 'string' || !src || /^https?:/.test(src)) return { ok: false, apps: [] };
+    const shell = await shellNow();
+    const found = await findToOpen(String(product ?? ''), src, thread);
+    if (!found.ok) return { ok: false, apps: [] };
+    const apps = shell.openPath ? await listApps(found.path) : [];
+    const icon = async (p: string) => {
+      try { return (await host.app.getFileIcon?.(p, { size: 'normal' }))?.toDataURL() ?? null; } catch { return null; }
+    };
+    return {
+      ok: true,
+      apps: await Promise.all(apps.map(async (a) => ({ ...a, icon: await icon(a.path) }))),
+      reveal: !!shell.showItemInFolder,
+      finder: process.platform === 'darwin',
+    };
+  });
+  ipcMain.handle('zero:open-artifact', async (_e, { product, src, mode, thread, app }: { product: string; src?: unknown; mode?: string; thread?: unknown; app?: unknown }) => {
+    const shell = await shellNow();
+    if (typeof src !== 'string' || !src) return { ok: false, error: 'no path' };
+    if (/^https?:/.test(src)) {
+      if (mode === 'resolve') return { ok: true, opened: src };
+      const opened = await openInBrowser(src, { shell });
+      return opened.ok ? { ok: true, opened: src } : opened;
+    }
+    const found = await findToOpen(product, src, thread);
+    if (!found.ok) return found;
+    if (mode === 'reveal') {
+      if (!shell.showItemInFolder) return { ok: false, error: 'This copy cannot show files in a folder.' };
+      shell.showItemInFolder(found.path);
+      return { ok: true, opened: found.path };
     }
     if (mode === 'resolve') {
       // RESOLVING FOR THE PANE IS WHAT OPENS THE DOOR. An html page is drawn
@@ -2825,7 +3065,11 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
       try { await openSourceFile(found.path); return { ok: true, opened: found.path }; }
       catch (error) { return { ok: false, error: (error as Error).message || 'The text editor could not be opened.' }; }
     }
-    const err = await openForThePerson(shell, found.path);
+    // An app is opened only if the Mac offers it for this very file.
+    if (typeof app === 'string' && app && !(await listApps(found.path)).some((a) => a.path === app)) {
+      return { ok: false, error: 'That app does not open this kind of file.' };
+    }
+    const err = await openForThePerson(shell, found.path, typeof app === 'string' && app ? { app } : {});
     return err ? { ok: false, error: err } : { ok: true, opened: found.path };
   });
 
@@ -3050,21 +3294,12 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   // (main/run-traces.mts). Otherwise the newest, and `have` holds the stamps
   // of the logs the screen already has (shared/trace-delta.mts).
   ipcMain.handle('zero:session-trace', async (_e, { product, id, have, whole }: { product: string; id: string; have?: Record<string, string>; whole?: boolean } = {} as { product: string; id: string }) => {
-    const fs = await import('node:fs');
     const path = await import('node:path');
     const dir = store.listProducts().find((p) => p.slug === product)?.dir;
     if (!dir || !/^[\w-]+$/.test(String(id ?? ''))) return { ok: false, sessions: [] };
     const traceDir = machineryPath(dir, path.join('sessions', id));
     if (whole) return { ok: true, sessions: readRunTraces(traceDir, { whole: true }) };
-    let files: string[] = [];
-    try {
-      files = fs.readdirSync(traceDir).filter((f) => f.endsWith('.log')).sort();
-    } catch { return { ok: true, sessions: [] }; }
-    const sessions = files.slice(-20).map((f) => {
-      const startedAt = Number(f.replace('.log', '')) || 0;
-      return traceAnswer({ fs, file: path.join(traceDir, f), startedAt, had: have?.[startedAt] });
-    });
-    return { ok: true, sessions };
+    return { ok: true, sessions: newestRunTraces(traceDir, have) };
   });
 
   // The thread history behind the time under a task's title. Raw ledger lines,
@@ -3102,5 +3337,5 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     const hash = keeper?.hashAt(file);
     return hash ? keeper!.bringBack(hash) : Promise.resolve(false);
   };
-  return { answerApproval, pendingApprovals, cardSentAt, push, usageForPhone, comeBackAt };
+  return { answerApproval, pendingApprovals, cardSentAt, push, usageForPhone, seenForPhone, comeBackAt };
 }

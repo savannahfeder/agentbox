@@ -18,7 +18,7 @@ import {
   type Engine, type Screen,
   inHomeFolder,
 } from '../first-run';
-import { heldPress } from '../setup-split';
+import { heldPress, type AgentReading } from '../setup-split';
 import { SetupSplit } from './SetupSplit';
 import './first-run.css';
 import { WelcomeSky } from './WelcomeSky';
@@ -84,6 +84,7 @@ export function FirstRunFlow({ snap, home, onDone, look = 'light', skies = false
   const [ready, setReady] = useState<Engine[] | undefined>(undefined);
   const hasReady = !!ready?.length;
   const [signedOut, setSignedOut] = useState<Engine[]>([]);
+  const [readings, setReadings] = useState<AgentReading[]>([]);
   const [setup, setSetup] = useState<{ engine: Engine; phase: string; error: string | null } | null>(null);
   const gate = installGate(setup, signedOut);
   const [threads, setThreads] = useState<SessionThread[] | null>(null);
@@ -106,6 +107,7 @@ export function FirstRunFlow({ snap, home, onDone, look = 'light', skies = false
       if (!live) return;
       setReady(offeredEngines(readings));
       setSignedOut(knownSignedOut(readings));
+      setReadings(readings.filter((r): r is NonNullable<typeof r> => !!r));
     })();
     api.agentThreads().then((t) => { if (live) setThreads(t); }).catch(() => { if (live) setThreads([]); });
     return () => { live = false; };
@@ -218,14 +220,15 @@ export function FirstRunFlow({ snap, home, onDone, look = 'light', skies = false
     const by = new Map<string, string[]>();
     for (const t of picked) by.set(bare(t.folder), [...(by.get(bare(t.folder)) ?? []), t.id]);
     let n = 0;
-    for (const [folder, ids] of by) {
-      const p = await projectFor(folder, n++ > 0);
-      if (!p) continue;
-      await api.importThreads({ product: p.slug, threads: ids, land: 'inbox' }).catch(() => null);
-      // The first thread goes to where the newest chat ran, not to My Workspace.
-      if (n === 1) { try { localStorage.setItem(LAST_PRODUCT_KEY, p.slug); } catch { /* the box asks instead */ } onProject?.(p.slug); }
-    }
-    setBusy(false);
+    try {
+      for (const [folder, ids] of by) {
+        const p = await projectFor(folder, n++ > 0);
+        if (!p) continue;
+        await api.importThreads({ product: p.slug, threads: ids, land: 'inbox' }).catch(() => null);
+        // The first thread goes to where the newest chat ran, not to My Workspace.
+        if (n === 1) { try { localStorage.setItem(LAST_PRODUCT_KEY, p.slug); } catch { /* the box asks instead */ } onProject?.(p.slug); }
+      }
+    } finally { setBusy(false); }
     return picked.length;
   }, [busy, picked, projectFor, onProject]);
 
@@ -266,7 +269,7 @@ export function FirstRunFlow({ snap, home, onDone, look = 'light', skies = false
   const cls = `ob-screen${leaving ? ' ob-leaving' : ''}`;
 
   if (screen === 'setup') {
-    return <SetupSplit snap={snap} chats={chats} engines={ready ?? []} ticks={chatTicks}
+    return <SetupSplit snap={snap} chats={chats} engines={ready ?? []} readings={readings} ticks={chatTicks}
       onToggle={(id) => setChatTicks((had) => { const n = new Set(had); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
       bringIn={bringIn} projectFor={async (folder) => { const p = await projectFor(folder); if (p) onProject?.(p.slug); return p; }} look={look} skies={skies} onLook={(id) => onLook?.(id)} onDone={onDone} onBack={() => go('welcome')} />;
   }
@@ -289,7 +292,7 @@ export function FirstRunFlow({ snap, home, onDone, look = 'light', skies = false
             {ready && !hasReady ? (
               <>
                 <h1 className="ob-big ob-in" style={{ animationDelay: '1.3s' }}>{gate.heading}</h1>
-                <div className="ob-actions ob-in" style={{ animationDelay: '1.6s', marginTop: 40 }}>
+                <div className="ob-actions ob-in" style={{ animationDelay: '1.6s', marginTop: 34 }}>
                   {gate.running ? <>
                     {gate.again && <button type="button" className="ob-btn" onClick={signInAgain}>Open the page again <Key k="↵" /></button>}
                     <button type="button" className="ob-btn ob-quiet" onClick={stopSetup}>Back <Key k="esc" /></button>
@@ -301,27 +304,27 @@ export function FirstRunFlow({ snap, home, onDone, look = 'light', skies = false
               </>
             ) : (
               <>
-                <h1 className="ob-big ob-in" style={{ animationDelay: '1.3s' }}>An inbox for hundreds of agents.</h1>
-                <p className="ob-lede ob-in" style={{ animationDelay: '1.45s' }}>Start as many as you like. Each works on its own, and comes back to you only when it needs you.</p>
-                <div className="ob-actions ob-in" style={{ animationDelay: '1.6s', marginTop: 40 }}>
+                <h1 className="ob-big ob-in" style={{ animationDelay: '1.3s' }}>Your team and its agents, in one place.</h1>
+                <p className="ob-lede ob-in" style={{ animationDelay: '1.45s' }}>Messages, work and files that people and agents share.</p>
+                <div className="ob-actions ob-in" style={{ animationDelay: '1.6s', marginTop: 34 }}>
                   <button type="button" className="ob-btn" disabled={!hasReady || !threads} onClick={start}>Get started <Key k="↵" /></button>
                 </div>
               </>
             )}
-          </div>
-          <div className="ob-check ob-foot ob-in" style={{ animationDelay: '2.1s' }}>
-            {setup && setup.phase !== 'ready' ? (
-              <>
-                <span className="ob-sq ob-live" />{ENGINE_NAME[setup.engine]}
-                <b>{footWord(setup, signedOut)}</b>
-              </>
-            ) : ready?.length ? (
-              <><span className="ob-sq" />{ready.map((engine) => ENGINE_NAME[engine]).join(' and ')} <b>ready</b></>
-            ) : ready ? (
-              <><span className="ob-sq ob-off" />{foundLine(signedOut)[0]} <b>{foundLine(signedOut)[1]}</b></>
-            ) : (
-              <><span className="ob-sq ob-off" />Checking this computer</>
-            )}
+            <div className="ob-check ob-ready ob-in" style={{ animationDelay: '2.1s' }}>
+              {setup && setup.phase !== 'ready' ? (
+                <>
+                  <span className="ob-sq ob-live" />{ENGINE_NAME[setup.engine]}
+                  <b>{footWord(setup, signedOut)}</b>
+                </>
+              ) : ready?.length ? (
+                <><span className="ob-sq" />{ready.map((engine) => ENGINE_NAME[engine]).join(' and ')} <b>ready</b></>
+              ) : ready ? (
+                <><span className="ob-sq ob-off" />{foundLine(signedOut)[0]} <b>{foundLine(signedOut)[1]}</b></>
+              ) : (
+                <><span className="ob-sq ob-off" />Checking this computer</>
+              )}
+            </div>
           </div>
         </div>
       )}

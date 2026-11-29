@@ -9,17 +9,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
-import type { Snapshot } from '../types';
+import type { CloudPlan, Snapshot } from '../types';
 import type { SessionThread } from '../agent-import-card';
 import { ago } from '../format';
 import { MAC } from '../this-keyboard';
 import { starterAsks } from '../../../shared/teammates.mts';
-import { MATCH_SKY, SKY_THEMES, drawSky } from '../home/sky';
-import { PRO_PITCH, cloudShowcase, heldPress, inviteCursor, nextChoice, setupPreview, dashGoesBack, stepBefore, tabStop, teamPaid, typingInSetup, inviteList, lookChoices, setUpLines, setupSteps, starterChoices, stepLabel, type SetupPlan, type SetupStep } from '../setup-split';
+import { MATCH_SKY, SKY_THEMES, drawSky, releaseCanvas } from '../home/sky';
+import { PRO_PITCH, agentCard, bringInBehind, chatFrom, chatOpened, chatReplyLabel, proFreeDays, proOffer, cloudShowcase, heldPress, nextChoice, setupPreview, dashGoesBack, stepBefore, tabStop, teamPaid, typingInSetup, lookChoices, setUpLines, setupSteps, starterChoices, stepLabel, type AgentPress, type AgentReading, type SetupPlan, type SetupStep } from '../setup-split';
 import { ENGINE_CHOSEN, writeLastEngine } from '../engines';
 import { startProTrial } from '../pro-trial';
 import { TEAM } from '../../../cloud/gateway/plans.mjs';
 import FolderPicker from './FolderPicker';
+import { EngineLogo } from './EngineLogos';
 import { PERK_ICONS, ProShowcase } from './ProShowcase';
 import { SignInPage } from '../team/SignInPage';
 import { Name } from '../../../shared/product-name.mjs';
@@ -51,19 +52,38 @@ function Row({ face, name, sub, end, on, onClick }: { face: ReactNode; name: Rea
     </div>
   );
 }
+/** A recent chat opened beside the list: where it came from, what you asked, and the agent's last reply. */
+function ChatOpen({ chat, onClose }: { chat: SessionThread; onClose: () => void }) {
+  const { asked, said: reply } = chatOpened(chat);
+  return (
+    <div className="ss-chat-open" role="dialog" aria-label={chat.title} onClick={onClose}>
+      <div className="ss-chat-card" onClick={(e) => e.stopPropagation()}>
+        <header><EngineLogo engine={chat.source === 'codex' ? 'codex' : 'claude'} size={15} /><span title={chat.folder}>{chatFrom(chat, { whole: true })} · {said(chat.when)}</span><button type="button" onClick={onClose}>esc</button></header>
+        <h3>{chat.title}</h3>
+        {asked && <p className="ss-chat-you"><span>You</span>{asked}</p>}
+        {reply && <p className="ss-chat-said"><span>{chatReplyLabel(chat.source)}</span>{reply}</p>}
+      </div>
+    </div>
+  );
+}
+
 const Check = ({ on }: { on: boolean }) => <span className={`ss-check${on ? ' ss-on' : ''}`}>{on && <Tick />}</span>;
 
 /** A sky drawn small on a strip, the way the window wears it; Match my system draws the pair it switches between. */
 function Strip({ look }: { look: string }) {
   if (look === 'light') return <span className="ss-strip ss-strip-light" />;
   if (look === 'dark') return <span className="ss-strip ss-strip-dark" />;
-  if (look === MATCH_SKY) return <span className="ss-strip ss-strip-pair"><SkyArt id="ember" /><SkyArt id="sage" /></span>;
+  if (look === MATCH_SKY) return <span className="ss-strip ss-strip-pair"><SkyArt id="ember" /><SkyArt id="mountains" /></span>;
   return <span className="ss-strip"><SkyArt id={look} /></span>;
 }
 function SkyArt({ id }: { id: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const sky = SKY_THEMES.find((s) => s.id === id);
-  useEffect(() => { if (ref.current && sky) drawSky(ref.current, sky.art, { from: 0, span: 6 }); }, [sky]);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (canvas && sky) drawSky(canvas, sky.art, { from: 0, span: 6 });
+    return () => releaseCanvas(canvas);
+  }, [sky]);
   return <span className="ss-sky" style={sky?.frame ? { background: sky.frame } : undefined}><canvas ref={ref} /></span>;
 }
 const LOOK_NAME = (id: string) => (id === MATCH_SKY ? 'Match my system' : id === 'light' ? 'Light' : id === 'dark' ? 'Dark' : SKY_THEMES.find((s) => s.id === id)?.name ?? id);
@@ -75,6 +95,8 @@ export interface SetupSplitProps {
   chats: SessionThread[];
   /** The agents ready on this computer; with both, the setup asks which one starts your threads. */
   engines?: readonly ('claude' | 'codex')[];
+  /** What the ready check said about each agent, for the card of one that is not ready. */
+  readings?: readonly AgentReading[];
   ticks: Set<string>;
   onToggle: (id: string) => void;
   /** Brings the ticked chats in, making their projects; resolves to how many came in. */
@@ -95,10 +117,12 @@ export function SetupSplit(p: SetupSplitProps) {
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState({ chats: 0, project: null as string | null, invited: 0, teammates: [] as string[] });
+  const [done, setDone] = useState({ chats: 0, project: null as string | null, teammates: [] as string[] });
   const hadProject = useRef((p.snap?.products?.length ?? 0) > 0).current;
+  // Chats on their way in make their projects.
+  const [bringing, setBringing] = useState(false);
   // Until the first step is answered a project may still come, so the count does not jump.
-  const project = hadProject || at === 0 || !!done.project || done.chats > 0;
+  const project = hadProject || at === 0 || !!done.project || done.chats > 0 || bringing;
   // Read once: signing in during the setup must not take its own step out from under it.
   const signedInAtStart = useRef(!!p.snap?.team?.signedIn).current;
   // Someone already on a team was asked to join it, not to pay for it.
@@ -106,7 +130,12 @@ export function SetupSplit(p: SetupSplitProps) {
   const [plan, setPlan] = useState<SetupPlan>('free');
   const [engine, setEngine] = useState<'claude' | 'codex'>('claude');
   const agents = p.engines?.length ?? 1;
-  const steps = useMemo(() => setupSteps({ chats: p.chats.length, team, teammates: teammatesOn, project, signedIn: signedInAtStart, plan, onTeam, agents }), [p.chats.length, team, teammatesOn, project, signedInAtStart, plan, onTeam, agents]);
+  // Read once: an agent signed in on its card must not take the step out from under it.
+  const unready = useRef((['claude', 'codex'] as const).filter((e) => !agentCard(p.readings?.find((r) => r.engine === e) ?? { engine: e, found: false }).ready).length).current;
+  // Found once the account is signed in. Joining takes it off the list, so the page remembers it.
+  const invite = p.snap?.team?.invites?.[0] ?? null;
+  const [joined, setJoined] = useState<string | null>(null);
+  const steps = useMemo(() => setupSteps({ chats: p.chats.length, team, teammates: teammatesOn, project, signedIn: signedInAtStart, plan, onTeam, agents, unready: p.readings?.length ? unready : 0, invited: !!invite || !!joined }), [p.chats.length, team, teammatesOn, project, signedInAtStart, plan, onTeam, agents, unready, p.readings, invite, joined]);
   // Read when the look step first shows, so picking does not reorder the list under the pointer.
   const looksAt = useRef<string[] | null>(null);
   const finished = at >= steps.length;
@@ -148,44 +177,32 @@ export function SetupSplit(p: SetupSplitProps) {
   stepsNow.current = steps;
   const pastAccount = useCallback(() => { setError(null); setAt((i) => (stepsNow.current[i] === 'account' ? i + 1 : i)); }, []);
   useEffect(() => { if (step === 'account' && signedIn) pastAccount(); }, [step, signedIn, pastAccount]);
-  const backTo = stepBefore(steps, at, signedIn);
-  const back = backTo !== null || p.onBack ? () => { setError(null); if (backTo !== null) setAt(backTo); else p.onBack?.(); } : null;
 
-  // ---- invite
   const me = p.snap?.team?.me;
-  const [teamName, setTeamName] = useState('');
-  const [emails, setEmails] = useState<string[]>([]);
-  const [typed, setTyped] = useState('');
-  const addEmail = () => { const l = inviteList([...emails, typed]); if (l.length > emails.length) { setEmails(l); setTyped(''); } };
-  // The team was made when Pro started, under a name nobody chose: the box shows it to change.
-  const teamNow = p.snap?.team?.team?.name ?? '';
-  useEffect(() => { setTeamName(teamNow); }, [teamNow]);
-  const sendInvites = useCallback(async () => {
-    const list = inviteList([...emails, typed]);
-    setBusy(true); setError(null);
-    const name = teamName.trim();
-    if (name && name !== teamNow) {
-      const renamed = await api.teamRename(name);
-      if (!renamed.ok) { setBusy(false); setError(renamed.error ?? 'The team was not renamed.'); return; }
-    }
-    let sent = 0;
-    for (const e of list) { const r = await api.teamInvite(e); if (r.ok) sent++; else setError(r.error ?? `${e} was not invited.`); }
-    setBusy(false);
-    setDone((d) => ({ ...d, invited: d.invited + sent }));
-    if (sent === list.length) next();
-  }, [emails, typed, teamName, teamNow, next]);
 
   // ---- Starting Pro: the cloud account, the team its seats are bought for, its Stripe checkout in the browser, then wait for the seats.
   const [payState, setPayState] = useState<'idle' | 'opening' | 'waiting'>('idle');
   const hasTeam = !!p.snap?.team?.team;
+  // A team already made may have used some or all of its free days, and only the cloud knows which.
+  const [seen, setSeen] = useState<CloudPlan | null>(null);
+  useEffect(() => {
+    if (step !== 'plan' || !hasTeam) return undefined;
+    let live = true;
+    void api.cloudAccountPlan().then((plan) => { if (live) setSeen(plan); });
+    return () => { live = false; };
+  }, [step, hasTeam]);
+  const offer = proOffer(proFreeDays(hasTeam, seen));
+  const paid = plan === 'pro' || teamPaid(seen);
+  const backTo = stepBefore(steps, at, signedIn, paid);
+  const back = backTo !== null || p.onBack ? () => { setError(null); if (backTo !== null) setAt(backTo); else p.onBack?.(); } : null;
   const pay = useCallback(async () => {
-    if (plan === 'pro') { next(); return; }
+    if (paid) { next(); return; }
     setPayState('opening'); setError(null);
     // The account step signed in to the team; the payment is the cloud's. Terms were named on that step, and only there.
     const out = await startProTrial({ hasTeam, name: me?.name, acceptTerms: !signedInAtStart });
     if (!out.ok) { setPayState('idle'); setError(out.message); return; }
     setPayState('waiting');
-  }, [plan, next, signedInAtStart, hasTeam, me?.name]);
+  }, [paid, next, signedInAtStart, hasTeam, me?.name]);
   useEffect(() => {
     if (payState !== 'waiting') return undefined;
     let live = true;
@@ -193,6 +210,58 @@ export function SetupSplit(p: SetupSplitProps) {
     const t = setInterval(() => void look(), 3000);
     return () => { live = false; clearInterval(t); };
   }, [payState, next]);
+
+  // ---- The agents' cards. Nothing runs until a card's button is pressed.
+  // The updater only updates a copy from Claude Code's own installer; any other says "its own installer", which says nothing to do.
+  const stoppedUpdate = (engine: 'claude' | 'codex', message: string | null | undefined): AgentPress & { via: 'update' } =>
+    /own installer/.test(message ?? '') ? { phase: 'manual', error: `Run ${engine} update in a terminal`, via: 'update' } : { phase: 'failed', error: message ?? null, via: 'update' };
+  const [cards, setCards] = useState<readonly AgentReading[]>(p.readings ?? []);
+  const [presses, setPresses] = useState<Partial<Record<'claude' | 'codex', AgentPress & { via: 'setup' | 'update' }>>>({});
+  const pressing = (['claude', 'codex'] as const).filter((e) => ['checking', 'installing', 'signing-in', 'updating'].includes(presses[e]?.phase ?? ''));
+  const pressOn = (engine: 'claude' | 'codex', press: (AgentPress & { via: 'setup' | 'update' }) | null) =>
+    setPresses((had) => { const n = { ...had }; if (press) n[engine] = press; else delete n[engine]; return n; });
+  const readAgain = useCallback(async (engine: 'claude' | 'codex') => {
+    const r = await api.engineSetup('ready', engine).catch(() => null);
+    if (r) setCards((had) => [...had.filter((x) => x.engine !== engine), r]);
+    return r;
+  }, []);
+  const pressCard = useCallback(async (engine: 'claude' | 'codex', act: string) => {
+    if (act === 'Open again') { void api.engineSetup('again', engine).catch(() => null); return; }
+    if (act === 'Check again') { pressOn(engine, { phase: 'checking', via: 'update' }); await readAgain(engine); pressOn(engine, null); return; }
+    const update = act === 'Update' || (act === 'Try again' && presses[engine]?.via === 'update');
+    if (update) {
+      pressOn(engine, { phase: 'updating', via: 'update' });
+      try {
+        const u = await api.agentUpdate(engine, 'start');
+        if (u.state === 'current') { await readAgain(engine); pressOn(engine, null); }
+        else if (u.state !== 'running') pressOn(engine, stoppedUpdate(engine, u.message));
+      } catch (e) { pressOn(engine, stoppedUpdate(engine, (e as Error)?.message)); }
+      return;
+    }
+    pressOn(engine, { phase: 'checking', via: 'setup' });
+    const s = await api.engineSetup('start', engine).catch(() => null);
+    pressOn(engine, { phase: s?.phase ?? 'failed', error: s?.error ?? null, via: 'setup' });
+  }, [presses, readAgain]);
+  // A press is watched until it settles.
+  useEffect(() => {
+    if (!pressing.length) return undefined;
+    const tick = setInterval(async () => {
+      for (const engine of pressing) {
+        const via = presses[engine]?.via;
+        if (via === 'update') {
+          const u = await api.agentUpdate(engine, 'status').catch(() => null);
+          if (u?.state === 'current') { await readAgain(engine); pressOn(engine, null); }
+          else if (u?.state === 'failed') pressOn(engine, stoppedUpdate(engine, u.message));
+        } else {
+          const s = await api.engineSetup('status', engine).catch(() => null);
+          if (!s) continue;
+          if (s.phase === 'ready') { await readAgain(engine); pressOn(engine, { phase: 'ready', via: 'setup' }); }
+          else pressOn(engine, { phase: s.phase, error: s.error ?? null, via: 'setup' });
+        }
+      }
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [pressing.join(), presses, readAgain]);
 
   // ---- AI teammates
   const left = useMemo(() => starterChoices(starterAsks(p.snap?.teammates?.list ?? [])), [p.snap?.teammates?.list]);
@@ -216,15 +285,15 @@ export function SetupSplit(p: SetupSplitProps) {
 
   // ---- chats and folder
   const ticked = p.chats.filter((t) => p.ticks.has(t.id));
-  const bring = useCallback(async () => {
-    if (!ticked.length) { next(); return; }
-    setBusy(true);
-    const n = await p.bringIn();
-    setBusy(false);
-    setDone((d) => ({ ...d, chats: n }));
+  const bring = useCallback(() => {
+    if (ticked.length) {
+      setBringing(true);
+      bringInBehind(p.bringIn, (n) => { if (n) setDone((d) => ({ ...d, chats: n })); setBringing(false); });
+    }
     next();
   }, [ticked.length, p, next]);
   const [browsing, setBrowsing] = useState(false);
+  const [openChat, setOpenChat] = useState<string | null>(null);
   const takeFolder = useCallback(async (folder: string) => {
     setBrowsing(false);
     setBusy(true);
@@ -242,10 +311,6 @@ export function SetupSplit(p: SetupSplitProps) {
     if (got.path) void takeFolder(got.path);
   }, [takeFolder]);
 
-  useEffect(() => {
-    if (step !== 'invite') return;
-    document.querySelector<HTMLInputElement>(`.setup-split input[data-ss-enter="${inviteCursor(!!p.snap?.team?.team)}"]`)?.focus();
-  }, [step, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
   // ---- the keyboard: Enter is always the primary button
   const primary = useRef<() => void>(() => {});
   const choose = useRef<((by: 1 | -1) => void) | null>(null);
@@ -255,6 +320,7 @@ export function SetupSplit(p: SetupSplitProps) {
     const onKey = (e: KeyboardEvent) => {
       // The folder picker hears its own keys.
       if (browsing) return;
+      if (e.key === 'Escape' && openChat) { e.preventDefault(); setOpenChat(null); return; }
       // Enter held on the screen before this one must not answer this one too.
       if (heldPress(e)) { e.preventDefault(); e.stopPropagation(); return; }
       const where = typingInSetup(e.target as Element | null);
@@ -275,9 +341,6 @@ export function SetupSplit(p: SetupSplitProps) {
       }
       if (e.key === 'Enter' && !e.shiftKey && !busy) {
         if (where !== 'behind' && inSetup && enterIsTheButtons(e)) return;
-        const enter = (e.target as Element).getAttribute('data-ss-enter');
-        if (typing && enter === 'add') { e.preventDefault(); if (typed.trim()) addEmail(); else primary.current(); return; }
-        if (typing && enter === 'to-email') { e.preventDefault(); document.querySelector<HTMLInputElement>('.setup-split input[data-ss-enter="add"]')?.focus(); return; }
         if (typing && !(e.metaKey || e.ctrlKey)) return;
         e.preventDefault(); primary.current();
       }
@@ -294,6 +357,7 @@ export function SetupSplit(p: SetupSplitProps) {
 
   // A step that draws no button of its own must not keep the last step's Enter.
   primary.current = step === 'account' ? () => accountPrimary.current?.() : () => {};
+  const opened = p.chats.find((t) => t.id === openChat) ?? null;
   choose.current = null;
   let head: [string, string] = ['', ''];
   let body: ReactNode = null;
@@ -305,17 +369,18 @@ export function SetupSplit(p: SetupSplitProps) {
     </> : <>
       <div className="ss-list ss-chats">
         {p.chats.map((t) => (
-          <div key={t.id} className={`ss-row ss-press ss-chat${p.ticks.has(t.id) ? ' ss-on' : ''}`} role="button" onClick={() => p.onToggle(t.id)}>
-            <span className="ss-name">{t.title}</span>
+          <div key={t.id} className={`ss-row ss-press ss-chat${openChat === t.id ? ' ss-on' : ''}`} role="button" aria-expanded={openChat === t.id} onClick={() => setOpenChat((was) => (was === t.id ? null : t.id))}>
+            <span className="ss-ai"><EngineLogo engine={t.source === 'codex' ? 'codex' : 'claude'} size={17} /></span>
+            <span className="ss-text"><span className="ss-name">{t.title}</span><span className="ss-sub">{chatFrom(t)}</span></span>
             <span className="ss-meta">{said(t.when)}</span>
-            <Check on={p.ticks.has(t.id)} />
+            <span className="ss-tick" role="checkbox" aria-checked={p.ticks.has(t.id)} aria-label={`Add ${t.title}`} onClick={(e) => { e.stopPropagation(); p.onToggle(t.id); }}><Check on={p.ticks.has(t.id)} /></span>
           </div>
         ))}
       </div>
       <div className="ss-acts">{go(ticked.length ? `Add ${ticked.length} to your inbox` : 'Continue', () => void bring(), true, 'Adding…')}{quiet('Skip', next)}</div>
     </>;
   } else if (step === 'folder') {
-    head = ['Pick a folder for your first project.', 'Agents can read and change the files in it.'];
+    head = ['Pick a folder for your first project.', ''];
     body = done.project ? <>
       <div className="ss-list"><Row face={<span className="ss-ok"><Tick /></span>} name={done.project} sub="Your first project" /></div>
       <div className="ss-acts">{go('Continue', next)}{quiet('Choose another', () => void chooseFolder())}</div>
@@ -329,28 +394,30 @@ export function SetupSplit(p: SetupSplitProps) {
   } else if (step === 'plan') {
     head = [PRO_PITCH.head, ''];
     body = <>
-      <div className="ss-perks">{PRO_PITCH.perks.map((k) => <div key={k.id} className="ss-perk"><span className="ss-perk-icon">{PERK_ICONS[k.id]}</span>{k.title}</div>)}</div>
+      <div className="ss-perks">{PRO_PITCH.perks.map((k) => <div key={k.id} className="ss-perk"><span className="ss-perk-icon">{PERK_ICONS[k.id]}</span>{k.title}{'tag' in k && <span className="ss-perk-tag">{k.tag}</span>}</div>)}</div>
       <div className="ss-pricing">
-        <div><span className="ss-pricing-label">{PRO_PITCH.trial.label}</span><b className="ss-pricing-price">{PRO_PITCH.trial.price}</b><span className="ss-pricing-line">{PRO_PITCH.trial.line}</span></div>
-        <div><span className="ss-pricing-label">{PRO_PITCH.paid.label}</span><b className="ss-pricing-price">{PRO_PITCH.paid.price}<small>{PRO_PITCH.paid.per}</small></b><span className="ss-pricing-line">{PRO_PITCH.paid.line}</span></div>
+        {offer.trial && <div><span className="ss-pricing-label">{offer.trial.label}</span><b className="ss-pricing-price">{offer.trial.price}</b><span className="ss-pricing-line">{offer.trial.line}</span></div>}
+        <div><span className="ss-pricing-label">{offer.paid.label}</span><b className="ss-pricing-price">{offer.paid.price}<small>{offer.paid.per}</small></b><span className="ss-pricing-line">{offer.paid.line}</span></div>
       </div>
       {payState === 'waiting' && <p className="ss-note">Finish in your browser. This moves on once Stripe has your card.</p>}
-      <div className="ss-acts">{go(plan === 'pro' ? 'Continue' : payState === 'opening' ? 'Opening Stripe…' : payState === 'waiting' ? 'Open Stripe again' : PRO_PITCH.cta, () => void pay(), payState !== 'opening')}{plan !== 'pro' && quiet(PRO_PITCH.free, next)}</div>
-      {plan !== 'pro' && <p className="ss-price-line">{PRO_PITCH.terms}</p>}
+      <div className="ss-acts">{go(paid ? 'Continue' : payState === 'opening' ? 'Opening Stripe…' : payState === 'waiting' ? 'Open Stripe again' : offer.cta, () => void pay(), payState !== 'opening')}{!paid && quiet(PRO_PITCH.free, next)}</div>
+      {!paid && <p className="ss-price-line">{PRO_PITCH.terms}</p>}
     </>;
-  } else if (step === 'invite') {
-    head = ['Invite your team.', ''];
-    body = !p.snap?.team?.signedIn ? <>
-      <div className="ss-list"><Row face={<Plus />} name="Sign in to invite people" sub="Your team shares projects, threads and messages" onClick={() => void api.teamSignIn()} /></div>
-      <div className="ss-acts">{go('Sign in', () => void api.teamSignIn())}{quiet('Just me for now', next)}</div>
-    </> : <>
-      <div className="ss-list">
-        <div className="ss-row"><span className="ss-face">{(teamName.trim()[0] ?? '').toUpperCase() || <Plus />}</span><input className="ss-input" data-ss-enter="to-email" placeholder="Name your team" value={teamName} onChange={(e) => setTeamName(e.target.value)} /></div>
-        {emails.map((e) => <Row key={e} face={e[0].toUpperCase()} name={e} end={<span className="ss-dim"><Tick />Added</span>} />)}
-        <div className="ss-row"><span className="ss-face ss-dash"><Plus /></span>
-          <input className="ss-input" data-ss-enter="add" placeholder="Add by email…" value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
-      </div>
-      <div className="ss-acts">{go(emails.length || inviteList([typed]).length ? `Send ${inviteList([...emails, typed]).length === 1 ? '1 invite' : `${inviteList([...emails, typed]).length} invites`}` : 'Continue', () => void sendInvites(), true, 'Sending…')}{quiet('Skip', next)}</div>
+  } else if (step === 'join') {
+    const name = joined ?? invite?.teamName ?? 'your team';
+    head = [`Join ${name}.`, ''];
+    const join = async () => {
+      if (!invite) return;
+      setBusy(true); setError(null);
+      const out = await api.teamAcceptInvite(invite.teamId);
+      setBusy(false);
+      if (!out.ok) { setError((out as { error?: string }).error ?? 'That invitation could not be taken up.'); return; }
+      setJoined(invite.teamName);
+      next();
+    };
+    body = <>
+      <div className="ss-list"><Row face={name[0]?.toUpperCase() ?? '·'} name={name} sub={invite?.invitedByName ? `${invite.invitedByName} invited you` : undefined} end={joined ? <span className="ss-dim"><Tick />Joined</span> : undefined} /></div>
+      <div className="ss-acts">{joined ? go('Continue', next) : <>{go(`Join ${name}`, () => void join(), true, 'Joining…')}{quiet('Not now', next)}</>}</div>
     </>;
   } else if (step === 'teammates') {
     head = ['Add your own AI teammates.', ''];
@@ -364,12 +431,28 @@ export function SetupSplit(p: SetupSplitProps) {
       </div>
       <div className="ss-acts">{go(count ? `Make ${count === 1 ? '1 teammate' : `${count} teammates`}` : 'Continue', () => void makeTeammates(), true, 'Making…')}{quiet('Skip for now', next)}</div>
     </>;
+  } else if (step === 'agent' && unready && p.readings?.length) {
+    head = ['Your agents.', ''];
+    body = <>
+      <div className="ss-tiles">
+        {(['claude', 'codex'] as const).map((id) => {
+          const card = agentCard(cards.find((r) => r.engine === id) ?? { engine: id, found: false }, presses[id] ?? null);
+          return <div key={id} className="ss-tile">
+            <span className="ss-tile-logo"><EngineLogo engine={id} size={22} /></span>
+            <span className="ss-tile-name">{id === 'claude' ? 'Claude Code' : 'Codex'}</span>
+            {card.sub && <span className="ss-tile-sub" title={card.sub}>{card.sub}</span>}
+            <span className="ss-tile-end">{card.ready ? <><Tick />Ready</> : card.act && <button type="button" className="ss-tile-btn" onClick={() => void pressCard(id, card.act!)}>{card.act}</button>}</span>
+          </div>;
+        })}
+      </div>
+      <div className="ss-acts">{go('Continue', next)}</div>
+    </>;
   } else if (step === 'agent') {
     head = ['Pick your agent.', ''];
     choose.current = (by) => setEngine(nextChoice(['claude', 'codex'] as const, engine, by));
     body = <>
       <div className="ss-list">
-        {(['claude', 'codex'] as const).map((id) => <Row key={id} face={<span className="ss-ai">{id === 'claude' ? 'C' : 'X'}</span>} name={id === 'claude' ? 'Claude Code' : 'Codex'}
+        {(['claude', 'codex'] as const).map((id) => <Row key={id} face={<span className="ss-ai"><EngineLogo engine={id} size={18} /></span>} name={id === 'claude' ? 'Claude Code' : 'Codex'}
           end={<Check on={engine === id} />} on={engine === id} onClick={() => setEngine(id)} />)}
       </div>
       <div className="ss-acts">{go('Continue', () => { void api.setWorkspaceSetting({ key: 'engine', value: engine }); writeLastEngine(engine === 'codex' ? 'codex' : null); dispatchEvent(new CustomEvent(ENGINE_CHOSEN, { detail: engine })); next(); })}</div>
@@ -381,7 +464,7 @@ export function SetupSplit(p: SetupSplitProps) {
     choose.current = (by) => p.onLook(nextChoice(looks, p.look, by));
     body = <>
       <div className="ss-list">
-        {looks.map((id) => <Row key={id} face={<Strip look={id} />} name={LOOK_NAME(id)} sub={id === MATCH_SKY ? 'Orange in dark mode, green in light' : undefined}
+        {looks.map((id) => <Row key={id} face={<Strip look={id} />} name={LOOK_NAME(id)} sub={id === MATCH_SKY ? 'Orange sky in dark mode, mountains in light' : undefined}
           end={<Check on={id === p.look} />} on={id === p.look} onClick={() => p.onLook(id)} />)}
       </div>
       <div className="ss-acts">{go('Continue', next)}</div>
@@ -400,7 +483,7 @@ export function SetupSplit(p: SetupSplitProps) {
       <div className="ss-left">
         <div className="ss-brand"><Mark />{Name}</div>
         <div className="ss-steps">
-          {steps.map((s, i) => (dashGoesBack(steps, i, at, signedIn)
+          {steps.map((s, i) => (dashGoesBack(steps, i, at, signedIn, paid)
             ? <button type="button" key={s} className="ss-was" tabIndex={-1} disabled={busy} aria-label={`Back to step ${i + 1}`} onClick={() => { setError(null); setAt(i); }} />
             : <i key={s} className={i < at ? 'ss-was' : i === at ? 'ss-is' : ''} />))}
           <span>{step ? stepLabel(steps, step) : 'All set'}</span>
@@ -419,6 +502,7 @@ export function SetupSplit(p: SetupSplitProps) {
     document.body,
   )}
   {/* Above the app in the right panel as well as the steps. */}
+  {step === 'chats' && !done.chats && opened && createPortal(<ChatOpen chat={opened} onClose={() => setOpenChat(null)} />, document.body)}
   {browsing && createPortal(<div className="ss-picker"><FolderPicker startIn={null} onPick={(f: string) => void takeFolder(f)} onClose={() => setBrowsing(false)} /></div>, document.body)}
   </>;
 }

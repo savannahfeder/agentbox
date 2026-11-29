@@ -4,6 +4,8 @@
 import { matchesQuery, rankMatches } from '../../../renderer/src/palette-rows';
 import { cloudCommands, type CloudMode } from '../../../renderer/src/cloud-menu';
 import { moveProduct } from '../../../shared/rank.mts';
+import { outsideCommands } from '../../../renderer/src/outside-agents';
+import type { AgentMode } from '../../../renderer/src/types';
 import type { PlaceId } from './groups';
 import type { PhoneLook } from './look';
 import type { Change } from './settings-view';
@@ -23,6 +25,8 @@ export interface ComputerFacts {
   paused: boolean; projects: readonly { slug: string; name: string }[]; order: readonly string[];
   /** Null when the computer is not set up for the cloud. */
   cloud?: { mode: CloudMode; whenOn?: Exclude<CloudMode, 'mac'> } | null;
+  /** When terminal sessions show; none until the computer has said. */
+  outside?: AgentMode;
 }
 
 /** The desktop's ⌘K rows for the computer (renderer/src/components/Palette.tsx), in its words. */
@@ -36,6 +40,9 @@ function computerCommands(c: ComputerFacts): PhoneCommand[] {
       id: i === 0 ? 'cloud-toggle' : `cloud-${r.mode}`, label: r.label.replace('this Mac', 'your computer'),
       ...(r.hint ? { aside: r.hint } : {}),
       keywords: 'cloud where threads run computer overflow everything move on off', act: set('cloudRuns', r.mode), typed: true as const,
+    })) : []),
+    ...(c.outside ? outsideCommands(c.outside).map((r) => ({
+      id: r.id, label: r.label, ...(r.hint ? { aside: r.hint } : {}), keywords: r.keywords, act: set('outsideAgents', r.to), typed: true as const,
     })) : []),
     { id: 'usage', label: 'Usage and limits', aside: 'Settings', keywords: 'usage limit limits left remaining quota accounts week session', act: { push: '/settings/claude' } },
     ...c.projects.map((p, i) => ({
@@ -58,16 +65,16 @@ export function phoneCommands({ team, mates = [], groups = [], looks = [], pages
 }): PhoneCommand[] {
   return [
     { id: 'new', label: 'New thread', keywords: 'compose write task', act: { push: '/new' } },
-    { id: 'inbox', label: 'Needs you', keywords: 'inbox', act: { go: 'inbox' } },
+    { id: 'inbox', label: 'Go to Inbox', keywords: 'needs you home list threads', act: { go: 'inbox' } },
     ...(team ? [
-      { id: 'everything', label: 'Everything else', keywords: 'team board cards', act: { go: 'everything' as const } },
-      { id: 'chats', label: 'Chats', keywords: 'groups messages people', act: { go: 'chats' as const } },
+      { id: 'everything', label: 'Go to Everything else', keywords: 'team board cards', act: { go: 'everything' as const } },
+      { id: 'chats', label: 'Go to Chats', keywords: 'groups messages people', act: { go: 'chats' as const } },
     ] : []),
-    { id: 'progress', label: 'In progress', keywords: 'running working', act: { go: 'progress' } },
-    { id: 'later', label: 'Later', keywords: 'snoozed scheduled', act: { go: 'snoozed' } },
-    { id: 'done', label: 'Done', keywords: 'closed finished', act: { go: 'done' } },
+    { id: 'progress', label: 'Go to In progress', keywords: 'running working', act: { go: 'progress' } },
+    { id: 'later', label: 'Go to Later', keywords: 'snoozed scheduled', act: { go: 'snoozed' } },
+    { id: 'done', label: 'Go to Done', keywords: 'closed finished', act: { go: 'done' } },
     { id: 'files', label: 'Files', keywords: 'documents pictures designs films attachments', act: { go: 'files' } },
-    { id: 'filter', label: 'View and filters', keywords: 'board list sort', act: { go: 'inbox', menu: true } },
+    { id: 'filter', label: 'Filter…', keywords: 'view filters board list sort project priority agent', act: { go: 'inbox', menu: true } },
     ...(mates.length ? [{ id: 'new-mate', label: 'New teammate', keywords: 'hire ai', act: { push: '/teammate/new' } }] : []),
     ...mates.map((t) => ({ id: `mate-${t.id}`, label: t.name, aside: 'Teammate', keywords: 'chat message ai', act: { push: `/teammate/${t.id}` } })),
     ...mates.map((t) => ({ id: `teammate-pause-${t.id}`, label: `${t.paused ? 'Resume' : 'Pause'} ${t.name}`, keywords: 'teammate pause resume stop hold', act: { teammate: t.id, paused: !t.paused }, typed: true as const })),

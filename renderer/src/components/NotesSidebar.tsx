@@ -30,12 +30,13 @@ const Glyph = ({ d }: { d: string }) => (
 );
 
 /** "Notes 7" and the faces of who wrote them; the big viewer's column has the same one. */
-export function NotesHead({ count, faces }: { count: number; faces?: ReactNode }) {
+export function NotesHead({ count, faces, end }: { count: number; faces?: ReactNode; end?: ReactNode }) {
   return (
     <div className="sb-head">
       <span className="sb-title">Notes</span>
       {count > 0 && <span className="sb-count">{count}</span>}
       {faces && <span className="sb-faces">{faces}</span>}
+      {end && <span className="sb-head-end">{end}</span>}
     </div>
   );
 }
@@ -56,7 +57,7 @@ export const ReturnGlyph = () => <Glyph d="M12.5 3.5v5h-9M6 5.5 3.5 8.5 6 11.5" 
 export function NotesToggle({ open, waiting, onToggle }: { open: boolean; waiting: number; onToggle: () => void }) {
   return (
     <button type="button" className={`doc-mark notes-toggle${open ? ' is-on' : ''}`} aria-pressed={open}
-      title={open ? 'Hide notes' : 'Show notes'} onClick={onToggle}>
+      title={open ? 'Hide notes' : 'Show notes'} aria-label={open ? 'Hide notes' : 'Show notes'} onClick={onToggle}>
       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx=".5" /><path d="M10 3v10" /></svg>
       {!open && waiting > 0 && <span className="notes-toggle-count">{waiting}</span>}
     </button>
@@ -132,13 +133,13 @@ export function NotesSidebar({ item, src, asked, onAsked }: { item: WorkItem; sr
     return () => { live = false; off?.(); };
   }, [item.product, item.id]);
 
-  const { version, fileIds, files } = useMemo(() => fileFamilyFor(lines, src), [lines, src]);
+  const { version, agent, fileIds, files } = useMemo(() => fileFamilyFor(lines, src), [lines, src]);
 
   const [pending, setPending] = useState<FileNote[]>([]);
   const stored = item.artifacts?.notes ?? [];
   const all = [...stored, ...pending.filter((p) => !stored.some((n) => n.id === p.id))];
   const { waiting, said } = sidebarNotes(all, fileIds, people);
-  const canSend = typeof version?.agent === 'string';
+  const canSend = agent !== null;
   const sentAt = useMemo(() => sentTimes(lines), [lines]);
   const authors = [...new Set([...waiting, ...said].map((n) => n.by))].slice(0, 3);
   const noteTo = {
@@ -290,7 +291,7 @@ export function NotesSidebar({ item, src, asked, onAsked }: { item: WorkItem; sr
     const withIt = now && canSend ? sentWithTheNote(goes, waiting.filter((n) => !n.saving).map((n) => n.id), id) : [];
     const kept = { words, quote, spot, pictures };
     const pin = spot ? { pin: pinNotes.length + 1 } : {};
-    setPending((was) => [...was, { id, file: version.id, place, text, by: me, ts: Date.now(), mentions, owner: null, uid: null, wait: true, saving: true, ...pin }]);
+    setPending((was) => [...was, { id, file: version.id, v: version.n, place, text, by: me, ts: Date.now(), mentions, owner: null, uid: null, wait: true, saving: true, ...pin }]);
     setWords(''); setQuote(null); setSpot(null); setPictures([]); setTrouble(null);
     const out = await api.fileMark({ product: item.product, id: item.id, mark: { do: 'note', id, file: version.id, v: version.n, place, text, wait: true, ...(mentions.length ? { mentions } : {}), ...(owner ? { owner } : {}) } })
       .catch((err: Error) => ({ ok: false, error: err.message }));
