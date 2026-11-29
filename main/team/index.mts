@@ -18,7 +18,7 @@ import { createThreadShare } from './thread-share.mts';
 import { createAsks, type TellThread } from './asks.mts';
 import { changePath, readChangeSummary } from '../code-change.mts';
 import { changeWithCommits } from '../handed-commits.mts';
-import { approvedDuring, askBody, askIsOpen, askOf, withoutAskLead, type AskKind } from '../../shared/thread-asks.mts';
+import { approvedDuring, askBody, askIsOpen, askOf, asksOnMe, withoutAskLead, type AskKind } from '../../shared/thread-asks.mts';
 import type { SharedThreadView, ThreadShare, ThreadShareBackend } from './thread-share.mts';
 import { briefToContinue } from './continue-thread.mts';
 import { CONTINUED_NOTE } from '../../shared/thread-continued.mts';
@@ -1570,7 +1570,15 @@ export function createTeamService({
       const onThread = marksOf((threadShare?.read(a.owner, a.thread).lines ?? [])
         .filter((l) => l.patch?.artifact)
         .map((l) => ({ ...(l.patch!.artifact as object), by: l.by ?? null, ts: l.ts, uid: l.uid ?? null })) as never).approvals;
-      const approvedFiles = approvedDuring([...(held.artifacts?.approvals ?? []), ...onThread], { by: state.me.id, from: held.wrote?.ask?.ts ?? row.createdAt ?? 0 });
+      // Tagged more than once on the thread, one answer answers every tag. The others close
+      // first, so the owner's copy carries them with this one as one message (asks.mts).
+      const others = a.kind === 'help' ? asksOnMe(store.listItems().filter((i) => i.product === slug) as never, state.me.id, a.owner, a.thread).filter((o) => o.id !== id) : [];
+      const since = Math.min(held.wrote?.ask?.ts ?? row.createdAt ?? 0, ...others.map((o) => o.wrote?.ask?.ts ?? o.createdAt ?? Infinity));
+      const approvedFiles = approvedDuring([...(held.artifacts?.approvals ?? []), ...onThread], { by: state.me.id, from: since });
+      for (const other of others) {
+        disk.updateWorkItem(dir, other.id, { verdict: 'done' }, { source: 'founder' });
+        store.answerItem(slug, other.id, { status: 'done' });
+      }
       // Before the close, so the owner's copy never reads a close without its verdict.
       disk.updateWorkItem(dir, id, { verdict: verdict === 'yes' || verdict === 'changes' ? verdict : 'done', ...(approvedFiles.length ? { approvedFiles } : {}) }, { source: 'founder' });
       store.answerItem(slug, id, { ...(said ? { answer: said } : {}), status: 'done' });

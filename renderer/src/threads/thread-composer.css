@@ -403,6 +403,8 @@ body:has(.artifact-view, .picture-view, .file-sheet) .modal-backdrop.tc-veil { z
 .dock-bar .dock-chips + .dock-clip, .dock-bar .compose-clauses + .dock-clip { margin-left: 0; }
 .dock-send-pair { margin-left: 0; display: inline-flex; height: 32px; flex: none; position: relative; }
 .dock-bar > .dock-send-pair:first-child, .dock-bar .fmt-bar ~ .dock-send-pair { margin-left: auto; }
+/* A teammate tagged: the agent's chips and the clip are hidden, so Send keeps the right edge itself. */
+.dock-bar > .dock-send-pair[data-tagging] { margin-left: auto; }
 .dock-send-pair > .dock-send, .dock-send-pair .dock-send-later {
   display: inline-flex; align-items: center; height: 32px; margin: 0;
   background: var(--send-fill); color: var(--text); border: 0; cursor: pointer;

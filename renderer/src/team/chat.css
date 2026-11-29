@@ -351,6 +351,10 @@
 
 /* An agent mention inside a sent message: the words, on the app's wash. */
 .chat-at { color: var(--text); background: var(--wash-strong); padding: 0 3px; }
+.chat-at.tag-at { border-radius: var(--radius); }
+/* What you sent a teammate, under the conversation it follows: the 34px two messages stand apart. */
+.thread.tags-sent { margin-top: 34px; }
+.msg.asked-before { margin-bottom: 22px; } /* the gap .thread puts between messages */
 
 /* The agent's answer, under the message that asked for it. */
 .thread-block .chat-agent { margin-top: 20px; }
@@ -373,7 +377,9 @@
   appearance: none; background: none; border: 0; border-radius: var(--radius); cursor: pointer; text-align: left;
   font: inherit; font-size: 13px; color: var(--text-dim);
 }
-.mention-row.cursor { background: var(--bg-selected); color: var(--text); }
+/* The film the app's other dropdowns use (.prio-menu-row): on --pop the selected grey vanished in dark. */
+.mention-row.cursor { background: var(--wash-strong); color: var(--text); }
+.mention-menu.tag-menu { width: 240px; }
 .mention-row .tm-av, .mention-row .agent-face { width: 20px; height: 20px; line-height: 18px; font-size: 8px; }
 .mention-hint { margin-left: auto; font: 11px var(--mono); letter-spacing: .03em; color: var(--text-faint); }
 .mention-row.cursor .mention-hint { color: var(--text-dim); }

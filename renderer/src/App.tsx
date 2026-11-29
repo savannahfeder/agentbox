@@ -38,7 +38,8 @@ import { isTroubleRow, troubleRow } from './trouble-row';
 import { importAnswer, isImportRow, isNotImportedRow, justImported, type ImportChoice } from './import-row';
 import { lookedAtNow, needsYouLit } from './needs-you';
 import { arrivedAt, isUnread, readMoves, seenElsewhere, waitingSince } from './unread';
-import { readWhenTheySeeIt } from './read-what-you-saw';
+import { readWhenTheySeeIt, threadPane } from './read-what-you-saw';
+import { aControlHasTheKeys, scrollTheThread } from './thread-scroll-keys';
 import { Focus } from './components/Focus';
 import { TicketItems } from './components/TicketReference';
 import type { PendingSaid } from './item-thread';
@@ -112,7 +113,7 @@ import { sentLine, sendingLine } from './compose-says';
 import { wearJustMade, type JustMade } from './just-made';
 import { newToDraw, useKeptSet, type Drawn } from './shown-snapshot';
 import { agentOnOrComing, askPutOff, asideBesides, belongsInInbox, belongsInProgress, belongsOnTheRail, byRunningOrder, clipToSentence, closedByThem, commentsWaitOnYou, deferredUntil,heldRowStarts, hiddenUntil, inLaterByThem, inProgressTab, isProposal, notStarted, parkedByAgent, putOffInLater, waitCameBack, replyClearsSchedule, replyKeyWorksIn, rowTitle, statusForReply, stillAsksYou, stoppable, threadsOwedAnAnswer, waitsInLater, waitsThatCanEnd, withdrawReply } from './list-rules';
-import { filedByThePerson, heldForHer, laterHerWordLifts, wordWaits } from '../../shared/answers.mts';
+import { filedByThePerson, heldSinceBefore, laterHerWordLifts, wordWaits } from '../../shared/answers.mts';
 import { agentKey, agentLayout, agentRow, agentRowId, asksSomething, byRecency, choicesArePressed, listed as agentIsListed, onTheRail, putAway, railLine, reachesInbox, progressAfterReply, replyIsSwallowed, replyReaches, whereItRuns } from '../../shared/agents.mts';
 import { focusAtEnd, focusTheReplyBox } from './focus-at-end';
 import { strayLetters } from './stray-letters';
@@ -228,6 +229,7 @@ import { signInAsk, shareSignInStartsOn, SIGN_IN_SKIPPED } from './sign-in-ask';
 import { isNew } from '../../shared/notify-rules.mts';
 import { closedByTheOther, closedOverWords, inMyInbox, isGivenTask, isShared, isTaskRow, heldByAPerson, runnerOf, iSpokeLast } from '../../shared/team-rules.mts';
 import { Face, TeamContext, firstName, teamView } from './team/people';
+import { sendToWords } from './team/reply-tags';
 import { StartTeam } from './team/StartTeam';
 import { sharingNeedsPro } from './team/multiplayer-words';
 import { inboxBadge } from './needs-count';
@@ -256,7 +258,7 @@ import { shippedAtOf, shownToTeam } from '../../shared/thread-cards.mts';
 import { setByPerson, waitChoices as waitChoicesOf, waitWords } from '../../shared/thread-waits.mts';
 import { blockChoices, blockedWords, dayDeadline, dueSaid, lateForMe } from '../../shared/team-tasks.mts';
 import type { ArtifactOpen } from './components/ArtifactView';
-import { fileNewsFor, newestOfFamily, shownName, stillWaiting } from '../../shared/artifact-marks.mts';
+import { callsForYou, fileNewsFor, newestOfFamily, shownName, stillWaiting } from '../../shared/artifact-marks.mts';
 import { commentsToHand, withComments, type HandedComment } from './threads/comments-to-hand';
 import { notesOnThread } from './threads/thread-notes';
 import { helpedWhen, isTheAskOn, teammateThreadsFound } from './threads/teammate-thread';
@@ -1850,7 +1852,7 @@ export default function App() {
   const askedOut = useMemo(() => new Set(items.flatMap((r) => {
     const a = askIGave(r, team?.me ?? null);
     const thread = a ? byId.get(a.thread) : null;
-    return a && askIsOpen(r) && !(thread && heldForHer(thread)) ? [a.thread] : [];
+    return a && askIsOpen(r) && !(thread && heldSinceBefore(thread, r.wrote?.ask?.ts ?? r.createdAt ?? 0)) ? [a.thread] : [];
   })), [items, team?.me, byId]);
   // Threads you handed over that the other person still has: in progress, not done.
   const handedOut = useMemo(() => new Set(items.flatMap((r) => {
@@ -1861,9 +1863,15 @@ export default function App() {
 
   // A comment that asks you by name is news to you (fileNewsFor).
   const myName = team?.byId.get(team.me ?? '')?.name ?? null;
+  // Tagged several times on one thread before answering, it is one row: the newest tag (shared/thread-asks.mts).
+  const olderTags = useMemo(() => {
+    const newest = new Set(newestAskPerThread(items).map((r) => r.id));
+    return new Set(items.filter((r) => askOf(r) && !newest.has(r.id)).map((r) => r.id));
+  }, [items]);
   const inboxCandidates = useMemo(() => items.filter((i) => {
     if (pendingIds.has(i.id)) return false; // action held in the grace window: already sent, as far as the inbox is concerned
-    if (askedOut.has(i.id) && !asking(i)) return false;
+    if (olderTags.has(i.id)) return false;
+    if (askedOut.has(i.id) && !asking(i) && !callsForYou(fileNewsFor(i, team?.me ?? null, { myName }))) return false;
     if (commentsWaitOnYou(i, seenAt[i.id] ?? unreadSince)) return true;
     if (i.linkComments?.length) return true;
     if (fileNewsFor(i, team?.me ?? null, { myName }).length) return true;
@@ -1904,7 +1912,7 @@ export default function App() {
     if (asking(i)) return !askPutOff(i, true, listNow);
     if (shared === true) return i.status !== 'done' && !(hiddenAt(i) > listNow) && !isProposal(i) && !waitsInLater(i, waitingOn(i));
     return belongsInInbox(i, { deliveredThrough, hiddenUntil: hiddenAt(i), now: listNow, asking: asking(i), waitingOn: waitingOn(i), stopped: stalledIds.has(i.id), seen: seenAt[i.id] ?? unreadSince });
-  }), [items, hiddenAt, listNow, pendingIds, teamInbox, liveIds, shippingIds, stalledIds, asking, waitingOn, team, seenAt, myName, askedOut]);
+  }), [items, hiddenAt, listNow, pendingIds, teamInbox, liveIds, shippingIds, stalledIds, asking, waitingOn, team, seenAt, myName, askedOut, olderTags]);
   // A task asked for in a chat answers in that chat: Needs you lists the chat
   // instead (team/answers-in-the-chat.ts), and closing the chat closes them.
   const liftedBy = useRef(new Map<string, WorkItem[]>());
@@ -2043,7 +2051,8 @@ export default function App() {
   const progress = useMemo(() => [
     ...items.filter((i) => {
       if (sentAwayByMe(i, team?.me ?? null)) return false;
-      if (askedOut.has(i.id) && i.status !== 'done') return true;
+      if (olderTags.has(i.id)) return false;
+      if (askedOut.has(i.id) && i.status !== 'done') return !callsForYou(fileNewsFor(i, team?.me ?? null, { myName }));
       if (handedOut.has(i.id)) return true;
       const deferredUntil = dueAt(i);
       if (hiddenAt(i) > listNow && (!liveIds.has(i.id) || inLaterByThem(i, hiddenAt(i), listNow))) return false;
@@ -2079,7 +2088,7 @@ export default function App() {
     // threads/page-rules.ts): a queued row is told by its Status cell, and
     // what you just sent is on top.
   ].sort(byRunningOrder(score)),
-  [items, agentList, agentMode, startingIds, dueAt, hiddenAt, score, listNow, team, teamProgress, liveIds, shippingIds, stalledIds, askedOut, handedOut, asking]);
+  [items, agentList, agentMode, startingIds, dueAt, hiddenAt, score, listNow, team, teamProgress, liveIds, shippingIds, stalledIds, askedOut, handedOut, asking, olderTags]);
 
   // AND THE TAB COUNTS EACH THREAD ONCE: the list, less what Needs you holds,
   // the way `tabState` below has it for the board and `done` for the archive.
@@ -6370,6 +6379,7 @@ export default function App() {
             return i <= 0 ? null : opts[i - 1].n; // above the first → nothing selected
           });
         }
+        else if (!fullScreenDoc && scrollTheThread(document.querySelector<HTMLElement>(threadPane(focused.id)), { key: e.key, shift: e.shiftKey, hasOptions: opts.length > 0, onAControl: aControlHasTheKeys(e.target), repeat: e.repeat })) e.preventDefault();
         else if (e.key === 'Enter') { e.preventDefault(); if (optionSel !== null) pickOption(focused, optionSel); }
         // J/K walk the inbox from inside a task (Superhuman): read one, jump
         // to the next, leave the arrows to scroll the document and options.
@@ -6435,6 +6445,7 @@ export default function App() {
         // The guard above leaves L alone here, since the list behind counts as covered.
         else if ((e.key === 'l' || e.key === 'L') && asked) { e.preventDefault(); openSnooze(asked); }
         else if ((e.key === 'e' || e.key === 'E') && asked) { e.preventDefault(); void markDone(asked); }
+        else if (!fullScreenDoc && scrollTheThread(document.querySelector<HTMLElement>(threadPane(openCard.threadId)), { key: e.key, shift: e.shiftKey, onAControl: aControlHasTheKeys(e.target), repeat: e.repeat })) e.preventDefault();
         return;
       }
       // On the page J and K move the keyboard and open nothing: onto a
@@ -7302,10 +7313,22 @@ export default function App() {
     showToast(out.ok ? `Asked ${first} to ${kind === 'help' ? 'help' : 'review it'}. It waits in In progress until ${first} hands it back.` : out.error ?? 'That did not work.');
     if (out.ok) await refresh();
   };
+  // "@Margaret can you check this?" in a reply: the words go to each person tagged, as the ask Share makes for help.
+  const tagOnThread = async (item: WorkItem, to: readonly GiveTo[], words: string): Promise<boolean> => {
+    const paused = sharingNeedsPro(team?.state);
+    if (paused) { showToast(paused); return false; }
+    const outs = [];
+    for (const p of to) outs.push(await api.teamAsk({ product: item.product, id: item.id, to: p.id, kind: 'help', ...(words ? { note: words } : {}) }));
+    const failed = outs.find((o) => !o.ok);
+    showToast(failed ? failed.error ?? 'That did not work.' : sendToWords(to).replace(/^Send/, 'Sent'));
+    if (outs.some((o) => o.ok)) await refresh();
+    return !failed;
+  };
   const handAskBack = async (task: WorkItem, verdict: 'done' | 'yes' | 'changes', words: string) => {
     const out = await api.teamHandBack({ product: task.product, id: task.id, verdict, ...(words ? { words } : {}) });
     const first = firstName(team?.byId.get(task.ask?.owner ?? '') ?? null) || 'them';
-    showToast(out.ok ? `Handed back to ${first}.` : out.error ?? 'That did not work.');
+    // Answering a tag is a reply to them, and nothing about whose the thread is changes.
+    showToast(out.ok ? (task.ask?.kind === 'help' ? `Sent to ${first}.` : `Handed back to ${first}.`) : out.error ?? 'That did not work.');
     if (out.ok) await refresh();
     return !!out.ok;
   };
@@ -7601,7 +7624,7 @@ export default function App() {
       const project = directSlugs.has(i.product) ? '' : i.productName;
       // A closed ask says how it ended ("Sam took it back"), not what it asked.
       const ended = from && i.ask && i.status === 'done' && team ? taskWords(i, team.products.get(i.product), team.me, (id) => firstName(team.byId.get(id) ?? null), true)?.word ?? null : null;
-      const asks = from && i.ask && i.assignee === team?.me && !ended ? (i.ask.kind === 'help' ? ' asks for help' : ' asks for a review') : '';
+      const asks = from && i.ask && i.assignee === team?.me && !ended ? (i.ask.kind === 'help' ? ' wrote to you' : ' asks for a review') : '';
       const photo = sent && !sent.agent ? team?.byId.get(sent.from)?.avatarUrl : null;
       return { key: `${i.product}/${i.id}`, ...(mate ? { face: faceSeed(mate) } : {}), ...(!from && !mate ? { agent: true, engine: rowEngine(i, engineFacts) } : {}), ...(photo ? { photo } : {}), letter: sent ? initialsOf(team?.byId.get(sent.from)?.name || from || '?') : from ? from.slice(0, 1).toUpperCase() : engineLetter(rowEngine(i, engineFacts)), title: rowTitle(i), from: ended ?? (from ? `${from}${asks}` : null), priority: rowPriorityId(shownPriority(i)), project, at: sentAtOf(i), unread: isUnread(i, seenAt, unreadSince, team?.me ?? null), ...(i.pinned && i.status !== 'done' ? { pinned: true } : {}) };
     },
@@ -8254,6 +8277,7 @@ export default function App() {
                   giveTo={giveToFor(focused)}
                   onGive={(to, note) => { void giveThread(focused, to, note); }}
                   onAsk={team ? (to, kind, note, step) => { void askOnThread(focused, to, kind, note, step); } : undefined}
+                  onTag={team && !focused.ask ? (to, words) => tagOnThread(focused, to, words) : undefined}
                   asksCorner={team && !focused.ask ? <AsksChip item={focused} items={items} now={now} onTakeBack={(task) => { void takeAskBack(task); }} onMessage={(personId) => messageAbout(personId, rowTitle(focused))} /> : null}
                   shippedMark={shippedFor(focused)}
                   onShipped={(on) => { void markShipped(focused, on); }}

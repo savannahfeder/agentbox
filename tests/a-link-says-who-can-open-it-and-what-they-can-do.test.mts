@@ -141,10 +141,12 @@ describe('only the people added', () => {
     await person(tok, 'theo@nw.test', 'edit');
     expect(await canOf(tok, THEO)).toBe('edit');
   });
-  it('lists the people for the owner alone, with the name of each who has an account', async () => {
+  // A name only for someone the owner already shares a team or room with
+  // (tests/a-links-people-list-names-only-people-you-already-know); Theo is neither.
+  it('lists the people for the owner alone, by the email typed', async () => {
     await person(tok, 'new@nowhere.test', 'view');
     const list = await rows(MAYA, `select email, can, name from public.file_link_people_of($1)`, [tok]);
-    expect(list).toEqual([{ email: 'theo@nw.test', can: 'edit', name: 'Theo' }, { email: 'new@nowhere.test', can: 'view', name: null }]);
+    expect(list).toEqual([{ email: 'theo@nw.test', can: 'edit', name: null }, { email: 'new@nowhere.test', can: 'view', name: null }]);
     expect(await rows(THEO, `select * from public.file_link_people_of($1)`, [tok])).toEqual([]);
   });
   it('takes a person off, and then they are out', async () => {

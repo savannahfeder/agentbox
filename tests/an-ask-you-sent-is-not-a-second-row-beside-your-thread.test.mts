@@ -29,7 +29,8 @@ describe('an ask you sent', () => {
   // said "Nothing is running." while his thread was out with Theo. The thread is
   // the row, and it is in progress until it comes back.
   it('leaves your thread itself in In progress while it is out', () => {
-    expect(block('const progress = useMemo(() => [')).toMatch(/if \(askedOut\.has\(i\.id\) && i\.status !== 'done'\) return true;/);
+    // Unless a note on it names you: then it is in Needs you (a-note-that-names-you-reaches-you-while-they-have-the-thread).
+    expect(block('const progress = useMemo(() => [')).toMatch(/if \(askedOut\.has\(i\.id\) && i\.status !== 'done'\) return !callsForYou\(fileNewsFor\(i, team\?\.me \?\? null, \{ myName \}\)\);/);
   });
   it('is kept out of Done', () => {
     expect(block('const done = useMemo(() => {')).toMatch(/!sentAwayByMe\(i, team\?\.me \?\? null\)/);

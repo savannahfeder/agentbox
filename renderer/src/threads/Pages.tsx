@@ -8,6 +8,7 @@
 import { laterTabShown } from '../later-tab';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { LiveMark } from '../components/LiveMark';
+import { ItemsContext } from '../items-context';
 import { createPortal } from 'react-dom';
 import { scrollerOf, useRowDrag } from './row-drag';
 import { chord } from '../this-keyboard';
@@ -150,8 +151,7 @@ export function RunningMark({ cloud = false }: { cloud?: boolean }) {
 /** How many tasks each thread filed are waiting for a yes, by `product/id`
  *  (App.tsx provides it, off `waitingCounts` in ../threads-made). */
 export const WaitingContext = createContext<Map<string, number>>(new Map());
-/** Your rows, so a row that waits on another can name it. */
-export const ItemsContext = createContext<readonly WorkItem[]>([]);
+export { ItemsContext };
 /** Every project, so a cause row can name the ones its threads are in. */
 export const ProductsContext = createContext<readonly Product[]>([]);
 
@@ -812,7 +812,8 @@ export function ThreadCells({ item, product, now, person, tab }: {
   const toldBy = inNeedsYou ? handedBackBy(item as Parameters<typeof handedBackBy>[0], lastAsk) : null;
   const backFrom = toldBy && team?.byId.has(toldBy) ? backWord(nameFirst(toldBy), asksHere.find((a) => !a.open && a.to === toldBy)?.verdict ?? null) : null;
   // Out with someone you asked: say who, not that nothing is running.
-  const askedOut = team && !cell.live && !backFrom ? askedOutWord(allItems ?? [], team.me, item.id, (id) => team.byId.get(id)?.name ?? '', askSeen(team.state.seen)) : null;
+  // In Needs you something needs you (their comment, the agent's answer), and saying who has the ask hid it.
+  const askedOut = team && !cell.live && !backFrom && !inNeedsYou ? askedOutWord(allItems ?? [], team.me, item.id, (id) => team.byId.get(id)?.name ?? '', askSeen(team.state.seen)) : null;
   // Handed on, it did not finish: it says who has it now.
   const handedWord = handedOnWord(item, team ? allItems ?? [] : null, team?.me ?? null);
   const shownWord = wants ?? backFrom ?? askedOut ?? handedWord ?? cellUnderTab(worded.word, tab, { fromPeople: !!waits || peopleWaitOnYou, asks: asksForYourWords(item) });
