@@ -77,6 +77,31 @@ describe('a ship and a private folder older than its repository', () => {
     expect(read(path.join(w.at, 'tests/a-skill.test.mts'))).toBe('fixed\n');
   });
 
+  // On main's macOS run (2026-11-28) the first case above failed once with the
+  // copy's tree updated but its index and refs never handed back. Git 2.47+
+  // starts maintenance in the background after a fetch; its lock in the copy
+  // can vanish while the hand-back reads it, and the hand-back's error is
+  // swallowed. This git stands in for that maintenance by leaving its lock.
+  it('starts no maintenance in its copy, so the hand-back reads a git folder nothing else writes', () => {
+    const w = world();
+    w.fixedUpstream();
+    const bin = path.join(path.dirname(w.folder), 'bin');
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    put(path.join(bin, 'git'), [
+      '#!/bin/sh',
+      `"${real}" "$@"; s=$?`,
+      'case " $* " in *" maintenance.auto=false "*) exit $s;; esac',
+      'd=; f=; for a in "$@"; do case "$a" in --git-dir=*) d="${a#--git-dir=}";; fetch) f=1;; esac; done',
+      '[ -n "$d" ] && [ -n "$f" ] && : > "$d/objects/maintenance.lock"',
+      'exit $s',
+    ].join('\n'));
+    fs.chmodSync(path.join(bin, 'git'), 0o755);
+    const r = pushPrivateFolder(w.folder, { message: 'x', env: { ...env, PATH: `${bin}:${process.env.PATH}` } });
+    expect(r).toMatchObject({ pushed: false, caughtUp: 1 });
+    expect(fs.existsSync(path.join(w.at, '.git/objects/maintenance.lock'))).toBe(false);
+    expect(git(w.at, 'status', '--porcelain')).toBe('');
+  });
+
   it('changes nothing when the repository cannot be reached', () => {
     const w = world();
     git(w.at, 'remote', 'set-url', 'origin', '/nowhere/at/all.git');

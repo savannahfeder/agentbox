@@ -130,7 +130,8 @@ function pushFrom(copy, { at, rel, gate, env, message, signIn }) {
   const quiet = { ...env, GIT_TERMINAL_PROMPT: '0' };
   const git = (args, timeout = LOCAL_MS) => {
     const opts = { cwd: at, encoding: 'utf8', env: quiet, timeout, killSignal: 'SIGKILL' };
-    const line = ['-c', `core.hooksPath=${gate}`, `--git-dir=${copy}`, `--work-tree=${at}`, ...args];
+    // Maintenance git starts in the background would still be writing the copy while handBack reads it.
+    const line = ['-c', `core.hooksPath=${gate}`, '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', `--git-dir=${copy}`, `--work-tree=${at}`, ...args];
     const r = signIn && (args[0] === 'fetch' || args[0] === 'push') ? signIn(line, { ...opts, pushing: args[0] === 'push' }) : spawnSync('git', line, opts);
     // A warning on stderr is not an answer: `answer` is what decides, `out` is what a refusal quotes.
     return { ok: r.status === 0, answer: `${r.stdout ?? ''}`.trim(), out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim() };
