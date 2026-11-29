@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
+import { isThePublicRepository, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
 
 const scriptUrl = new URL('../scripts/deploy.mjs', import.meta.url);
 const source = fs.readFileSync(scriptUrl, 'utf8')
@@ -26,7 +26,7 @@ function deploy({ signedIn = false, expireDuringBuild = false, buildOk = true,
   const failed = { status: 1, stdout: '', stderr: 'failed' };
   let exitCode = 0;
   const context = {
-    path, os, fileURLToPath, nextVersion, serverConfig, whatIsLive, withVersion,
+    path, os, fileURLToPath, isThePublicRepository, nextVersion, serverConfig, whatIsLive, withVersion,
     RELEASE_REPO: 'example/releases',
     fs: {
       existsSync: () => true,
@@ -41,6 +41,7 @@ function deploy({ signedIn = false, expireDuringBuild = false, buildOk = true,
     execFileSync: () => JSON.stringify({ version: '1.0.0' }),
     spawnSync(command, args, options) {
       calls.push({ command, args, options });
+      if (command === 'git' && args[0] === 'remote') return ok('https://github.com/savannahfeder/agentbox.git');
       if (command === 'git' && args[0] === 'rev-parse') return ok('a'.repeat(40));
       if (command === 'npm' && args[0] === 'view') return ok(args[2] === 'versions' ? '[]' : published ? '1.0.0' : '0.9.0');
       if (command === 'npm' && args[0] === 'whoami') return signedIn ? ok('publisher') : failed;

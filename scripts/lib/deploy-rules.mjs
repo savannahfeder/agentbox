@@ -12,6 +12,17 @@ function compare(a, b) {
 }
 
 /**
+ * Whether a folder's origin is Agentbox's public repository, the only code a
+ * release may carry. A private copy of this repository has this same script,
+ * and every other check passes there because they compare the folder with its
+ * own origin.
+ */
+export function isThePublicRepository(originUrl) {
+  const m = /^(?:[a-z+]+:\/\/)?(?:[^@/\s]+@)?github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(String(originUrl ?? '').trim());
+  return Boolean(m) && m[1].toLowerCase() === 'savannahfeder' && m[2].toLowerCase() === 'agentbox';
+}
+
+/**
  * The version to put out: main's own number when it is newer than everything
  * already on npm or the download page, otherwise the patch after the newest.
  * Main's package.json can then lag behind what is out, and that is fine: the
