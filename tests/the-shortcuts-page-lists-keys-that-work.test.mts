@@ -346,7 +346,9 @@ describe('the page stays a page and not a wall', () => {
     // 25 since 2026-10-16, for C, the cloud on or off, which she asked to see
     // here ("it's good, naturally, to have it in the keyboard shortcuts").
     // 31: the seven Go to pairs, and ⌘\ for the sidebar, which landed beside them.
-    expect(SHORTCUTS.reduce((n, g) => n + g.keys.length, 0)).toBeLessThanOrEqual(31);
+    // 32: Space to scroll a thread (w-5e1f79a14f), kept on the page by her pick
+    // of "Ship it" over "Ship it without the Shortcuts page row".
+    expect(SHORTCUTS.reduce((n, g) => n + g.keys.length, 0)).toBeLessThanOrEqual(32);
   });
 
   it('groups by when the keys work, not by which handler runs them', () => {
