@@ -2,10 +2,10 @@
 // file-derived store, and a supervisor of headless sessions.
 
 import { app, BrowserWindow, Menu, Notification, clipboard, crashReporter, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, screen as electronScreen, shell, session, safeStorage, systemPreferences } from 'electron';
-import { WEBSITE_PARTITION } from '../shared/websites.mts';
-import { isAppWindow, onlyTheAppsOwnPagesAsk, websitesAskForLittle } from './page-permissions.mts';
 import './no-default-menu.mts';
 import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from 'electron';
+import { WEBSITE_PARTITION } from '../shared/websites.mts';
+import { isAppWindow, onlyTheAppsOwnPagesAsk, websitesAskForLittle } from './page-permissions.mts';
 import * as workItemsDisk from './store/work-items.mts';
 import { createTeamService, teamStateFile } from './team/index.mts';
 import type { TeamSession } from './team/index.mts';
