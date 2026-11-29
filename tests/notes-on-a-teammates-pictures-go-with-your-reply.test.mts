@@ -135,7 +135,7 @@ describe('the page and the viewer', () => {
   // it sent a review result of its own. Back on 2026-11-23 (w-9767199d02): the hand-back now names the
   // files you approved, and without Approve a reviewer could only write "B is the one I'm approving".
   it('offers Approve on a picture while a review is open, since the hand-back names it', () => {
-    expect(viewer).toContain('{offers.approve && <button');
+    expect(viewer).toContain('{offers.approve && (mineApproved');
     expect(viewer).not.toContain('offers.approve && !withYourReply');
   });
 

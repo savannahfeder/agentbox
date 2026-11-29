@@ -233,8 +233,8 @@ export function notesToSendTheAgentAnywhere(marks: FileMarks, families: Readonly
   return { ids, elsewhere, elsewhereKind: allPictures ? 'picture' : 'file' };
 }
 
-/** Send all sits beside Approve, off the page being read; a film or a picture keeps its bar under the stage. */
-export const sendAllBesideTheNotes = (kind: string | null): boolean => kind !== 'film' && kind !== 'image';
+/** Send all sits beside Approve, off the page or picture being read; a film keeps its bar under the stage. */
+export const sendAllBesideTheNotes = (kind: string | null): boolean => kind !== 'film';
 
 /** The bar under the file: how many comments wait, and how many of them are on another file. */
 export function unsentWords(total: number, elsewhere: number, kind: 'picture' | 'file'): string {
@@ -286,17 +286,18 @@ export function noteSendWords(p: Parameters<typeof whereANoteGoes>[0] & { nameOf
   return 'Comment';
 }
 
-export type NoteBoxKey = 'note' | 'note and send' | 'send waiting' | 'leave';
+export type NoteBoxKey = 'note' | 'note and send' | 'send waiting' | 'approve' | 'leave';
 
 /**
  * A key in a note box. Enter keeps the note for Send; ⌘↵ keeps it and sends it
- * now, and with an empty box sends what is waiting.
+ * now, and with an empty box sends what is waiting, or approves the file when
+ * nothing is.
  */
-export function noteBoxKey({ key, chord, shift, composing, typed, waiting }: {
-  key: string; chord: boolean; shift: boolean; composing: boolean; typed: boolean; waiting: number;
+export function noteBoxKey({ key, chord, shift, composing, typed, waiting, approve = false }: {
+  key: string; chord: boolean; shift: boolean; composing: boolean; typed: boolean; waiting: number; approve?: boolean;
 }): NoteBoxKey {
   if (key !== 'Enter' || composing) return 'leave';
-  if (chord) return typed ? 'note and send' : waiting ? 'send waiting' : 'note';
+  if (chord) return typed ? 'note and send' : waiting ? 'send waiting' : approve ? 'approve' : 'note';
   return shift ? 'leave' : 'note';
 }
 
