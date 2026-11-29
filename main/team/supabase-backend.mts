@@ -401,10 +401,10 @@ export function supabaseBackend(client: SupabaseClient) {
 
     // YOUR CARDS: one per thread worth showing the team (shared/thread-cards.mts).
     // The ones in `changed` are upserted whole (all of them without it), and
-    // any card of yours the Mac no longer lists is removed, so a thread made
-    // private or finished yesterday leaves the board. A card not marked
+    // the ones in `gone` are removed, so a thread made private or finished
+    // yesterday leaves the board. A card not marked
     // visible never goes up at all, whatever the Mac handed over.
-    async putCards(teamId: string, all: CardToPut[], changed?: ReadonlySet<string>) {
+    async putCards(teamId: string, all: CardToPut[], changed?: ReadonlySet<string>, gone: readonly string[] = []) {
       const me = await myId();
       const cards = all.filter((c) => c.visible === true);
       const writing = changed ? cards.filter((c) => changed.has(c.threadId)) : cards;
@@ -430,9 +430,9 @@ export function supabaseBackend(client: SupabaseClient) {
         if (['PGRST204', '42703'].includes(res.error?.code as string)) res = await put(rows.map(({ shipped_at: _, task: __, ...r }) => r));
         must(res, 'sharing your threads with the team');
       }
-      let stale = client.from('thread_cards').delete().eq('person_id', me);
-      if (cards.length) stale = stale.not('thread_id', 'in', `(${cards.map((c) => `"${c.threadId}"`).join(',')})`);
-      must(await stale, 'clearing threads the team no longer needs to see');
+      const listed = new Set(cards.map((c) => c.threadId));
+      const drop = gone.filter((id) => !listed.has(id));
+      if (drop.length) must(await client.from('thread_cards').delete().eq('person_id', me).in('thread_id', drop), 'clearing threads the team no longer needs to see');
     },
 
     async listCards() {
@@ -810,6 +810,16 @@ export function supabaseBackend(client: SupabaseClient) {
       const me = await myId();
       const rows = must<{ owner: string; device: string; name: string; settings: unknown; updated_at: string }[] | null>(await client.from('phone_settings').select('owner,device,name,settings,updated_at').order('updated_at', { ascending: false }), 'reading your computer\'s settings');
       return (rows ?? []).filter((r) => r.owner === me).map((r) => ({ owner: r.owner, device: r.device, name: r.name, settings: r.settings, updatedAt: Date.parse(r.updated_at) }));
+    },
+    // What her agents saved to memory (20261128000000_agent_memories_follow_the_account.sql).
+    async memories() {
+      const me = await myId();
+      const rows = await everyRow<{ project: string; name: string; body: string | null; updated_at: string }>((from, to) => client.from('agent_memories').select('project,name,body,updated_at').eq('owner', me).order('project').order('name').range(from, to), 'reading what your agents saved to memory');
+      return rows.map((r) => ({ project: r.project, name: r.name, body: r.body, at: Date.parse(r.updated_at) }));
+    },
+    async putMemories(rows: { project: string; name: string; body: string | null }[]) {
+      await myId();
+      if (rows.length) must(await client.from('agent_memories').upsert(rows.map((r) => ({ project: r.project, name: r.name, body: r.body })), { onConflict: 'owner,project,name' }), 'saving what your agents learned to your account');
     },
     // The phones her alerts go to (20261025000000_push_devices.sql). The phone writes its own row; this is for tests.
     async putPushDevice({ token, platform, appVersion = null }: { token: string; platform: string; appVersion?: string | null }) {
