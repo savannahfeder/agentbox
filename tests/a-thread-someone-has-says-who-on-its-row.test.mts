@@ -17,20 +17,27 @@ const nameOf = (id: string) => (id === 'theo' ? 'Theo Okafor' : 'Lena Fischer');
 describe('the word for a thread out with someone you asked', () => {
   it('names them and what they are doing', () => {
     expect(askedOutWord([ask({})] as never, 'sam', 'w-1', nameOf)).toBe('Theo is reviewing');
-    expect(askedOutWord([ask({ ask: { kind: 'help', owner: 'sam', thread: 'w-1', product: 'api' } })] as never, 'sam', 'w-1', nameOf)).toBe('Theo is helping');
+    // A help ask is what tagging someone makes, and the thread stays yours (w-d4fd997910).
+    expect(askedOutWord([ask({ ask: { kind: 'help', owner: 'sam', thread: 'w-1', product: 'api' } })] as never, 'sam', 'w-1', nameOf)).toBe('Waiting on Theo');
   });
   // Round eleven: the board said "Theo is reviewing" while his own page said
   // "Review · Not opened"; Sam could not tell whether Theo had seen it.
   it('says it is asked, not being done, until they open it', () => {
     const seen = (at: number) => () => at;
     expect(askedOutWord([ask({})] as never, 'sam', 'w-1', nameOf, seen(0))).toBe('Asked Theo for a review');
-    expect(askedOutWord([ask({ ask: { kind: 'help', owner: 'sam', thread: 'w-1', product: 'api' } })] as never, 'sam', 'w-1', nameOf, seen(4))).toBe('Asked Theo for help');
+    expect(askedOutWord([ask({ ask: { kind: 'help', owner: 'sam', thread: 'w-1', product: 'api' } })] as never, 'sam', 'w-1', nameOf, seen(4))).toBe('Waiting on Theo');
     expect(askedOutWord([ask({})] as never, 'sam', 'w-1', nameOf, seen(5))).toBe('Theo is reviewing');
     expect(askedOutWord([ask({})] as never, 'sam', 'w-1', nameOf, seen(9))).toBe('Theo is reviewing');
   });
   it('says nothing once it is handed back, or on another thread', () => {
     expect(askedOutWord([ask({ verdict: 'yes', status: 'done' })] as never, 'sam', 'w-1', nameOf)).toBeNull();
     expect(askedOutWord([ask({})] as never, 'sam', 'w-2', nameOf)).toBeNull();
+  });
+  // Round two of the team testers (w-d4fd997910): "The thread remains in Needs you with Waiting on Priya as its
+  // status. The row shows her earlier comment and gives no indication of what I need to do now."
+  it('gives way in Needs you to what needs you', () => {
+    const pages = fs.readFileSync(new URL('../renderer/src/threads/Pages.tsx', import.meta.url), 'utf8');
+    expect(pages).toMatch(/const askedOut = team && !cell\.live && !backFrom && !inNeedsYou \? askedOutWord\(/);
   });
   it('is what the row and the board card say', () => {
     const pages = fs.readFileSync(new URL('../renderer/src/threads/Pages.tsx', import.meta.url), 'utf8');

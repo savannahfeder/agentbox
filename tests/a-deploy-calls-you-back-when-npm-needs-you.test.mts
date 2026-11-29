@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
+import { isThePublicRepository, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
 
 const scriptUrl = new URL('../scripts/deploy.mjs', import.meta.url);
 const source = fs.readFileSync(scriptUrl, 'utf8')
@@ -30,7 +30,7 @@ function deploy({ publishes = [true], enter = [true, true, true], platform = 'da
   const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
   let exitCode = 0;
   const context = {
-    path, os, fileURLToPath, nextVersion, serverConfig, whatIsLive, withVersion,
+    path, os, fileURLToPath, isThePublicRepository, nextVersion, serverConfig, whatIsLive, withVersion,
     RELEASE_REPO: 'example/releases',
     fs: {
       existsSync: () => true,
@@ -48,6 +48,7 @@ function deploy({ publishes = [true], enter = [true, true, true], platform = 'da
     execFileSync: () => JSON.stringify({ version: '1.0.0' }),
     spawnSync(command: string, args: string[]) {
       calls.push({ command, args });
+      if (command === 'git' && args[0] === 'remote') return ok('https://github.com/savannahfeder/agentbox.git');
       if (command === 'git' && args[0] === 'rev-parse') return ok('a'.repeat(40));
       if (command === 'git' && args[0] === 'ls-remote') return ok(npmOnly ? `${'c'.repeat(40)}\trefs/tags/v1.0.0` : '');
       if (command === 'git' && args[0] === 'log') return ok('The newest change on main');

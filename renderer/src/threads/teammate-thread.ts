@@ -14,7 +14,7 @@ export function shownOnTheirThread(events: readonly AgentEvent[], { me, helping,
   return events.map((e) => {
     if (e.kind || !me) return e;
     // The owner's copy wrote "You asked" for its owner; here the reader is someone else.
-    if (e.says === 'hand-back') return e.asked && owner ? { ...e, asked: e.asked.replace(/^You asked: /, `${owner} asked: `) } : e;
+    if (e.says === 'hand-back') return e.asked && owner ? { ...e, asked: e.asked.replace(/(^|\n\n)You asked: /g, `$1${owner} asked: `) } : e;
     if (isHandBack(e.text)) return { ...e, text: handBackReadBy(e.text ?? '', e.fromId === me ? 'helper' : 'other', owner) };
     if (e.fromId === me && !isHandBack(e.text)) {
       const { from: _from, fromId: _fromId, ...rest } = e;
@@ -58,6 +58,14 @@ export function aroundTheAnswer<E extends { at: number }>(events: readonly E[], 
   const rest = events.filter((e) => e !== answer);
   if (answerAt == null) return { before: rest, after: [] };
   return { before: rest.filter((e) => e.at <= answerAt), after: rest.filter((e) => e.at > answerAt) };
+}
+
+const plain = (s: string | null | undefined): string => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** The thread without its opening message when that only says the title again, which the page already shows. */
+export function withoutTitleEcho<E extends { kind?: string; text?: string }>(events: readonly E[], title: string): E[] {
+  const first = events.findIndex((e) => !e.kind);
+  return first >= 0 && plain(title) && plain(events[first].text) === plain(title) ? events.filter((_, i) => i !== first) : [...events];
 }
 
 /**

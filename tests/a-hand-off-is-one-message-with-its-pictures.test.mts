@@ -59,7 +59,7 @@ describe('a hand-off from a teammate', () => {
   it('sets the teammate\'s words under their name, apart from what their agent did', () => {
     const bar = fs.readFileSync(new URL('../renderer/src/team/AskBar.tsx', import.meta.url), 'utf8');
     const css = fs.readFileSync(new URL('../renderer/src/team/asks.css', import.meta.url), 'utf8');
-    expect(bar).toMatch(/<div className="ask-bar-said">\s*<div className="ask-bar-head">[\s\S]*?<p className="ask-bar-note">\{ask\.note\}<\/p>[\s\S]*?<\/div>\}\s*\{children\}/);
+    expect(bar).toMatch(/<div className="ask-bar-said">\s*<div className="ask-bar-head">[\s\S]*?<p className="ask-bar-note">\{withTagChips\(ask\.note, team\)\}<\/p>[\s\S]*?<\/div>\}\s*\{children\}/);
     expect(draw()).toMatch(/^<div class="handoff-what">/);
     expect(css).toMatch(/\.ask-bar-said \{[^}]*gap: 6px/);
     expect(css).toMatch(/\.handoff-what \{[^}]*border-top: 1px solid var\(--line\)/);

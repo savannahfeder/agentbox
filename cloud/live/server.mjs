@@ -19,15 +19,20 @@ const TEAM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
  * Who a hosted relay lets in: a socket whose sign-in (`?t=`) the team cloud
- * knows, belonging to someone on the team the room's id starts with. Any
- * failure, or no answer inside `deadlineMs`, is a no.
+ * knows, belonging to someone on the team the room's id starts with. A room
+ * that names its project (`<team>.<project>.<file>`) also needs the database to
+ * show that person the project, and its answer says whether they made it, which
+ * is who the room keeps the file with. Any failure, or no answer inside
+ * `deadlineMs`, is a no.
  */
 export function supabaseAllow({ url, anonKey, fetchImpl = fetch, deadlineMs = 8000 }) {
   const base = String(url).replace(/\/+$/, '');
   return async (req, roomId) => {
     const token = new URL(req.url ?? '', 'http://relay').searchParams.get('t');
-    const team = String(roomId).split('.')[0];
-    if (!token || !TEAM_ID.test(team)) return false;
+    const parts = String(roomId).split('.');
+    const team = parts[0];
+    const project = parts.length === 3 ? parts[1] : null;
+    if (!token || !TEAM_ID.test(team) || (parts.length === 3 && !TEAM_ID.test(project)) || parts.length > 3) return false;
     const headers = { apikey: anonKey, authorization: `Bearer ${token}` };
     try {
       const who = await fetchImpl(`${base}/auth/v1/user`, { headers, signal: AbortSignal.timeout(deadlineMs) });
@@ -37,7 +42,14 @@ export function supabaseAllow({ url, anonKey, fetchImpl = fetch, deadlineMs = 80
       const member = await fetchImpl(`${base}/rest/v1/team_members?select=person_id&team_id=eq.${team}&person_id=eq.${encodeURIComponent(id)}`, { headers, signal: AbortSignal.timeout(deadlineMs) });
       if (!member.ok) return false;
       const rows = await member.json();
-      return Array.isArray(rows) && rows.length > 0;
+      if (!Array.isArray(rows) || !rows.length) return false;
+      if (!project) return true;
+      // The person's own sign-in asks, so the database's rule on who sees a project answers.
+      const seen = await fetchImpl(`${base}/rest/v1/projects?select=created_by&id=eq.${project}&team_id=eq.${team}`, { headers, signal: AbortSignal.timeout(deadlineMs) });
+      if (!seen.ok) return false;
+      const found = await seen.json();
+      if (!Array.isArray(found) || !found.length) return false;
+      return { owner: found[0].created_by === id };
     } catch {
       return false;
     }
@@ -69,7 +81,7 @@ export function attachLiveRooms(server, { tickMs = 40, allow = null } = {}) {
     }
     if (!ok) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const seat = roomFor(roomId).join({ send: (bytes) => ws.send(bytes), close: () => ws.close() });
+      const seat = roomFor(roomId).join({ send: (bytes) => ws.send(bytes), close: () => ws.close() }, typeof ok === 'object' ? ok : {});
       ws.on('message', (data) => seat.receive(data));
       ws.on('close', () => seat.leave());
       ws.on('error', () => ws.close());

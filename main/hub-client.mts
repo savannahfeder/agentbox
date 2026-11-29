@@ -12,6 +12,7 @@ import { tintWindowButtons, windowFrame } from './window-buttons.mts';
 import { installNotifier } from './notify.mts';
 import { mayOpenOutside, sameHub } from './hub-rules.mts';
 import { openInBrowser } from './open-in-browser.mts';
+import { isAppWindow, onlyTheAppsOwnPagesAsk } from './page-permissions.mts';
 import { NAME } from '../shared/product-name.mjs';
 import type { HubAddress } from './hub-address.mts';
 
@@ -49,6 +50,7 @@ export function startHubClient(hub: HubAddress): void {
       webPreferences: { preload: path.join(here, 'hub-client-preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
     const { webContents } = window;
+    onlyTheAppsOwnPagesAsk(webContents.session, isAppWindow);
     webContents.setWindowOpenHandler(({ url }) => {
       if (mayOpenOutside(url)) void openInBrowser(url, { shell });
       return { action: 'deny' };

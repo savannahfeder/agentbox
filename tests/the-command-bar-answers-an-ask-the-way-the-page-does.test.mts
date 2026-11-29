@@ -17,14 +17,13 @@ import { TeammateThread } from '../renderer/src/threads/TeammateThread.tsx';
 
 const type = (query: string, rows: ReturnType<typeof threadCommands>) => rows.filter((r) => matchesQuery(query, r)).map((r) => r.id);
 
+// A help ask is what tagging someone makes, and is answered the same way since
+// w-d4fd997910: the box starts with "@Sam", and a reply that keeps it goes to Sam.
 describe('on a help ask', () => {
-  const rows = threadCommands({ answers: askAnswers('help', 'Sam') });
-  it('offers Hand back to Sam', () => {
-    expect(rows.map((r) => r.label)).toEqual(['Hand back to Sam']);
-    expect(rows[0].does).toEqual({ act: 'hand-back', verdict: 'done' });
-  });
-  it('is found by the words for it', () => {
-    for (const q of ['hand back', 'back', 'return', 'sam', 'done']) expect(type(q, rows), q).toEqual(['answer-done']);
+  it('offers no fixed answer, as the page has none', () => {
+    expect(askAnswers('help', 'Sam')).toEqual([]);
+    expect(threadCommands({ answers: askAnswers('help', 'Sam') }).filter((r) => r.id.startsWith('answer-'))).toEqual([]);
+    expect(type('hand back', threadCommands({ answers: askAnswers('help', 'Sam') }))).toEqual([]);
   });
 });
 
