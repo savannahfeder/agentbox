@@ -16,7 +16,7 @@ const lines = [
 
 it('keeps the command but excludes the automatic saved diff from activity', () => {
   const session = trace(`10:00:01  [Bash] echo $PATH\n10:00:02  [Write] ${saved}\n`);
-  expect(runNodes(session).map(n => n.verb)).toEqual(['ran']);
+  expect(runNodes(session).map(n => [n.verb, n.full])).toEqual([['ran a command', 'echo $PATH']]);
   expect(filesFromRuns([session], ['/docs'])).toEqual(['runs/w-test/the-change-it-made.change']);
 });
 

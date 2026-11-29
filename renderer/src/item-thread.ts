@@ -154,13 +154,15 @@ function workLine(at: number, name: string, hint: string): AgentWork {
   // shape it was not taught, and the line is then the command it always was:
   // a guessed verb cannot be checked against anything on the screen.
   const plain = name === 'Bash' ? commandWork(hint) : null;
+  // A command with no plain words says so, and the command stays one press behind it.
+  const unread = name === 'Bash' && !plain && !!plainCommand(hint);
   const subject = plain ? plain.subject
     : ROW_ID.test(hint.trim()) ? ''
-      : name === 'Bash' ? plainCommand(hint) : shortPath(hint);
+      : unread ? '' : shortPath(hint);
   return {
     kind: 'work',
     at,
-    verb: plain ? plain.verb : workVerb(name),
+    verb: plain ? plain.verb : unread ? 'ran a command' : workVerb(name),
     subject,
     // THE FILE IT CHANGED, whole, which is what the thread turns into a chip
     // into the code. The trace writes one argument per line and for an edit
@@ -172,7 +174,7 @@ function workLine(at: number, name: string, hint: string): AgentWork {
     // A LINE PUT IN WORDS ALWAYS CARRIES IT, even when the words name nothing
     // ("Checked what changed"), because the words are the only thing left on
     // screen and the command has to stay one press behind them.
-    ...(plain || (subject && subject !== hint.trim()) ? { full: hint.trim() } : {}),
+    ...(plain || unread || (subject && subject !== hint.trim()) ? { full: hint.trim() } : {}),
     output: '',
     lines: 0,
     failed: false,
