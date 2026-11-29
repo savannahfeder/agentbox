@@ -227,7 +227,11 @@ export function createBroker({ connections, storeRoot, socketPath, proxyFile, ru
       server = net.createServer(serveSocket);
       return new Promise((resolve, reject) => {
         server!.once('error', reject);
-        server!.listen(socketPath, () => { fs.chmodSync(socketPath, 0o600); resolve(); });
+        server!.listen(socketPath, () => {
+          // Thrown here, outside the promise, a vanished folder was an uncaught exception.
+          try { fs.chmodSync(socketPath, 0o600); } catch (err) { server!.close(); reject(err); return; }
+          resolve();
+        });
       });
     },
 

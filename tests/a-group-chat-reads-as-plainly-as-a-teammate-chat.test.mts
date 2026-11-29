@@ -96,8 +96,10 @@ describe('searching Chats', () => {
   });
   it('G reaches the box on an AI teammate’s chat too', () => {
     const app = read('../renderer/src/App.tsx');
-    const mates = app.slice(app.indexOf('if (teammatesShown && e.key'), app.indexOf('if (connectionsShown && e.key'));
-    expect(mates).toMatch(/e\.key === 'g' \|\| e\.key === 'G'[\s\S]{0,120}\.cx-search input/);
+    // G on its own, once no letter naming a page followed it (w-e3ad11d8e3).
+    const g = app.slice(app.indexOf('const goMeans = goToKey('), app.indexOf("if (typeof goMeans === 'object')"));
+    expect(g).toContain("const box = teammatesShown ? document.querySelector<HTMLInputElement>('.cx-search input') : null;");
+    expect(g).toContain('const alone = box ? () => box.focus()');
   });
 });
 

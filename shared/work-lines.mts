@@ -169,7 +169,8 @@ const BOOKKEEPING = new Set([
 export function isBookkeeping(name: string | null | undefined): boolean {
   const n = String(name ?? '').trim();
   if (!n) return false;
-  if (n === 'ToolSearch') return true;
+  // The to-do list is drawn as itself under the working line, never as a step.
+  if (n === 'ToolSearch' || n === 'TodoWrite') return true;
   return BOOKKEEPING.has(n.startsWith('mcp__') ? n.slice(n.lastIndexOf('__') + 2) : n);
 }
 
@@ -293,6 +294,8 @@ function stageWords(stage: string, cwd: Where, home: Where): StageWords | 'noise
   if (!words.length) return 'noise';
   const head = unquote(words[0]);
   const rest = words.slice(1);
+  // Loading settings before the real command (`export $(grep -v '^#' .env | xargs)`).
+  if (head === 'export') return 'noise';
   if (NOISE.has(head)) {
     // `echo something > a file` writes a file, so it is not noise.
     const args = argumentsOf(rest);
@@ -319,11 +322,10 @@ function stageWords(stage: string, cwd: Where, home: Where): StageWords | 'noise
     if (args === null) return null;
     // `python3 - <<'PY'` has no file name. `plainCommand` put the script's
     // first line after the ellipsis, and that line tells these apart.
-    if (stage.includes('…')) {
-      const first = stage.slice(stage.lastIndexOf('…') + 1).trim();
-      return { ...SCRIPT, names: first ? [first] : [] };
-    }
-    const file = args.find(looksLikeAFile);
+    // A script written inline is code, not a name: the line says only that a script ran.
+    const scriptFile = (token: string) => /^[\w.~@/-]+$/.test(token) && looksLikeAFile(token);
+    if (stage.includes('…')) return { ...SCRIPT, names: [] };
+    const file = args.find(scriptFile);
     return { ...SCRIPT, names: file ? [lastSegment(file)] : [] };
   }
   if (TEST_RUNNERS.has(head)) return testWords(rest);
@@ -333,10 +335,19 @@ function stageWords(stage: string, cwd: Where, home: Where): StageWords | 'noise
   if (!family) return null;
   const args = argumentsOf(rest, family.skip);
   if (args === null) return null;
-  return { ...family, names: namesFor(family, args, cwd, home) };
+  const names = namesFor(family, args, cwd, home);
+  // A pattern full of symbols is code; the search is said without it.
+  if (family.take === 'first' && names[0] && !PLAIN_PATTERN.test(names[0])) return { ...SEARCHED_FILES, names: [] };
+  return { ...family, names };
 }
 
+export const PLAIN_PATTERN = /^[\w .,'@/-]+$/;
+const SEARCHED_FILES = { verb: 'searched the files', doing: 'Searching the files' };
+
 const URL_LIKE = /^(?:https?:\/\/|www\.|localhost|127\.0\.0\.1)/;
+const siteOf = (url: string) => {
+  try { return new URL(/^https?:\/\//.test(url) ? url : `http://${url}`).host || url; } catch { return url; }
+};
 
 function namesFor(family: Family, args: string[], cwd: Where, home: Where): string[] {
   if (family.take === 'first') return args.slice(0, 1);
@@ -344,7 +355,8 @@ function namesFor(family: Family, args: string[], cwd: Where, home: Where): stri
   // `curl -s -o /dev/null -w '%{http_code}' <url>`.
   if (family.take === 'url') {
     const url = args.find((a) => URL_LIKE.test(a));
-    return url ? [url] : args.slice(0, 1);
+    // The site is what a reader recognises; the whole address is one press away.
+    return url ? [siteOf(url)] : args.slice(0, 1);
   }
   if (family.take === 'named') {
     const named = args.find((a) => /[*?]/.test(a));

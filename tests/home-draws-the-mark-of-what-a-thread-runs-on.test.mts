@@ -6,6 +6,9 @@
 // browser and reading which mark each row's face slot holds, and its size.
 // The first cut left the tile see-through, so the light sky tinted it cream
 // where the Inbox draws the approved white tile; its colour is read too.
+// That fix gave dark mode the dark sky's near-black page colour, a solid black
+// block on the see-through card, so dark mode is read separately. A 6% white
+// wash after that read as grey; the dark tile is clear now.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
@@ -49,11 +52,11 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); });
 
-async function look({ theme = 'dark' } = {}) {
+async function look({ theme = 'dark', sky = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1425, height: 884 } });
   page.setDefaultTimeout(5_000);
   await page.route('http://home.test/**', (r) => r.fulfill({ contentType: 'text/html',
-    body: `<html data-theme="${theme}"><style>${css}</style><div id="root" style="height:884px"></div></html>` }));
+    body: `<html data-theme="${theme}"${sky ? ' data-skin="ember-grid" data-sky-dark' : ''}><style>${css}</style><div id="root" style="height:884px"></div></html>` }));
   await page.goto('http://home.test/');
   await page.addScriptTag({ content: 'window.zero = new Proxy({}, { get: () => () => Promise.resolve([]) });' });
   await page.addScriptTag({ content: bundle });
@@ -83,10 +86,15 @@ describe.skipIf(!browserAvailable)('Home draws the mark of what an agent thread 
   it("draws Codex's mark on a Codex thread", async () => {
     expect((await look()).needs[1]).toMatchObject({ mark: 'codex', eyes: false, size: 28 });
   }, 30_000);
-  for (const theme of ['light', 'dark']) {
-    it(`sits the mark on the Inbox's solid tile with a faint ring, not on the see-through sky (${theme})`, async () => {
-      const m = await look({ theme });
-      expect(m.tile.background).toBe(m.surface);
+  it("sits the mark on the Inbox's solid white tile with a faint ring in light mode, not on the see-through sky", async () => {
+    const m = await look({ theme: 'light' });
+    expect(m.tile.background).toBe(m.surface);
+    expect(m.tile.ring).toMatch(/color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0\.08\)/);
+  }, 30_000);
+  for (const sky of [false, true]) {
+    it(`in dark mode the tile is clear with a faint ring, neither a dark block nor a grey one${sky ? ' (dark sky)' : ''}`, async () => {
+      const m = await look({ theme: 'dark', sky });
+      expect(m.tile.background).toBe('rgba(0, 0, 0, 0)');
       expect(m.tile.ring).toMatch(/color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0\.08\)/);
     }, 30_000);
   }

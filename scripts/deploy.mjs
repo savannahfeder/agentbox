@@ -29,7 +29,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion } from './lib/deploy-rules.mjs';
+import { isThePublicRepository, leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion } from './lib/deploy-rules.mjs';
 import { RELEASE_REPO } from './lib/live-download.mjs';
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -82,6 +82,14 @@ function live(cmd, args, env = {}, timeout = undefined, cwd = repo) {
 // ---------------------------------------------------------------------------
 // 1. THIS FOLDER, AT THE TIP OF MAIN.
 say('bringing this folder to the tip of main');
+const origin = quiet('git', ['remote', 'get-url', 'origin']).out;
+if (!isThePublicRepository(origin)) {
+  stop(`This folder's code comes from ${origin || 'no repository'}, not Agentbox's public one,`,
+    'so a release from here would put that code on agentbox.ac and into every Agentbox\'s updates.',
+    '',
+    'To update only the cloud machines from here, run: node scripts/run.mjs scripts/cloud-setup.mjs',
+    'Agentbox itself releases from ~/Desktop/dev/agentbox-team.');
+}
 let dirty = quiet('git', ['status', '--porcelain', '--untracked-files=no']).out;
 const changed = dirty ? dirty.split('\n').map((l) => l.trim().split(/\s+/).pop()) : [];
 if (changed.length === 1 && changed[0] === 'package.json'

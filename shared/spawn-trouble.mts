@@ -985,6 +985,19 @@ export function undeliveredAnswerSentence({ engineWord = 'The agent', attempts =
 
 const UNDELIVERED = 'Your reply did not reach this task.';
 
+// A RUN THAT ENDED ON A NON-ANSWER: no tool used, and its whole closing message
+// says there was nothing to do. Seen when a run's store tools failed to connect.
+const NON_ANSWER = /^(?:no response (?:requested|needed|required)|nothing to (?:do|respond to))\.?$/i;
+export function endedOnANonAnswer(session: { result?: unknown; resultIsError?: boolean; usedATool?: boolean } | null | undefined): boolean {
+  if (!session || session.usedATool || session.resultIsError || typeof session.result !== 'string') return false;
+  return NON_ANSWER.test(session.result.trim());
+}
+
+export function nonAnswerSentence({ engineWord = 'The agent', said, attempts = 2 }: { engineWord?: string; said: string; attempts?: number }): string {
+  const times = attempts === 1 ? 'once' : attempts === 2 ? 'twice' : `${attempts} times`;
+  return `${UNDELIVERED} ${engineWord} started ${times} and each time stopped at once, saying only "${said.trim()}" and using none of its tools. Reply again and it goes to a fresh session.`;
+}
+
 // A THREAD THE APP STOPPED STARTING (`_noteHowTheRunStarted` in
 // main/supervisor.mts). `tries` is how many times it has tried again on its
 // own since, and `next` when it tries again, null once it has stopped trying.

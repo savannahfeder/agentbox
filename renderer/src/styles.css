@@ -4222,7 +4222,10 @@ body:has(.artifact-view, .picture-view, .file-sheet) .modal-backdrop.palette-bac
 .palette-k .palette-item.selected { color: var(--text); }
 .palette-k .palette-glyph { flex: none; width: 18px; height: 18px; display: grid; place-items: center; color: var(--text-faint); }
 .palette-k .palette-item.selected .palette-glyph { color: var(--text); }
-.palette-k .palette-hint, .palette-k .palette-key { margin-left: auto; }
+.palette-k .palette-hint, .palette-k .palette-key, .palette-k .palette-keys { margin-left: auto; }
+.palette-keys { display: inline-flex; align-items: center; gap: 6px; }
+.palette-k .palette-keys .palette-key { margin-left: 0; }
+.palette-then { font-size: 11.5px; color: var(--text-faint); }
 .palette-k .palette-section {
   padding: 14px 18px 6px; font: 500 9.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--agent-ink);
 }
@@ -4858,6 +4861,7 @@ body:has(.artifact-view, .picture-view, .file-sheet) .modal-backdrop.palette-bac
 .msg-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 3px; }
 .msg-who { font-size: 14px; color: var(--text-dim); }
 .msg.yours .msg-who { color: var(--text); font-weight: 600; }
+.msg-who.person { color: var(--text); font-weight: 600; }
 .msg-when { font-size: 12.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 /* WHICH ROW THE MESSAGE WAS SENT ON, when the opening message came from the row
    above this one. It is the last thing in the head and the quietest thing in it,

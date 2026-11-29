@@ -4,11 +4,15 @@
 // refuses a new version whose number is not above the last approved one, and
 // the listing's What's New still read "The first version on the App Store."
 // when the first update was being prepared on 2026-11-16.
+//
+// 0.2.0 went live on 2026-11-16. On 2026-11-23 the redesign was ready with the
+// version still 0.2.0 and What's New still describing 0.2.0's changes.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import config from '../mobile/app.config';
 
-const LIVE = '0.1.0';
+const LIVE = '0.2.0';
+const LIVE_NOTES_START = 'When an agent finishes, see what it changed and ship it or discard it.';
 const en = JSON.parse(fs.readFileSync(new URL('../mobile/store.config.json', import.meta.url), 'utf8')).apple.info['en-US'];
 
 const parts = (v: string) => v.split('.').map(Number);
@@ -31,6 +35,7 @@ describe('the first App Store update', () => {
   });
   it('says what changed, not that it is the first version', () => {
     expect(en.releaseNotes).not.toMatch(/first version/i);
+    expect(en.releaseNotes.startsWith(LIVE_NOTES_START)).toBe(false);
     expect(en.releaseNotes.length).toBeGreaterThan(40);
     expect(en.releaseNotes.length).toBeLessThanOrEqual(4000);
   });

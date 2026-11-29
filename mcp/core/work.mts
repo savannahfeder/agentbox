@@ -252,10 +252,12 @@ export function herRow(item: Pick<WorkItem, 'labels' | 'routed'> | null | undefi
   return !!item!.routed || !labels.some((l) => String(l).startsWith('repeat:') || String(l).startsWith('teammate:'));
 }
 
-export function saidToClose(item: Pick<WorkItem, 'answer' | 'body' | 'title'> | null | undefined, words: unknown): boolean {
+export function saidToClose(item: Pick<WorkItem, 'answer' | 'body' | 'title' | 'fromALink'> | null | undefined, words: unknown): boolean {
   const quote = plainly(words).replace(/^["'\s]+|["'.,!?\s]+$/g, '');
   if (quote.length < 4) return false;
-  return [item?.answer, item?.body, item?.title].some((t) => plainly(t).includes(quote));
+  // A thread brought in from a link opens on the link's words, not theirs.
+  const said = item?.fromALink ? [item.answer] : [item?.answer, item?.body, item?.title];
+  return said.some((t) => plainly(t).includes(quote));
 }
 
 // A THREAD THEY ASKED FOR STARTS WHEN IT IS FILED: the filing quotes their

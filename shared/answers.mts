@@ -128,6 +128,10 @@ export function heldForHer(item: Item): boolean {
     return item?.status === 'blocked' && status?.source === 'system' && !!toldBy(item)
         && answerTs(item) <= (status.ts ?? 0);
 }
+// An ask made after the hold is newer news: tagging them again sends the thread back out.
+export function heldSinceBefore(item: Item, askedAt: number): boolean {
+    return heldForHer(item) && (item?.wrote?.status?.ts ?? 0) >= askedAt;
+}
 // THE MOMENT AN AGENT SET FOR ITS OWN THREAD TO RUN AGAIN, or 0. It counts
 // while it is later than the thread's newest answer, so it wakes the thread
 // once, and a run that sets another moment wakes it again.

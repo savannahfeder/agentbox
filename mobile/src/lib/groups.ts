@@ -4,16 +4,20 @@ import { TABS, type TabId } from './tabs';
 import type { Room, RoomCard, RoomMessage } from '../../../renderer/src/types';
 import { Name } from '../../../shared/product-name.mjs';
 
-export type PlaceId = TabId | 'everything' | 'chats' | 'files';
+export type PlaceId = TabId | 'chats' | 'files';
 
 /**
- * The tabs: the four, or with a team on (Groups or AI teammates) Needs you,
- * Everything else, which holds your In progress, Later and Done as your card's
- * work (threads/Pages.tsx `StateTabsRow`), and Chats. Files is last in both.
+ * The tabs: the four states, each its own as on a computer (threads/Pages.tsx
+ * `StateTabsRow`), Chats with a team on (Groups or AI teammates), and Files.
+ * Chats comes third, since the row scrolls and a phone is opened for Needs
+ * you, In progress and Chats. The board holds the four as columns, so one tab
+ * stands for them.
  */
-export function bottomTabs(team: boolean): { id: PlaceId; label: string }[] {
+export function bottomTabs(team: boolean, board = false): { id: PlaceId; label: string }[] {
+  const chats = team ? [{ id: 'chats' as const, label: 'Chats' }] : [];
   const files = { id: 'files' as const, label: 'Files' };
-  return team ? [TABS[0], { id: 'everything', label: 'Everything else' }, { id: 'chats', label: 'Chats' }, files] : [...TABS, files];
+  if (board) return [{ id: 'inbox' as const, label: 'Board' }, ...chats, files];
+  return [...TABS.slice(0, 2), ...chats, ...TABS.slice(2), files];
 }
 
 export const LAST_GROUP_KEY = 'groups.last';

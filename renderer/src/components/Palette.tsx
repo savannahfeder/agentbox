@@ -15,7 +15,9 @@ import { type Look } from '../skins';
 import { type ThemeChoice } from '../theme';
 import { NAME } from '../../../shared/product-name.mjs';
 import { CHECK_SAY, MOVE_SAY } from '../update-row';
+import { goKeyHint } from '../go-to-keys';
 import { closesOnPress } from '../press';
+import { besideCommands } from '../palette-settings';
 import { chord } from '../this-keyboard';
 
 export interface Command {
@@ -41,6 +43,8 @@ export interface Command {
   found?: { text: string; file?: string; who: string; at: number; where: string };
   /** A thread's place before its title is weighed (../search SearchHit.lead). */
   lead?: number;
+  /** The Settings page a setting's row is on: words that name only it do not put the row above the threads. */
+  place?: string;
 }
 
 /** What was found inside things, a labelled group of rows each (renderer/src/found-inside.ts). */
@@ -50,7 +54,7 @@ export interface PaletteInside { sections: InsideSection[]; threads?: ReadonlyMa
 const NOTHING_INSIDE: PaletteInside = { sections: [] };
 const NONE_FOUND: Command[] = [];
 
-export function Palette({ products, supervisorPaused, itemCommands = [], batch = false, order = [], look, machine = 'dark', onSetLook, skyThemes = [], onSkyTheme, staleFiles = [], updateReady = null, onInstallUpdate, onCheckUpdate, moveToApplications = false, onMoveToApplications, filtering = false, onOpenFilter, onClearFilter, onView, teamLayout = false, onPause, onResume, onRankFirst, onOpenProjects, onNewProject, onNewThread, onStanding, onSettings, onUsage, onShortcuts, roomsOn = false, groups = [], onGroups, onPickGroup, teamLists, filePages, onConnections, onHome, teammates = null, onTeammates, onPauseTeammate, boardUp = false, onFlipView, keyHints, onSetKeyHints, findThreads, findChats, findInside, findByDescription, onSearchFor, onFirstRun, onTutorial, onEndTutorial, onImportAgents, onDemo, onClose, cloud = null, onCloudMode, outside = null, onOutside, onBringIn = null, open = true, phone = false, typed = '' }: {
+export function Palette({ products, supervisorPaused, itemCommands = [], batch = false, order = [], look, machine = 'dark', onSetLook, skyThemes = [], onSkyTheme, staleFiles = [], updateReady = null, onInstallUpdate, onCheckUpdate, moveToApplications = false, onMoveToApplications, filtering = false, onOpenFilter, onClearFilter, onView, teamLayout = false, onPause, onResume, onRankFirst, onOpenProjects, onNewProject, onNewThread, onStanding, onSettings, onUsage, onShortcuts, roomsOn = false, groups = [], onGroups, onPickGroup, teamLists, filePages, onConnections, onHome, teammates = null, onTeammates, onPauseTeammate, boardUp = false, onFlipView, keyHints, onSetKeyHints, findThreads, findChats, findInside, findByDescription, onSearchFor, onFirstRun, onTutorial, onEndTutorial, onImportAgents, onDemo, onClose, findSettings, cloud = null, onCloudMode, outside = null, onOutside, onBringIn = null, open = true, phone = false, typed = '' }: {
   products: Product[];
   supervisorPaused: boolean;
   itemCommands?: Command[];
@@ -128,6 +132,8 @@ export function Palette({ products, supervisorPaused, itemCommands = [], batch =
   onFlipView?: () => void;
   /** The threads a query finds, best first, with those `findInside` found. Absent, the box finds commands only. */
   findThreads?: (query: string, inside?: ReadonlyMap<string, string>) => Command[];
+  /** Single settings the words name (../palette-settings). */
+  findSettings?: (query: string) => Command[];
   /** People, groups, chats and AI teammates a query names, best first (../team/chats-found). */
   findChats?: (query: string) => Command[];
   /** Lines, files, comments and decisions a query finds, a few of each, shown after the threads. */
@@ -212,8 +218,8 @@ export function Palette({ products, supervisorPaused, itemCommands = [], batch =
     // 'done'. Ids become React keys, and a duplicate kept a stale row alive
     // through the filter (../palette-keys).
     // Above Inbox, as in the sidebar, and so "home" lands here although Inbox answers to it too.
-    ...(onHome ? [{ id: 'view-home', label: 'Go to Home', keywords: 'start overview', run: onHome }] : []),
-    ...pageRows({ team: teamLayout }).map((r) => ({ id: r.id, label: r.label, keywords: r.keywords, run: () => onView(r.view) })),
+    ...(onHome ? [{ id: 'view-home', label: 'Go to Home', keywords: 'start overview', keyHint: goKeyHint('home'), run: onHome }] : []),
+    ...pageRows({ team: teamLayout }).map((r) => ({ id: r.id, label: r.label, keywords: r.keywords, keyHint: r.keyHint, run: () => onView(r.view) })),
     // THE OTHER PAGE, AND EVERY GROUP ON IT (w-326fb83c0e). ⌘K found nothing
     // for "rooms", "groups" or "messages", so the only way onto the page was
     // the top bar's own menu. The old name is in the keywords: this was Rooms
@@ -224,6 +230,7 @@ export function Palette({ products, supervisorPaused, itemCommands = [], batch =
       hint: 'people you work with',
       keywords: 'rooms room groups group chat channel messages message dm dms direct teammates team people together',
       oldNames: ['rooms'],
+      keyHint: goKeyHint('groups'),
       run: onGroups,
     }] : []),
     // One row per group, by its own name, as the projects above are. No hint:
@@ -240,15 +247,15 @@ export function Palette({ products, supervisorPaused, itemCommands = [], batch =
       keywords: l.id === 'shipped' ? 'shipped live released launched what went out this week' : `decisions decided decision pinned priorities ${l.title}`, run: l.run,
     })),
     ...(filePages ?? []).map((l) => ({
-      id: `files-${l.id}`, label: l.title, hint: l.hint,
+      id: `files-${l.id}`, label: l.title, hint: l.hint, keyHint: l.id === 'all' ? goKeyHint('files') : undefined,
       keywords: `files file documents docs pictures images films videos decks slides pdfs designs shared ${l.title}`, run: l.run,
     })),
     ...(onConnections ? [{
-      id: 'view-connections', label: 'Go to Connections', hint: 'tools your agents reach',
+      id: 'view-connections', label: 'Go to Connections', hint: 'tools your agents reach', keyHint: goKeyHint('connections'),
       keywords: 'connections connect tools linear integrations sign in apps', run: onConnections,
     }] : []),
     ...(teammates && onTeammates ? [
-      { id: 'view-teammates', label: 'Go to Teammates', hint: 'the team chat', keywords: 'teammates team chat agents standing jobs', run: () => onTeammates('team') },
+      { id: 'view-teammates', label: 'Go to Teammates', hint: 'the team chat', keywords: 'teammates team chat agents standing jobs', keyHint: goKeyHint('teammates'), run: () => onTeammates('team') },
       { id: 'new-teammate', label: 'New teammate', hint: 'asks what to do', keywords: 'teammate agent hire add make create start describe', run: () => onTeammates('new') },
       ...teammates.map((t) => ({ id: `teammate-${t.id}`, label: t.name, hint: t.role ?? 'teammate', keywords: `teammate ${t.name} ${t.role ?? ''}`, run: () => onTeammates(t.id) })),
       ...(onPauseTeammate ? teammates.map((t) => ({
@@ -353,7 +360,7 @@ export function Palette({ products, supervisorPaused, itemCommands = [], batch =
       id: 'settings',
       label: 'Settings…',
       hint: 'workspace and every project',
-      keywords: 'settings preferences options usage limits accounts account sign in theme appearance look phone cloud permissions agents rooms groups alpha codex claude',
+      keywords: 'settings preferences options usage limits accounts account sign in theme appearance look phone cloud permissions agents rooms groups codex claude',
       run: onSettings,
     },
     // Opens the Shortcuts page itself, not Settings' front page. The keywords
@@ -428,7 +435,7 @@ export function Palette({ products, supervisorPaused, itemCommands = [], batch =
   ], [itemCommands, batch, projects, supervisorPaused, order, onNewProject, onNewThread, filtering, onOpenFilter, onClearFilter, onView, teamLayout, onPause, onResume, onRankFirst, onOpenProjects, onStanding, onSettings, onShortcuts, look, machine, onSetLook, skyThemes, onSkyTheme, staleFiles, updateReady, onInstallUpdate, moveToApplications, onMoveToApplications, boardUp, onFlipView, keyHints, onSetKeyHints, onFirstRun, onTutorial, onEndTutorial, onImportAgents, onDemo, cloud, onCloudMode, outside, onOutside, onBringIn]);
   // The walkthrough's ⌘K is a short list, with the rest a word away.
   const drawn = useMemo(() => (onEndTutorial ? walkRows(commands) : commands), [onEndTutorial, commands]);
-  return open ? <PaletteBox commands={drawn} findThreads={findThreads} findChats={findChats} findInside={findInside} findByDescription={findByDescription} onSearchFor={onSearchFor} onClose={onClose} phone={phone} typed={typed} /> : null;
+  return open ? <PaletteBox commands={drawn} findThreads={findThreads} findChats={findChats} findInside={findInside} findByDescription={findByDescription} findSettings={findSettings} onSearchFor={onSearchFor} onClose={onClose} phone={phone} typed={typed} /> : null;
 }
 
 /** How many threads the box lists under the commands before "See all". */
@@ -538,7 +545,7 @@ export function paletteOrder(all: Command[], threads: Command[], phone = false, 
   };
   // Ahead of the threads only when the words start words of its name: "sum up"
   // is not "reSUMe interrUPted agents". A name it had before a rename counts.
-  const named = (c: Command) => namesIt(query, c.label) || (c.oldNames ?? []).some((n) => namesIt(query, n));
+  const named = (c: Command) => (namesIt(query, c.label) && !(c.place && namesIt(query, c.place))) || (c.oldNames ?? []).some((n) => namesIt(query, n));
   // A group or teammate under People and groups is not listed again as a command.
   const listed = new Set(people.map((c) => c.id.replace(/^chat-/, '')));
   const matched = all.filter((c) => !listed.has(c.id) && (!ASKED_FOR_BY_NAME.has(c.id) || !query.trim() || named(c)));
@@ -571,6 +578,17 @@ export function paletteOrder(all: Command[], threads: Command[], phone = false, 
   return { rows: [...found, ...matched], labels };
 }
 
+/** One cap, or keys pressed one after the other ("G I") as caps with "then" between. */
+function KeyCaps({ keys }: { keys: string }) {
+  const caps = keys.split(' ');
+  if (caps.length === 1) return <span className="palette-key">{keys}</span>;
+  return (
+    <span className="palette-keys">
+      {caps.map((k, i) => <Fragment key={i}>{i > 0 && <span className="palette-then">then</span>}<span className="palette-key">{k}</span></Fragment>)}
+    </span>
+  );
+}
+
 function RowIcon({ row }: { row: Command }) {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
@@ -580,7 +598,7 @@ function RowIcon({ row }: { row: Command }) {
 }
 
 // The box itself, mounted fresh each time ⌘K opens, so it starts empty and focused.
-function PaletteBox({ commands, findThreads, findChats, findInside, findByDescription, onSearchFor, onClose, phone = false, typed = '' }: { commands: Command[]; findThreads?: (q: string, inside?: ReadonlyMap<string, string>) => Command[]; findChats?: (q: string) => Command[]; findInside?: (q: string) => Promise<PaletteInside>; findByDescription?: (description: string) => Promise<DescribedAnswer>; onSearchFor?: (q: string) => void; onClose: () => void; phone?: boolean; typed?: string }) {
+function PaletteBox({ commands, findThreads, findChats, findInside, findByDescription, findSettings, onSearchFor, onClose, phone = false, typed = '' }: { commands: Command[]; findThreads?: (q: string, inside?: ReadonlyMap<string, string>) => Command[]; findChats?: (q: string) => Command[]; findInside?: (q: string) => Promise<PaletteInside>; findByDescription?: (description: string) => Promise<DescribedAnswer>; findSettings?: (q: string) => Command[]; onSearchFor?: (q: string) => void; onClose: () => void; phone?: boolean; typed?: string }) {
   const [query, setQuery] = useState(typed);
   const [pickedKey, setPickedKey] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -603,8 +621,10 @@ function PaletteBox({ commands, findThreads, findChats, findInside, findByDescri
     if (!q) return offered.filter((c) => !c.unlisted);
     // Ranked as well as filtered, so "rem" puts Remind Me above Remote Control
     // (../palette-rows).
-    return rankMatches(q, offered.filter((c) => matchesQuery(q, c)));
-  }, [offered, query]);
+    const commandsFound = rankMatches(q, offered.filter((c) => matchesQuery(q, c)));
+    const settings = phone || !findSettings ? [] : besideCommands(findSettings(q), commandsFound);
+    return [...commandsFound, ...settings];
+  }, [offered, query, phone, findSettings]);
   const chats = useMemo(() => (query.trim() && findChats ? findChats(query.trim()) : []), [query, findChats]);
   // Found inside things comes from main a moment after the words are typed. The
   // last answer stays up until the next lands, so the list does not blink.
@@ -755,7 +775,7 @@ function PaletteBox({ commands, findThreads, findChats, findInside, findByDescri
                 : c.sub
                 ? <span className="palette-text"><span className="palette-label">{c.label}</span><span className="palette-sub">{markedWords(c.sub, query.trim()).map((run, j) => (run.hit ? <b className="hit" key={j}>{run.text}</b> : <span key={j}>{run.text}</span>))}</span></span>
                 : <span className="palette-label">{c.label}</span>}
-              {!phone && (c.keyHint ? <span className="palette-key">{c.keyHint}</span> : c.hint && <span className="palette-hint">{c.hint}</span>)}
+              {!phone && (c.keyHint ? <KeyCaps keys={c.keyHint} /> : c.hint && <span className="palette-hint">{c.hint}</span>)}
             </div>
           </Fragment>))}
         </div>

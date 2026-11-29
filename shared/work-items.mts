@@ -103,6 +103,7 @@ export type WorkItemPatch = {
   fromNotes?: string[];
   typed?: string;
   fromPhone?: string;
+  fromALink?: true;
   routed?: Routed;
   shippedAt?: number;
   waitEnded?: SaidAt;
@@ -384,6 +385,10 @@ export const WORK_ITEM_FIELDS: readonly WorkItemField[] = [
   // command, knows for certain whether that command already landed, rather
   // than guessing from the words (Codex's third review of step 1, finding 5).
   'fromPhone',
+  // A THREAD BROUGHT IN FROM A SHARED LINK (main/bring-shared-file.mts): its
+  // first message and title are the link's words, never the person's say-so.
+  // Only true is kept, so no line takes it off.
+  'fromALink',
   // WHO A THREAD SENT TO AUTO WENT TO, AND WHY, as one line on the thread:
   // `{ to: 'mate:<id>' | 'agent', why, at, by }`, or `{ ask: [two of those], ... }`
   // while it waits for the person to pick (shared/auto-route.mts).
@@ -807,6 +812,7 @@ function coerceField(field: string, value: Unchecked): PatchValue | undefined {
       return text ? { on, text } : undefined;
     }
     case 'fromPhone': return typeof value === 'string' && /^[0-9a-f-]{8,64}$/i.test(value) ? value : undefined;
+    case 'fromALink': return value === true ? true : undefined;
     case 'visibility': return value === 'private' || value === 'team' || value === 'people' ? value : undefined;
     // An empty list is a real value: it is how the last chosen person comes
     // off a thread, and the thread then reaches nobody until she names one.
@@ -1200,6 +1206,12 @@ export const GIVEN_TASK = 'given-task';
 /** The mark on a thread about one piece of work, started with a subject in a message record. */
 export const WORK_THREAD = 'work-thread';
 
+/** A task closed by whoever gave it: taken back. Like a hand-back, words on it after are a message, not the task again. */
+export function takenBack(item: { status?: string; labels?: readonly string[]; assignee?: string | null; wrote?: Record<string, { by?: string } | undefined> }): boolean {
+  const by = item.status === 'done' ? item.wrote?.status?.by : null;
+  return !!by && !!item.assignee && by !== item.assignee && (item.labels ?? []).includes(GIVEN_TASK);
+}
+
 // A reply reopens a closed chat only if its sender's Mac saw the close, since
 // that is what writes the reopen. One that did not (stamped after the close, or
 // before it but reaching this Mac after) reopens it here, or it is on no list.
@@ -1208,6 +1220,7 @@ function reopenIfWrittenPastTheClose(item: FoldingItem, said: Said[]): void {
   if (!close?.by) return;
   // An ask handed back (shared/thread-asks.mts) stays handed back: a thank-you after it is a message, not more work.
   if (item.ask && item.verdict) return;
+  if (takenBack(item)) return;
   const others = said.filter((s) => s.by !== close.by && !s.body);
   const crossed = others.filter((s) => s.crossed === close.ts);
   if (!crossed.length && !others.some((s) => s.ts > close.ts)) return;

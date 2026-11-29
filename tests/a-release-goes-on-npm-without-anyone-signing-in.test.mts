@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
+import { isThePublicRepository, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
 
 const scriptUrl = new URL('../scripts/deploy.mjs', import.meta.url);
 const source = fs.readFileSync(scriptUrl, 'utf8')
@@ -45,7 +45,7 @@ function deploy({ github = 'publishes', npmOnly = false, checkOnly = false, work
   };
   const context = {
     Date: FakeDate,
-    path, os, fileURLToPath, nextVersion, serverConfig, whatIsLive, withVersion,
+    path, os, fileURLToPath, isThePublicRepository, nextVersion, serverConfig, whatIsLive, withVersion,
     RELEASE_REPO: 'example/releases',
     fs: {
       existsSync: () => true,
@@ -64,6 +64,7 @@ function deploy({ github = 'publishes', npmOnly = false, checkOnly = false, work
     spawnSync(command: string, args: string[]) {
       calls.push({ command, args });
       if (command === 'sleep') { now += Number(args[0]) * 1000; return ok(); }
+      if (command === 'git' && args[0] === 'remote') return ok('https://github.com/savannahfeder/agentbox.git');
       if (command === 'git' && args[0] === 'rev-parse') return ok('a'.repeat(40));
       if (command === 'git' && args[0] === 'ls-remote') return ok(npmOnly ? `${'c'.repeat(40)}\trefs/tags/v1.0.0` : '');
       if (command === 'git' && args[0] === 'show') return ok(JSON.stringify({ version: '1.0.0' }));
@@ -176,7 +177,7 @@ describe('the workflow npm trusts', () => {
   it('builds on a Mac, so the package carries the glass', () => {
     expect(workflow).toContain('runs-on: macos-latest');
     expect(workflow).toContain('main/native/liquid-glass/build/liquid-glass.node');
-    expect(workflow).toContain('main/native/window-glass/build/window-glass.node');
+    expect(workflow).not.toContain('window-glass');
   });
 
   it('publishes only a commit on main that says the version it was asked for', () => {

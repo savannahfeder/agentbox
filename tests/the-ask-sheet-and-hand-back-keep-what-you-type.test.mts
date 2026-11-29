@@ -122,6 +122,11 @@ describe.skipIf(!browserAvailable)("the helper's options", () => {
   it('go once one is picked, and 1-9 pick them', async () => {
     const p = await page();
     await p.evaluate(() => window.mountMate());
+    // Her box starts with his tag and answers him, so his agent's choices wait until she takes the tag out.
+    await p.locator('#mate textarea').first().waitFor();
+    expect(await p.locator('#mate .opt-row').count()).toBe(0);
+    await p.locator('#mate textarea').first().fill('');
+    await p.locator('#mate textarea').first().evaluate((el) => (el as HTMLElement).blur());
     await p.locator('#mate .opt-row').first().waitFor();
     expect(await p.locator('#mate .opt-row').count()).toBe(2);
     await p.locator('body').press('2');
