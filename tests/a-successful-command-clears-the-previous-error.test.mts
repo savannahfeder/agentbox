@@ -44,6 +44,8 @@ it.each([['claude','/reload-skills'],['codex','/review --base main'],['claude','
  chat:{askForProject:()=>false,encode:(w)=>w},
  // Threads named with # (w-c110f2371d). None named here.
  named:{encode:(w)=>w},
+ // Teammates tagged with @ (w-d4fd997910). Nobody here, so the words go to the agent.
+ tagging:false,onTag:null,tags:{tagged:[]},
  // No picture going up from the phone, and no file still being attached.
  saving:false,attaching:[],setSaving:vi.fn(),
  // No voice note being recorded, and nothing kept to forget.

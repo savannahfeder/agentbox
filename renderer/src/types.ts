@@ -1204,6 +1204,8 @@ export interface AgentTurn {
   says?: 'comment' | 'progress' | 'to-agent' | 'app' | 'hand-back';
   /** On a hand-back, what the asker had asked, drawn under it. */
   asked?: string;
+  /** On a hand-back, whether it answers a tag (help) or a review. */
+  askKind?: 'help' | 'review';
   // THE MESSAGE'S OWN NAME, the uid of the ledger line it was written as. A
   // reaction is stored against it (w-560647d4db), so only a message that has
   // one can wear chips: a message still on its way has not been written down

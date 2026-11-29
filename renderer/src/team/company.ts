@@ -43,7 +43,7 @@ export function taskWords(item: WorkItem, product: Product | undefined | null, m
   if (asks && item.verdict) return { word: holding ? 'You handed it back' : `${name} handed it back`, unread: false, other, at };
   // A thread handed over is not just a message from them: it is now yours.
   const handed = !asks && !!handedFrom(item.body, taskGiver(item));
-  if (holding) return { word: inMyInbox(item, product, me) ? (asks ? `${name} asks for ${asks === 'help' ? 'help' : 'a review'}` : handed ? `${name} handed it to you` : `From ${name}`) : 'You have this', unread: false, other, at };
+  if (holding) return { word: inMyInbox(item, product, me) ? (asks ? (asks === 'help' ? `${name} wrote to you` : `${name} asks for a review`) : handed ? `${name} handed it to you` : `From ${name}`) : 'You have this', unread: false, other, at };
   return { word: asks ? `${name} is ${asks === 'help' ? 'helping' : 'reviewing'}` : `With ${name}`, unread: false, other, at };
 }
 
