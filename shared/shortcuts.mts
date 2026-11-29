@@ -171,6 +171,10 @@ export const SHORTCUTS: ShortcutGroup[] = [
     // not an answer; the heading says when the keys work, which is the scheme.
     label: 'In a task you have opened',
     keys: [
+      // focused branch and the teammate card: scrollTheThread (thread-scroll-keys.ts).
+      // The arrows also scroll when no options are offered; left unlisted, as
+      // their row says what they do when there are.
+      { keys: ['Space', '⇧Space'], join: 'or', what: 'Scroll the thread down or up a screen.' },
       // focused branch: 'r' → setModal('reply'); list switch: 'r' in the inbox
       { keys: ['R'], what: 'Write back to the agent.' },
       // Compose.tsx onKeyDown: (meta||ctrl) && Enter → send; Focus.tsx the same

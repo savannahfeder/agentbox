@@ -88,6 +88,9 @@ const HANDLED = {
   ],
 
   // --- answering an agent ---
+  // A screen down or up, on your own thread and on a teammate's.
+  'Space': [[focused, 'scrollTheThread(document.querySelector<HTMLElement>(threadPane(focused.id))'], [focused, 'scrollTheThread(document.querySelector<HTMLElement>(threadPane(openCard.threadId))']],
+  '⇧Space': [[focused, 'shift: e.shiftKey']],
   'R': [[focused, "e.key === 'r' || e.key === 'R') { e.preventDefault(); setModal('reply');"], [list, "case 'r': case 'R':"]],
   // The send chord lives in the two boxes she types in, not on the window.
   '⌘↵': [
@@ -343,7 +346,9 @@ describe('the page stays a page and not a wall', () => {
     // 25 since 2026-10-16, for C, the cloud on or off, which she asked to see
     // here ("it's good, naturally, to have it in the keyboard shortcuts").
     // 31: the seven Go to pairs, and ⌘\ for the sidebar, which landed beside them.
-    expect(SHORTCUTS.reduce((n, g) => n + g.keys.length, 0)).toBeLessThanOrEqual(31);
+    // 32: Space to scroll a thread (w-5e1f79a14f), kept on the page by her pick
+    // of "Ship it" over "Ship it without the Shortcuts page row".
+    expect(SHORTCUTS.reduce((n, g) => n + g.keys.length, 0)).toBeLessThanOrEqual(32);
   });
 
   it('groups by when the keys work, not by which handler runs them', () => {

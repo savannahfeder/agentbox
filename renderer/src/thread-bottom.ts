@@ -78,7 +78,14 @@ export const RESUME_WINDOW_MS = 2500;
  * another line make none of them, which is the whole point of reading these
  * rather than reading the scroll position.
  */
-export const HER_GESTURES = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const;
+export const HER_GESTURES = ['wheel', 'touchstart', 'keydown', 'mousedown', 'zero:keys-scrolled'] as const;
+
+/**
+ * Space or an arrow, pressed with the window holding the keyboard, scrolled the
+ * box (thread-scroll-keys.ts). Its own name, because a made-up keydown reaches
+ * every key listener on the way down and they read its key.
+ */
+export const KEYS_SCROLLED = 'zero:keys-scrolled';
 
 /**
  * HOW LONG ONE GESTURE OF HERS OWNS THE SCROLLING IT CAUSES.
@@ -553,7 +560,7 @@ function reachFor(
   // HER HAND ENDS IT, and here it really does have to be her gestures rather
   // than the scroll position: every scroll event in this window is one this
   // function just caused, so the position cannot tell us apart from her.
-  const HERS = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const;
+  const HERS = HER_GESTURES;
 
   const RO = (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
   const ro = RO ? new RO(() => reach()) : null;

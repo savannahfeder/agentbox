@@ -117,7 +117,7 @@ import { OptionsOffer } from './OptionsOffer';
 import { foldedReply } from '../folded-reply';
 import { applyDockHeight } from '../dock-height';
 import { ClipGlyph, SendGlyph } from './reply-glyphs';
-import { bringIntoView, resumeTo } from '../thread-bottom';
+import { bringIntoView, HER_GESTURES, resumeTo } from '../thread-bottom';
 import { optionIsClipped, optionPeek } from '../option-peek';
 import { agentSaidNotReady, changedFiles, FOLDER_SETTLES_MS, folderMayStillMove, onlyNamedFiles, saidNotToShip, shipOfferFor, shipOfferLive, standingFrom, UNREAD, type ChangedFile, type Standing } from '../ship-offer';
 import { THE_OPTIONS_MOVED, clickLandsOnTheRowYouSaw, stripUnderThePointer } from '../pick-settles';
@@ -1281,7 +1281,7 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
     let hers = false;
     const took = () => { hers = true; };
     const tell = () => { if (hers) onScrolled(Math.round(box.scrollTop)); };
-    const HERS = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const;
+    const HERS = HER_GESTURES;
     for (const ev of HERS) box.addEventListener(ev, took, { passive: true });
     box.addEventListener('scroll', tell, { passive: true });
     return () => {
