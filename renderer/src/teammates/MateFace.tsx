@@ -1,12 +1,13 @@
 // An AI teammate's face, drawn inside whatever box the caller sizes, and the
 // row of other faces you can give it instead.
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { facePaper } from '../../../shared/teammate-face.mts';
+import { facePaper, faceTint } from '../../../shared/teammate-face.mts';
 import { faceDrawing, otherFaces } from './face-drawing';
 import './mate-face.css';
 
 export function MateFace({ seed, className, style, children }: { seed: string; className: string; style?: CSSProperties; children?: ReactNode }) {
-  return <i className={`${className} mate-face`} style={{ ...style, background: facePaper(seed) }} aria-hidden="true">
+  const paper = { ...style, background: facePaper(seed), '--face-tint': faceTint(seed) } as CSSProperties;
+  return <i className={`${className} mate-face`} style={paper} aria-hidden="true">
     <img src={faceDrawing(seed)} alt="" draggable={false} />{children}
   </i>;
 }

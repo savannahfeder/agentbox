@@ -570,7 +570,7 @@ export function Thread({ events, omitted = 0, onWhole, onOpenOrigin, onSendNow, 
               <>
               {/* A teammate's answer to your tag: what was asked is drawn as the asker's own message above it. */}
               {taggedBack(e) && <AskedBefore answer={askedLine(e.asked)} helper={helperOf(e)?.id ?? null} before={e.at} />}
-              <div className={`msg ${e.who === 'you' && !teammateOf(e) && !voiceOf(e) ? 'yours' : ''} ${turnStarts[n] ? 'turn' : ''} ${turnEnds[n] ? 'turn-end' : ''}${e.same && !e.resumed ? 'same' : ''} ${e.pending ? 'sending' : ''}`}>
+              <div className={`msg ${(e.who === 'you' && !teammateOf(e) && !voiceOf(e)) || (!!team?.me && helperOf(e)?.id === team.me) ? 'yours' : ''} ${turnStarts[n] ? 'turn' : ''} ${turnEnds[n] ? 'turn-end' : ''}${e.same && !e.resumed ? 'same' : ''} ${e.pending ? 'sending' : ''}`}>
                 {(!e.same || e.resumed) && (
                   <div className="msg-head">
                     <span className={`msg-who${!chat && !voiceOf(e) && (teammateOf(e) || helperOf(e)) ? ' person' : ''}`}>{whoSaid(e)}</span>
