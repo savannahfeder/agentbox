@@ -54,6 +54,7 @@ beforeAll(async () => {
         const write = (m) => {
           window.wrote.push(m);
           if (s.fail) return Promise.resolve({ ok: false, error: 'offline' });
+          if (s.throws) return Promise.reject(new Error('the save broke'));
           return new Promise((done) => {
             window.land = () => {
               if (m.do === 'approve') setMarks((was) => ({ ...was, approvals: [...was.approvals, { file: m.file, by: 'me', ts: 2 }] }));
@@ -145,6 +146,28 @@ describe.skipIf(!browserAvailable)('when it cannot simply approve', () => {
     await approveButton().waitFor();
     expect(await approvedMark().count()).toBe(0);
     expect(await page.locator('.av-trouble').textContent()).toMatch(/offline/);
+  });
+
+  // A review on 2026-11-29: a save that threw, rather than answered not ok,
+  // left Approved on screen with nothing saved; and ⌘↵ in a one-line box such
+  // as the Share popover's Reply or Add people approved the file instead of
+  // sending what was typed there.
+  it('a save that throws puts Approve back too', async () => {
+    await openWith({ throws: true });
+    await approveButton().click();
+    await approveButton().waitFor();
+    expect(await approvedMark().count()).toBe(0);
+    expect(await page.locator('.av-trouble').textContent()).toMatch(/did not save|the save broke/);
+  });
+
+  it('⌘↵ in a one-line box on the page approves nothing', async () => {
+    await openWith({});
+    await page.evaluate(() => { const box = document.createElement('input'); box.type = 'text'; box.id = 'oneline'; document.body.appendChild(box); });
+    await page.locator('#oneline').fill('Thanks, looks right');
+    await chord();
+    await page.waitForTimeout(200);
+    expect(await wrote()).toEqual([]);
+    expect(await approveButton().count()).toBe(1);
   });
 
   it('⌘↵ with a note waiting sends it rather than approving', async () => {

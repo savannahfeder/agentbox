@@ -444,7 +444,8 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
     const owner = whoseIsTheFile(files, v.id);
     setApproveAsked(null);
     setApproving({ file: v.id, on: !undo });
-    const out = await write({ do: undo ? 'unapprove' : 'approve', file: v.id, ...(owner && !undo ? { owner } : {}) });
+    const out = await write({ do: undo ? 'unapprove' : 'approve', file: v.id, ...(owner && !undo ? { owner } : {}) })
+      .catch((err: unknown) => ({ ok: false, error: `That did not save: ${(err as Error)?.message ?? err}` }));
     if (failed(out, 'That did not save.')) setApproving((was) => (was?.file === v.id ? null : was));
   };
   const approve = async () => {
@@ -740,7 +741,9 @@ export function ArtifactView({ product, project = null, thread, draftsAcross, sh
       if (pressedInThePalette(e.target) || pressedInTheComposer(e.target)) return;
       const at = e.target as HTMLElement | null;
       const typing = at?.tagName === 'TEXTAREA' || !!at?.isContentEditable;
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !typing && !e.defaultPrevented && (unsent.ids.length || canApprove)) {
+      // A one-line box (Share's Reply, Add people) sends its own words on ⌘↵.
+      const inABox = typing || at?.tagName === 'INPUT' || at?.tagName === 'SELECT';
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !inABox &&!e.defaultPrevented && (unsent.ids.length || canApprove)) {
         e.preventDefault(); e.stopPropagation(); void (unsent.ids.length ? sendAll() : approve()); return;
       }
       if (e.metaKey || e.ctrlKey) return;
