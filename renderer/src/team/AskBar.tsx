@@ -2,11 +2,26 @@
 // their note, the step they picked, and handing it back with your answer. On
 // the task's own page the same buttons sit under the message that asked
 // (`AskActions`), since that message already says the rest.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Person, WorkItem } from '../types';
-import { Face, firstName } from './people';
+import { Face, TeamContext, firstName, type TeamView } from './people';
 import { clock, dayHeading } from '../thread-history';
+import { findTags } from './reply-tags';
 import './asks.css';
+import './chat.css';
+
+/** Words with each teammate they tag drawn as the chip a tag wears in the reply box. */
+export function withTagChips(words: string, team: TeamView | null): ReactNode {
+  const people = team ? [...team.byId.values()].filter((p) => p.name).map((p) => ({ id: p.id, name: p.name })) : [];
+  const out: ReactNode[] = [];
+  let from = 0;
+  for (const t of findTags(words, people)) {
+    out.push(words.slice(from, t.start), <span key={t.start} className="chat-at tag-at">{words.slice(t.start, t.end)}</span>);
+    from = t.end;
+  }
+  out.push(words.slice(from));
+  return out;
+}
 
 type Verdict = 'done' | 'yes' | 'changes';
 
@@ -43,6 +58,7 @@ export function AskBar({ task, owner, onHandBack, onOpenThread, onOpenChange, un
   useEffect(() => {
     if (giving) backBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [giving]);
+  const team = useContext(TeamContext);
   const ask = task.ask;
   if (!ask) return null;
   const first = firstName(owner) || 'Your teammate';
@@ -62,11 +78,12 @@ export function AskBar({ task, owner, onHandBack, onOpenThread, onOpenChange, un
       {!under && <div className="ask-bar-said">
         <div className="ask-bar-head">
           <Face person={owner} size={22} />
-          <b>{first}</b><span>{ask.kind === 'help' ? 'asked you to help' : 'asked for your review'}</span>
+          {/* A help ask is what a tag makes, and reads as their message: the name, no kind of ask. */}
+          <b>{first}</b>{ask.kind === 'review' && <span>asked for your review</span>}
           {task.createdAt ? <span className="ask-bar-when">{`${dayHeading(task.createdAt)} ${clock(task.createdAt)}`}</span> : null}
         </div>
         {/* On the task's own page its message already says both. */}
-        {ask.note && !onOpenThread && <p className="ask-bar-note">{ask.note}</p>}
+        {ask.note && !onOpenThread && <p className="ask-bar-note">{withTagChips(ask.note, team)}</p>}
         {ask.step && !onOpenThread && <blockquote className="ask-bar-step">{ask.step.length > 400 ? `${ask.step.slice(0, 400)}…` : ask.step}</blockquote>}
       </div>}
       {children}

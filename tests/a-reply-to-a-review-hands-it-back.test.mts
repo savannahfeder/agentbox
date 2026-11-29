@@ -52,7 +52,8 @@ describe('a reply to a review', () => {
   it('keeps the ask you answered on the page, with your answer under it', () => {
     expect(page).toContain('const shownAsk = ask ?? answeredAsk;');
     expect(page).toContain("const lastIt = !built.outcome ? [...said].reverse().find((e) => e.who === 'it' && !e.fromId) ?? null : null;");
-    expect(page).toContain('const askAt = shownAsk && onHandBack ? shownAsk.createdAt ?? 0 : null;');
+    // From the oldest tag still shown, when they tagged you more than once (tagging-the-same-person-twice-is-one-conversation).
+    expect(page).toContain('const askAt = shownAsk && onHandBack ? Math.min(...tagsShown.map((t) => t.createdAt ?? 0)) : null;');
     // The ask's card says where it stands while it is shown, so no "Waiting on" line sits over it.
     expect(page).toContain('{card.visible && !shownAsk && <TeammateStanding card={card} person={person} />}');
   });

@@ -112,6 +112,8 @@ export interface ThreadEvent {
   says?: 'comment' | 'progress' | 'to-agent' | 'app' | 'hand-back';
   /** On a hand-back, what the asker had asked, drawn under it. */
   asked?: string;
+  /** On a hand-back, whether it answers a tag (help) or a review. */
+  askKind?: AskKind;
   // The runs that began at this pickup, oldest first. Set by withRuns, and
   // an array because a session that never got its claim in still has to land
   // somewhere rather than disappear.
@@ -507,7 +509,7 @@ export function threadEvents(lines: LedgerLine[], engine?: string | null, number
       const fromId = (patch!.from as { teammate?: unknown }).teammate;
       const back = readHandBack(words(patch.answer));
       const shown = back
-        ? { words: handBackMessage({ ...back, link: linkTo }), says: 'hand-back' as const, ...(back.asked ? { asked: `You asked: “${back.asked.note}”` } : {}) }
+        ? { words: handBackMessage({ ...back, link: linkTo }), says: 'hand-back' as const, askKind: back.kind, ...(back.askedAll.length ? { asked: back.askedAll.map((q) => `You asked: “${q.note}”`).join('\n\n') } : {}) }
         : { words: handBackReadBy(words(patch.answer)!, 'asker') };
       events.push({ at, who: 'agent', said: `${from} handed this over`, ...shown, message: true, field: 'answer', from, ...(typeof fromId === 'string' ? { fromId } : {}) });
       continue;

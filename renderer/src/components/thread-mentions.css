@@ -7,7 +7,7 @@
   white-space: pre-wrap; overflow-wrap: break-word; color: transparent;
 }
 .over-threads { position: relative; z-index: 1; }
-.mention-chip.thread-chip { border-radius: var(--radius); box-shadow: none; background: var(--wash-strong); }
+.mention-chip.thread-chip, .mention-chip.tag-chip { border-radius: var(--radius); box-shadow: none; background: var(--wash-strong); }
 
 .thread-menu.drop { bottom: auto; }
 .thread-menu .mention-icon { flex: none; width: 14px; height: 14px; margin: 0; }

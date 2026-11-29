@@ -15,9 +15,8 @@ export type AskVerdict = 'done' | 'yes' | 'changes';
 export interface AskAnswer { verdict: AskVerdict; label: string }
 
 /** What a teammate's ask on you is answered with, in the words of the page's buttons (threads/TeammateThread). */
-export function askAnswers(kind: 'help' | 'review' | null | undefined, owner: string): AskAnswer[] {
-  // A review is answered by replying to it, not by fixed answers.
-  if (kind === 'help') return [{ verdict: 'done', label: `Hand back to ${owner}` }];
+export function askAnswers(_kind: 'help' | 'review' | null | undefined, _owner: string): AskAnswer[] {
+  // Asked by a tag or for a review, you answer by replying, not with fixed answers (w-d4fd997910).
   return [];
 }
 
