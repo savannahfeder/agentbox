@@ -18,7 +18,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
+import { isThePublicRepository, leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
 
 const scriptUrl = new URL('../scripts/deploy.mjs', import.meta.url);
 const source = fs.readFileSync(scriptUrl, 'utf8')
@@ -36,7 +36,7 @@ function deploy({ configKey = 'phc_from_config', envKey } = {}) {
   let exitCode = 0;
   const said = [];
   const context = {
-    path, os, fileURLToPath, leftFromARelease, nextVersion, serverConfig, whatIsLive,
+    path, os, fileURLToPath, isThePublicRepository, leftFromARelease, nextVersion, serverConfig, whatIsLive,
     RELEASE_REPO: 'example/releases',
     fs: {
       existsSync: () => true,
@@ -56,6 +56,7 @@ function deploy({ configKey = 'phc_from_config', envKey } = {}) {
     execFileSync: () => JSON.stringify({ version: '1.0.0' }),
     spawnSync(command, args) {
       calls.push(`${command} ${args[0]}`);
+      if (command === 'git' && args[0] === 'remote') return ok('https://github.com/savannahfeder/agentbox.git');
       if (command === 'git' && args[0] === 'rev-parse') return ok('a'.repeat(40));
       if (command === 'git' && args[0] === 'checkout' && args.at(-1) === 'package.json') { files.set(pkgPath, MAIN_PKG); return ok(); }
       if (command === 'npm' && args[0] === 'view') return ok(args[2] === 'versions' ? '["1.0.0"]' : '1.0.1');

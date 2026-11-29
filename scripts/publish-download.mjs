@@ -63,7 +63,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NAME } from '../shared/product-name.mjs';
 import { liveDownload, noReleaseYet, RELEASE_REPO, DOWNLOAD_ASSET } from './lib/live-download.mjs';
-import { releaseNotes } from './lib/deploy-rules.mjs';
+import { isThePublicRepository, releaseNotes } from './lib/deploy-rules.mjs';
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = RELEASE_REPO;
@@ -94,6 +94,12 @@ function sha512(file) {
 }
 
 function mb(n) { return `${(n / 1e6).toFixed(1)} MB`; }
+
+const origin = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: repo, encoding: 'utf8' }).stdout?.trim() ?? '';
+if (!isThePublicRepository(origin)) {
+  die(`This folder's code comes from ${origin || 'no repository'}, not Agentbox's public one,`,
+    'so its app must not go on agentbox.ac or into Agentbox\'s updates.');
+}
 
 if (!target) {
   die(

@@ -14,7 +14,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { whatTheMigrationsMake, missingOnLive } from '../scripts/lib/migrations-on-live.mjs';
-import { leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
+import { isThePublicRepository, leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
 
 const made = (...files: [string, string][]) => [...whatTheMigrationsMake(files.map(([name, sql]) => ({ name, sql }))).keys()].sort();
 
@@ -88,7 +88,7 @@ function deploy({ check, argv = [] as string[] }: { check: { status: number; std
   let exitCode: number | null = null;
   const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
   const context = {
-    path, os, fileURLToPath, leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion,
+    path, os, fileURLToPath, isThePublicRepository, leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion,
     RELEASE_REPO: 'example/releases',
     fs: {
       existsSync: () => true,
@@ -101,6 +101,7 @@ function deploy({ check, argv = [] as string[] }: { check: { status: number; std
     spawnSync(command: string, args: string[]) {
       ran.push([command, ...args]);
       if (command === 'node' && args.includes('scripts/migrations-on-live.mjs')) return { ...check, stderr: '' };
+      if (command === 'git' && args[0] === 'remote') return ok('https://github.com/savannahfeder/agentbox.git');
       if (command === 'git' && args[0] === 'rev-parse') return ok('a'.repeat(40));
       if (command === 'npm' && args[0] === 'view') return ok(args[2] === 'versions' ? '[]' : '1.0.0');
       if (command === 'security') return ok('"Developer ID Application: Test (ABCDEFGHIJ)"');
