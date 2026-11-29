@@ -6,7 +6,7 @@
 // This draws them and keeps the clock moving.
 
 import { useEffect, useId, useState } from 'react';
-import { heldStepWord, liveLine, livePlace, plainStepWord, runningSince, shortSpan, shortWord, type LiveFacts } from '../live-line';
+import { heldStepWord, liveLine, livePlace, runningSince, shortSpan, shortWord, type LiveFacts } from '../live-line';
 import { keepActivityKeyLocal, LIVE_STEPS_SHOWN, previousActivity, stepsSinceLastSaid } from '../activity-summary';
 import { LiveMark } from './LiveMark';
 import { useEscapePutsAway } from '../escape-steps';
@@ -97,10 +97,7 @@ export function Live({ item, facts, onTryAgain }: { item: WorkItem; facts: LiveF
 
   const activity = facts.session?.activity ?? [];
   const current = activity[activity.length - 1];
-  // A step the app cannot put into words is never shown as its command here.
-  const word = !working ? shortWord(live.state, facts.session?.helpers ?? 0)
-    : facts.session?.memoryHeldMs != null ? heldStepWord(current, facts.session.memoryHeldMs)
-      : plainStepWord(current);
+  const word = working ? heldStepWord(current, facts.session?.memoryHeldMs) : shortWord(live.state, facts.session?.helpers ?? 0);
   const place = working ? livePlace(facts) : null;
   const finished = previousActivity(history, activity);
   // The newest few, oldest at the top and what is running now at the foot, the
@@ -140,10 +137,7 @@ export function Live({ item, facts, onTryAgain }: { item: WorkItem; facts: LiveF
           {recent.map((action, index) => <ActivityRow key={`${action.at}-${index}`}
             label={`${action.verb.charAt(0).toUpperCase()}${action.verb.slice(1)} ${action.subject}`.trim()}
             detail={action.full || action.subject || ''} />)}
-          {activity.map(action => {
-            const said = plainStepWord(action);
-            return <ActivityRow key={action.id} label={said === 'Working' ? 'Running a command' : said} detail={action.detail} />;
-          })}
+          {activity.map(action => <ActivityRow key={action.id} label={action.label} detail={action.detail} />)}
           {historyError && <div>Couldn’t read the command history.</div>}
           {!historyError && !activity.length && !recent.length && <div>No commands yet.</div>}
         </div>

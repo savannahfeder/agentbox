@@ -36,9 +36,7 @@ import { openSignIn } from '../../shared/sign-in-ask.mts';
 import { MAC } from './this-keyboard';
 import { whyWords, type WhyCard } from './where-why';
 import { FIRST_RUN_LABEL } from './onboarding';
-import { heldOutside } from '../../shared/carried-on-outside.mts';
-import { plainCommand } from '../../shared/agents.mts';
-import type { RunningSession, WhyNotCloud, WorkItem } from './types';
+import { heldOutside } from '../../shared/carried-on-outside.mts';import type { RunningSession, WhyNotCloud, WorkItem } from './types';
 
 // THE FIFTH STATE, AND IT IS THE ONE SOMEBODY OUTSIDE THIS BUILDING ASKED FOR.
 //
@@ -80,16 +78,16 @@ export interface CannotStart {
   tool: string;
 }
 
-/** A step's words, or "Working" when the only words for it are the command itself. */
-export function plainStepWord(current: { label?: string; detail?: string } | undefined): string {
+/** A step's words for the one-line status, where a command with no words of its own is "Working". */
+export function plainStepWord(current: { label?: string } | undefined): string {
   const label = current?.label ?? '';
   if (!label) return 'Thinking';
-  return label === `Running ${plainCommand(current?.detail ?? '') || 'command'}` ? 'Working' : label;
+  return label === 'Running a command' ? 'Working' : label;
 }
 
 /** The step a working run is on, unless the memory gate holds its command: then it waits, and says so. */
 export function heldStepWord(current: { label?: string } | undefined, memoryHeldMs: number | undefined): string {
-  if (memoryHeldMs == null) return current?.label || 'Thinking';
+  if (memoryHeldMs == null) return plainStepWord(current);
   const command = /^Running (.+)$/.exec(current?.label ?? '')?.[1];
   return command ? `Waiting for memory to run ${command}` : 'Waiting for memory';
 }

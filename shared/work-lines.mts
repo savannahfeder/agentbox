@@ -335,8 +335,14 @@ function stageWords(stage: string, cwd: Where, home: Where): StageWords | 'noise
   if (!family) return null;
   const args = argumentsOf(rest, family.skip);
   if (args === null) return null;
-  return { ...family, names: namesFor(family, args, cwd, home) };
+  const names = namesFor(family, args, cwd, home);
+  // A pattern full of symbols is code; the search is said without it.
+  if (family.take === 'first' && names[0] && !PLAIN_PATTERN.test(names[0])) return { ...SEARCHED_FILES, names: [] };
+  return { ...family, names };
 }
+
+export const PLAIN_PATTERN = /^[\w .,'@/-]+$/;
+const SEARCHED_FILES = { verb: 'searched the files', doing: 'Searching the files' };
 
 const URL_LIKE = /^(?:https?:\/\/|www\.|localhost|127\.0\.0\.1)/;
 const siteOf = (url: string) => {
