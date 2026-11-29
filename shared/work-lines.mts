@@ -294,6 +294,8 @@ function stageWords(stage: string, cwd: Where, home: Where): StageWords | 'noise
   if (!words.length) return 'noise';
   const head = unquote(words[0]);
   const rest = words.slice(1);
+  // Loading settings before the real command (`export $(grep -v '^#' .env | xargs)`).
+  if (head === 'export') return 'noise';
   if (NOISE.has(head)) {
     // `echo something > a file` writes a file, so it is not noise.
     const args = argumentsOf(rest);
@@ -337,6 +339,9 @@ function stageWords(stage: string, cwd: Where, home: Where): StageWords | 'noise
 }
 
 const URL_LIKE = /^(?:https?:\/\/|www\.|localhost|127\.0\.0\.1)/;
+const siteOf = (url: string) => {
+  try { return new URL(/^https?:\/\//.test(url) ? url : `http://${url}`).host || url; } catch { return url; }
+};
 
 function namesFor(family: Family, args: string[], cwd: Where, home: Where): string[] {
   if (family.take === 'first') return args.slice(0, 1);
@@ -344,7 +349,8 @@ function namesFor(family: Family, args: string[], cwd: Where, home: Where): stri
   // `curl -s -o /dev/null -w '%{http_code}' <url>`.
   if (family.take === 'url') {
     const url = args.find((a) => URL_LIKE.test(a));
-    return url ? [url] : args.slice(0, 1);
+    // The site is what a reader recognises; the whole address is one press away.
+    return url ? [siteOf(url)] : args.slice(0, 1);
   }
   if (family.take === 'named') {
     const named = args.find((a) => /[*?]/.test(a));

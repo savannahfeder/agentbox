@@ -9062,14 +9062,6 @@ button.code-skip:hover::after, button.code-skip:hover::before { background: var(
 .live-command summary span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-command pre { margin: 4px 0 10px 21px; }
 .live-earlier { height: 28px; line-height: 28px; padding-left: 21px; color: var(--text-faint); }
-.live-details .live-plan { list-style: none; margin: 0 0 6px; padding: 0; }
-.live-details .live-plan-step { display: flex; align-items: center; gap: 7px; height: 28px; margin: 0; padding: 0; color: var(--text-faint); }
-.live-plan-step.is-in_progress { color: var(--text); }
-.live-plan-mark { width: 14px; height: 14px; flex: none; display: grid; place-items: center; border: 1.3px solid currentColor; border-radius: 50%; box-sizing: border-box; }
-.live-plan-step.is-completed .live-plan-mark { border-color: transparent; }
-.live-plan-step.is-in_progress .live-plan-mark { border-color: var(--text-dim); }
-.live-plan-step.is-in_progress .live-plan-mark::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.live-plan-mark svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ===== ONE CARD PER CODING AGENT ============================= NOT ONE OPAQUE
    FILL IN HERE. On every haze skin `--surface` is the solid `#2e3136` and a

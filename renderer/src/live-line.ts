@@ -80,16 +80,6 @@ export interface CannotStart {
   tool: string;
 }
 
-type PlanStep = NonNullable<RunningSession['plan']>[number];
-
-/** Where the agent's own to-do list stands: the step it is on, and which of how many. */
-export function planNow(plan: readonly PlanStep[] | undefined): { doing: string; at: number; of: number } | null {
-  if (!plan?.length) return null;
-  const at = plan.findIndex((step) => step.status === 'in_progress');
-  if (at < 0) return null;
-  return { doing: plan[at].doing || plan[at].text, at: at + 1, of: plan.length };
-}
-
 /** A step's words, or "Working" when the only words for it are the command itself. */
 export function plainStepWord(current: { label?: string; detail?: string } | undefined): string {
   const label = current?.label ?? '';

@@ -6,7 +6,7 @@
 // This draws them and keeps the clock moving.
 
 import { useEffect, useId, useState } from 'react';
-import { heldStepWord, liveLine, livePlace, planNow, plainStepWord, runningSince, shortSpan, shortWord, type LiveFacts } from '../live-line';
+import { heldStepWord, liveLine, livePlace, plainStepWord, runningSince, shortSpan, shortWord, type LiveFacts } from '../live-line';
 import { keepActivityKeyLocal, LIVE_STEPS_SHOWN, previousActivity, stepsSinceLastSaid } from '../activity-summary';
 import { LiveMark } from './LiveMark';
 import { useEscapePutsAway } from '../escape-steps';
@@ -97,13 +97,10 @@ export function Live({ item, facts, onTryAgain }: { item: WorkItem; facts: LiveF
 
   const activity = facts.session?.activity ?? [];
   const current = activity[activity.length - 1];
-  // The agent's own to-do list says what it is doing in its words, at no cost;
-  // a step the app cannot put into words is never shown as its command here.
-  const plan = facts.session?.plan;
-  const onStep = planNow(plan);
+  // A step the app cannot put into words is never shown as its command here.
   const word = !working ? shortWord(live.state, facts.session?.helpers ?? 0)
     : facts.session?.memoryHeldMs != null ? heldStepWord(current, facts.session.memoryHeldMs)
-      : onStep?.doing ?? plainStepWord(current);
+      : plainStepWord(current);
   const place = working ? livePlace(facts) : null;
   const finished = previousActivity(history, activity);
   // The newest few, oldest at the top and what is running now at the foot, the
@@ -126,8 +123,7 @@ export function Live({ item, facts, onTryAgain }: { item: WorkItem; facts: LiveF
           <button type="button" className="live-disclosure" onKeyDown={keepActivityKeyLocal} aria-expanded={expanded}
             aria-controls={detailId} onClick={() => setExpandedAt(was => (was === null ? Date.now() : null))}>
             <span className="live-word is-shimmering">{word}</span>
-            {onStep ? <span className="live-span">{onStep.at} of {onStep.of}</span>
-              : activity.length > 1 && <span className="live-span">+{activity.length - 1}</span>}
+            {activity.length > 1 && <span className="live-span">+{activity.length - 1}</span>}
             {span && <span className="live-span">{span}</span>}
             {place && <span className={`live-span live-place${place.why ? ' has-card' : ''}`}>{place.word}
               {place.why && <span className="th-why-card" role="tooltip"><b>{place.why.head}</b><span>{place.why.body}</span></span>}</span>}
@@ -140,14 +136,6 @@ export function Live({ item, facts, onTryAgain }: { item: WorkItem; facts: LiveF
       </div>
       {working && expanded && (
         <div className="live-details" id={detailId}>
-          {!!plan?.length && <ol className="live-plan">
-            {plan.map((step, index) => <li key={index} className={`live-plan-step is-${step.status}`}>
-              <span className="live-plan-mark" aria-hidden="true">
-                {step.status === 'completed' && <svg viewBox="0 0 12 12"><path d="m2.5 6.2 2.3 2.3 4.7-4.9" /></svg>}
-              </span>
-              <span>{step.text}</span>
-            </li>)}
-          </ol>}
           {earlier > 0 && <div className="live-earlier">{earlier} earlier {earlier === 1 ? 'step' : 'steps'} since it last said something</div>}
           {recent.map((action, index) => <ActivityRow key={`${action.at}-${index}`}
             label={`${action.verb.charAt(0).toUpperCase()}${action.verb.slice(1)} ${action.subject}`.trim()}
