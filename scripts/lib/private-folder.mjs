@@ -130,7 +130,8 @@ function pushFrom(copy, { at, rel, gate, env, message, signIn }) {
   const quiet = { ...env, GIT_TERMINAL_PROMPT: '0' };
   const git = (args, timeout = LOCAL_MS) => {
     const opts = { cwd: at, encoding: 'utf8', env: quiet, timeout, killSignal: 'SIGKILL' };
-    const line = ['-c', `core.hooksPath=${gate}`, `--git-dir=${copy}`, `--work-tree=${at}`, ...args];
+    // Maintenance git starts in the background would still be writing the copy while handBack reads it.
+    const line = ['-c', `core.hooksPath=${gate}`, '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', `--git-dir=${copy}`, `--work-tree=${at}`, ...args];
     const r = signIn && (args[0] === 'fetch' || args[0] === 'push') ? signIn(line, { ...opts, pushing: args[0] === 'push' }) : spawnSync('git', line, opts);
     // A warning on stderr is not an answer: `answer` is what decides, `out` is what a refusal quotes.
     return { ok: r.status === 0, answer: `${r.stdout ?? ''}`.trim(), out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim() };
@@ -159,7 +160,9 @@ function pushFrom(copy, { at, rel, gate, env, message, signIn }) {
   if (!fetched.ok) return { pushed: false, why: `could not reach ${rel}'s repository: ${fetched.out}` };
   const ahead = git(['rev-list', '--count', '@{u}..HEAD']);
   const commits = Number(ahead.answer) || 0;
-  if (!ahead.ok || !commits) return { pushed: false };
+  if (!ahead.ok) return { pushed: false };
+  // The push hook runs this folder's tests next, so they must be the repository's current ones.
+  if (!commits) return catchUp(git, rel);
   const rebased = git(['rebase', '--quiet', '@{u}']);
   if (!rebased.ok) {
     git(['rebase', '--abort']);
@@ -171,4 +174,12 @@ function pushFrom(copy, { at, rel, gate, env, message, signIn }) {
     return { pushed: false, why: refused ? `${rel} was not pushed, because ${refused}` : `could not push ${rel}: ${pushed.out}` };
   }
   return { pushed: true, commits, path: rel };
+}
+
+function catchUp(git, rel) {
+  const behind = Number(git(['rev-list', '--count', 'HEAD..@{u}']).answer) || 0;
+  if (!behind) return { pushed: false };
+  const merged = git(['merge', '--ff-only', '--quiet', '@{u}']);
+  if (!merged.ok) return { pushed: false, why: `could not bring ${rel} up to date, so the ship runs its older tests: ${merged.out}` };
+  return { pushed: false, caughtUp: behind, path: rel };
 }

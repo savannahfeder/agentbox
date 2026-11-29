@@ -59,6 +59,7 @@ import { carriedForFile, continueStart } from './threads/continue-thread';
 import { OpenTeammateThread } from './threads/ContinuedFrom';
 import { handOffStart, joinNames, laterHint, replyWaitsUntil, taskHandOff, tabAfterSending, writingMovesToTheDialog, projectsOffered, projectOnScreen, teammates } from './threads/composer-rules';
 import { keyOnAnOpenThread, keyOnTheList, rowKey as actsOnARow, replyingTo, screenJustChanged, aWordFollows, HELD_AFTER_A_CHANGE, NOWHERE_TO_TYPE, STILL_TYPING_MS, WORD_FOLLOWS_MS } from './reply-keys';
+import { boardColumnStart, goesToTab, goToKey, GO_WAITS_MS, type GoPage } from './go-to-keys';
 import { chosenNames, whoSees } from './threads/summary-rules';
 import { shownToPeople } from '../../shared/thread-cards.mts';
 import { SEEN_SENT } from '../../shared/phone-settings.mts';
@@ -85,6 +86,8 @@ import { Standing, STANDING } from './components/Standing';
 import { Settings } from './components/Settings';
 import { Snooze } from './components/Snooze';
 import { LATER_KEYWORDS, LATER_OLD_NAMES, REOPEN_KEYWORDS, threadResult } from './palette-rows';
+import { settingRows } from './palette-settings';
+import { pagesOn } from './settings-search';
 import { aBigViewIsOpen } from './over-a-big-view';
 /* The line, the toast and the dot on the cog were the other three drawn for that round and
  are gone; their copy is in decisions.md and their photographs on
@@ -5936,6 +5939,27 @@ export default function App() {
     if (w.key.toLowerCase() === 'e') void markDoneNow.current(item);
     else openSnoozeNow.current(item);
   };
+  // A G waiting for the letter that names a page (go-to-keys.ts).
+  const goWaits = useRef<{ at: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const goToPage = (page: GoPage): void => {
+    if (modal === 'reply') setModal(null);
+    setSettingsOpen(false); setSettingsPane(null);
+    // A sidebar button Tab had reached would otherwise take the next Enter.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    const tab = goesToTab(page, { team: !!teamTabs });
+    if (tab) {
+      const card = boardCols ? boardColumnStart(boardCols, page) : null;
+      openView(tab);
+      if (card !== null) setSelected(card);
+    }
+    else if (page === 'home') { if (homeOn) goHome(); }
+    else if (page === 'groups') { if (roomsUi.live) roomsUi.openTab(); }
+    else if (page === 'files') openFiles(null);
+    else if (page === 'connections') openConnectionsPage(null);
+    else if (page === 'teammates') { if (teammatesUi.live) teammatesUi.go('team'); }
+  };
+  const goToPageNow = useRef(goToPage);
+  goToPageNow.current = goToPage;
   const markDoneNow = useRef(markDone);
   markDoneNow.current = markDone;
   const openSnoozeNow = useRef(openSnooze);
@@ -5975,6 +5999,37 @@ export default function App() {
       // the shift key cancelling the thing it was helping her type.
       if (!HOLDS_A_KEY.has(e.key) && e.key !== 'z' && e.key !== 'Z') undoAskRef.current = null;
       if (!HOLDS_A_KEY.has(e.key) && e.key !== 'o' && e.key !== 'O') oWaits.current = null;
+      // A DOCUMENT IS A TEXT FIELD TOO. The pane's markdown is a
+      // contenteditable, so without this every letter she types into a file is
+      // also a shortcut: E closes the task, S schedules it.
+      const target = e.target as HTMLElement;
+      const inInput = target?.tagName === 'TEXTAREA' || target?.tagName === 'INPUT' || !!target?.isContentEditable;
+      // G THEN A LETTER GOES TO A PAGE, from every page, Settings included. Not
+      // while words are still arriving: a fast typist's letters can land
+      // before the box they are meant for has the keyboard. An open reply box
+      // with the caret out of it is not typing.
+      const goMeans = goToKey({
+        armedAt: goWaits.current?.at ?? null, key: e.key, now: Date.now(), repeat: e.repeat,
+        free: !inInput && (!modal || modal === 'reply') && !newProject && !roomsUi.dialogOpen && !e.metaKey && !e.ctrlKey && !e.altKey
+          && !waitingKey.current && !chatWaiting.current
+          && Date.now() - typedIntoBoxAt.current >= STILL_TYPING_MS && Date.now() - nowhereAt.current >= STILL_TYPING_MS,
+      });
+      if (goMeans !== 'pass') { clearTimeout(goWaits.current?.timer); goWaits.current = null; }
+      if (goMeans === 'arm') {
+        e.preventDefault();
+        // G on its own still does what it did here, once no letter followed.
+        const box = teammatesShown ? document.querySelector<HTMLInputElement>('.cx-search input') : null;
+        const alone = box ? () => box.focus() : settingsOpen || connectionsShown || filesShown ? null : roomsUi.findGroup;
+        const screen = screenWas.current;
+        const w: { at: number; timer: ReturnType<typeof setTimeout> } = { at: Date.now(), timer: setTimeout(() => {
+          if (goWaits.current !== w) return;
+          goWaits.current = null;
+          if (screenWas.current === screen) alone?.();
+        }, GO_WAITS_MS) };
+        goWaits.current = w;
+        return;
+      }
+      if (typeof goMeans === 'object') { e.preventDefault(); goToPageNow.current(goMeans.go); return; }
       // Settings is a SCREEN, not a modal over the list, so every key that acts
       // on the list behind it would act on something she cannot see. It owns
       // the keyboard while it is up; esc (handled inside it) is the way out.
@@ -5985,11 +6040,6 @@ export default function App() {
         if (e.key === 'Escape') { e.preventDefault(); setNewProject(false); }
         return;
       }
-      // A DOCUMENT IS A TEXT FIELD TOO. The pane's markdown is a
-      // contenteditable, so without this every letter she types into a file is
-      // also a shortcut: E closes the task, S schedules it.
-      const target = e.target as HTMLElement;
-      const inInput = target?.tagName === 'TEXTAREA' || target?.tagName === 'INPUT' || !!target?.isContentEditable;
       // Not under the walk's own screens: they are opaque and cover the
       // window, so the palette this opened was drawn where nobody could see it,
       // and the Escape after it closed that rather than anything visible. The
@@ -6041,11 +6091,9 @@ export default function App() {
           else if (k === 'l') { e.preventDefault(); chatKeys.current?.later(); }
           else if (k === 'r') { e.preventDefault(); document.querySelector<HTMLElement>('.rm-compose-input .ProseMirror')?.focus(); }
           else if (k === 'z') { e.preventDefault(); undo(); }
-          else if (k === 'g' && roomsUi.findGroup) { e.preventDefault(); roomsUi.findGroup(); }
           return;
         }
         if (e.key === 'Escape') { e.preventDefault(); roomsUi.close(); }
-        if ((e.key === 'g' || e.key === 'G') && roomsUi.findGroup) { e.preventDefault(); roomsUi.findGroup(); return; }
         // A key with no box under it goes to this chat's box. Not prevented, so
         // the letter lands there; R only asks for the box, as it does on a thread.
         if (e.key.length === 1 && e.key !== ' ') {
@@ -6062,7 +6110,6 @@ export default function App() {
         if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); return; }
         if (e.key === 'Escape' && openDoc) { e.preventDefault(); closeArtifact(); return; }
         if (e.key === 'Escape') { e.preventDefault(); teammatesUi.back(); }
-        if (e.key === 'g' || e.key === 'G') { const box = document.querySelector<HTMLInputElement>('.cx-search input'); if (box) { e.preventDefault(); box.focus(); } }
         return;
       }
       if (connectionsShown && e.key !== 'n' && e.key !== 'N' && !toastsO) {
@@ -6080,11 +6127,6 @@ export default function App() {
       }
       // A person's space, or a teammate's Agents, under the cards: Escape goes back to yours.
       if (evPick && e.key === 'Escape' && !focused && !roomShown && !modal && !inInput) { e.preventDefault(); setEvPick(null); setEvTab('messages'); return; }
-      // G FINDS A GROUP from any page, as ⌘K finds a command.
-      if ((e.key === 'g' || e.key === 'G') && roomsUi.findGroup && !roomsUi.dialogOpen && !modal && !inInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault(); roomsUi.findGroup();
-        return;
-      }
       // ⌘J SHOWS AND HIDES THIS TASK'S TERMINAL.It is the chord VS Code,
       // Cursor and Zed all use for the same panel, so there is nothing new to
       // learn.
@@ -8832,6 +8874,11 @@ export default function App() {
         keyHints={keyHints}
         onSetKeyHints={(v) => { setModal(null); setHints(v); }}
         findThreads={findThreads}
+        findSettings={(q) => settingRows(q, pagesOn({ team: !!snap?.team?.configured, cloud: !!(snap.cloud?.managed || snap.cloud?.offered), rooms: !!roomsUi.settingsPane }).map((p) => p.id), (hit) => {
+          setModal(null); setTeamOpen(false);
+          setSettingsPane(hit.anchor ? `${hit.page}#${hit.anchor}` : hit.page);
+          setSettingsVisit((n) => n + 1); setSettingsOpen(true);
+        })}
         findChats={findChats}
         findInside={insideForPalette}
         findByDescription={askAiToFind ? findByDescription : undefined}

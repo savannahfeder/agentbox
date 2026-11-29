@@ -43,6 +43,8 @@ import { useCloud } from '../../../state/cloud';
 import { useComputerAgents } from '../../../state/computer-agents';
 import { replyChoices, replyModel } from '../../../lib/compose';
 import { useSendWhenOnline } from '../../../state/send-when-online';
+import { threadNotice } from '../../../lib/offline';
+import { StatusNotice } from '../../../ui/StatusNotice';
 import { AttachSheet, Attached } from '../../../ui/Attach';
 import { withAttachments, withPicked } from '../../../lib/attach';
 import { SentFiles, ThreadFiles, useMessageFiles } from '../../../ui/Files';
@@ -490,6 +492,7 @@ export default function ThreadScreen() {
           <IconButton label="More" onPress={() => setMenu(true)}><More /></IconButton>
         </>}
       />
+      <StatusNotice message={threadNotice(c.status, c.onlineAt)} />
       {/* The permission card floats over the foot: the reply box sits 8pt above it and the queued cards' edges (14pt), its own foot room spent. */}
       <KeyboardAvoidingView style={{ flex: 1, paddingBottom: c.approvalRoom ? Math.max(0, c.approvalRoom + 6 - footRoom(inset)) : 0 }} behavior="padding">
         <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: size.inset, paddingTop: 8, paddingBottom: 24 }}

@@ -613,6 +613,7 @@ async function createWindow() {
     },
     // ROOMS, for anyone on a team (docs/team/ROOMS-PLAN.md).
     rooms: roomsSetup({ config, store, supervisor, userDir }),
+    memories: { configDirs: () => appSessionFolders({ config, supervisor }).dirs, stateFile: path.join(config.storeRoot, '.agent-memories.json') },
   }) : null;
   if (team) {
     store.teammates?.bindTeam(team);

@@ -286,17 +286,18 @@ export function noteSendWords(p: Parameters<typeof whereANoteGoes>[0] & { nameOf
   return 'Comment';
 }
 
-export type NoteBoxKey = 'note' | 'note and send' | 'send waiting' | 'leave';
+export type NoteBoxKey = 'note' | 'note and send' | 'send waiting' | 'approve' | 'leave';
 
 /**
  * A key in a note box. Enter keeps the note for Send; ⌘↵ keeps it and sends it
- * now, and with an empty box sends what is waiting.
+ * now, and with an empty box sends what is waiting, or approves the file when
+ * nothing is.
  */
-export function noteBoxKey({ key, chord, shift, composing, typed, waiting }: {
-  key: string; chord: boolean; shift: boolean; composing: boolean; typed: boolean; waiting: number;
+export function noteBoxKey({ key, chord, shift, composing, typed, waiting, approve = false }: {
+  key: string; chord: boolean; shift: boolean; composing: boolean; typed: boolean; waiting: number; approve?: boolean;
 }): NoteBoxKey {
   if (key !== 'Enter' || composing) return 'leave';
-  if (chord) return typed ? 'note and send' : waiting ? 'send waiting' : 'note';
+  if (chord) return typed ? 'note and send' : waiting ? 'send waiting' : approve ? 'approve' : 'note';
   return shift ? 'leave' : 'note';
 }
 

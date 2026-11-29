@@ -30,12 +30,13 @@ const Glyph = ({ d }: { d: string }) => (
 );
 
 /** "Notes 7" and the faces of who wrote them; the big viewer's column has the same one. */
-export function NotesHead({ count, faces }: { count: number; faces?: ReactNode }) {
+export function NotesHead({ count, faces, end }: { count: number; faces?: ReactNode; end?: ReactNode }) {
   return (
     <div className="sb-head">
       <span className="sb-title">Notes</span>
       {count > 0 && <span className="sb-count">{count}</span>}
       {faces && <span className="sb-faces">{faces}</span>}
+      {end && <span className="sb-head-end">{end}</span>}
     </div>
   );
 }
@@ -56,7 +57,7 @@ export const ReturnGlyph = () => <Glyph d="M12.5 3.5v5h-9M6 5.5 3.5 8.5 6 11.5" 
 export function NotesToggle({ open, waiting, onToggle }: { open: boolean; waiting: number; onToggle: () => void }) {
   return (
     <button type="button" className={`doc-mark notes-toggle${open ? ' is-on' : ''}`} aria-pressed={open}
-      title={open ? 'Hide notes' : 'Show notes'} onClick={onToggle}>
+      title={open ? 'Hide notes' : 'Show notes'} aria-label={open ? 'Hide notes' : 'Show notes'} onClick={onToggle}>
       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx=".5" /><path d="M10 3v10" /></svg>
       {!open && waiting > 0 && <span className="notes-toggle-count">{waiting}</span>}
     </button>

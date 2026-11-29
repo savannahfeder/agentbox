@@ -29,6 +29,7 @@
 import { type Look } from './skins';
 import { type ThemeChoice } from './theme';
 import { DONE } from './done-word';
+import { goKeyHint } from './go-to-keys';
 import { agoShort } from './home/home-model';
 import { localDate } from './local-dates';
 import type { ThreadStateWord } from './types';
@@ -105,17 +106,17 @@ export const LATER_OLD_NAMES = ['remind me', 'snooze'];
 // Go to Inbox under the return key.
 export const REOPEN_KEYWORDS = 'unmark undo undone not done open again bring back put back';
 
-export type PageRow = { id: string; label: string; keywords: string; view: 'inbox' | 'progress' | 'snoozed' | 'done' };
+export type PageRow = { id: string; label: string; keywords: string; keyHint: string; view: 'inbox' | 'progress' | 'snoozed' | 'done' };
 
 /** The tabs ⌘K goes to. With a team on, Later and Done are columns of In progress. */
 export function pageRows({ team }: { team: boolean }): PageRow[] {
-  const inbox: PageRow = { id: 'view-inbox', label: 'Go to Inbox', keywords: 'needs you home list threads', view: 'inbox' };
-  if (team) return [inbox, { id: 'view-progress', label: 'Go to In progress', keywords: 'working running board later scheduled done finished closed', view: 'progress' }];
+  const inbox: PageRow = { id: 'view-inbox', label: 'Go to Inbox', keywords: 'needs you home list threads', keyHint: goKeyHint('inbox'), view: 'inbox' };
+  if (team) return [inbox, { id: 'view-progress', label: 'Go to In progress', keywords: 'working running board later scheduled done finished closed', keyHint: goKeyHint('progress'), view: 'progress' }];
   return [
     inbox,
-    { id: 'view-progress', label: 'Go to In progress', keywords: 'working running', view: 'progress' },
-    { id: 'view-later', label: 'Go to Later', keywords: LATER_KEYWORDS, view: 'snoozed' },
-    { id: 'view-done', label: `Go to ${DONE.short}`, keywords: 'finished closed', view: 'done' },
+    { id: 'view-progress', label: 'Go to In progress', keywords: 'working running', keyHint: goKeyHint('progress'), view: 'progress' },
+    { id: 'view-later', label: 'Go to Later', keywords: LATER_KEYWORDS, keyHint: goKeyHint('later'), view: 'snoozed' },
+    { id: 'view-done', label: `Go to ${DONE.short}`, keywords: 'finished closed', keyHint: goKeyHint('done'), view: 'done' },
   ];
 }
 
