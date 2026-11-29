@@ -22,7 +22,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
+import { isThePublicRepository, leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
 
 const scriptUrl = new URL('../scripts/deploy.mjs', import.meta.url);
 const source = fs.readFileSync(scriptUrl, 'utf8')
@@ -43,7 +43,7 @@ function deploy({ pkg = text(MAIN), status = '', signalDuringBuild = null } = {}
   let exitCode = 0;
   let published = false;
   const context = {
-    path, os, fileURLToPath, nextVersion, serverConfig, whatIsLive, leftFromARelease,
+    path, os, fileURLToPath, isThePublicRepository, nextVersion, serverConfig, whatIsLive, leftFromARelease,
     RELEASE_REPO: 'example/releases',
     fs: {
       existsSync: () => true,
@@ -65,6 +65,7 @@ function deploy({ pkg = text(MAIN), status = '', signalDuringBuild = null } = {}
       calls.push(`${command} ${args.join(' ')}`);
       if (command === 'git' && args[0] === 'status') return ok(files.get(pkgPath) === text(MAIN) ? status.replace(/^.*package\.json\n?/m, '') : status);
       if (command === 'git' && args[0] === 'show') return ok(text(MAIN));
+      if (command === 'git' && args[0] === 'remote') return ok('https://github.com/savannahfeder/agentbox.git');
       if (command === 'git' && args[0] === 'rev-parse') return ok('a'.repeat(40));
       if (command === 'git' && args[0] === 'checkout' && args.at(-1) === 'package.json') { files.set(pkgPath, text(MAIN)); return ok(); }
       if (command === 'node' && args[0] === 'scripts/release.mjs' && signalDuringBuild) handlers[signalDuringBuild]();

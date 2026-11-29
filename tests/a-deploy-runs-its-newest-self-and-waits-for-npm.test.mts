@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
+import { isThePublicRepository, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
 
 const scriptUrl = new URL('../scripts/deploy.mjs', import.meta.url);
 const source = fs.readFileSync(scriptUrl, 'utf8')
@@ -27,7 +27,7 @@ function deploy({ behind = 0, deployChanged = false, restarted = false, staleRea
   const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
   let exitCode = 0;
   const context = {
-    path, os, fileURLToPath, nextVersion, serverConfig, whatIsLive, withVersion,
+    path, os, fileURLToPath, isThePublicRepository, nextVersion, serverConfig, whatIsLive, withVersion,
     RELEASE_REPO: 'example/releases',
     fs: {
       existsSync: () => true,
@@ -44,6 +44,7 @@ function deploy({ behind = 0, deployChanged = false, restarted = false, staleRea
     execFileSync: () => JSON.stringify({ version: '1.0.0' }),
     spawnSync(command: string, args: string[], options: { env?: Record<string, string | undefined> } = {}) {
       calls.push({ command, args, env: options.env });
+      if (command === 'git' && args[0] === 'remote') return ok('https://github.com/savannahfeder/agentbox.git');
       if (command === 'git' && args[0] === 'rev-parse') return ok('a'.repeat(40));
       if (command === 'git' && args[0] === 'rev-list') return ok(String(behind));
       if (command === 'git' && args[0] === 'diff') return deployChanged ? { status: 1, stdout: '', stderr: '' } : ok();
