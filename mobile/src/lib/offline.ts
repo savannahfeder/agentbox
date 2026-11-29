@@ -23,3 +23,6 @@ export function failedSend(waiting: Waiting, message: string, now: number): { sa
 
 /** `onlineAt` is when the inbox last read without error, 0 while it cannot. */
 export const dueAgain = (waiting: Waiting, onlineAt: number) => !!waiting && onlineAt > waiting.since;
+
+/** An open thread carries the inbox's status line only while the inbox cannot be read: its timer and Stop are not live then. */
+export const threadNotice = (status: string | null, onlineAt: number) => (onlineAt ? null : status);
