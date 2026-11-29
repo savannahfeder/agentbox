@@ -90,7 +90,7 @@ import { createKeyAsks, keyFileFor } from './key-asks.mts';
 import { HOOK_FREE } from '../hook-free-git.mts';
 import { MACHINE_STOPPED } from '../../shared/notes-for-the-agent.mts';
 import type { CloudMarker } from './marker.mts';
-import type { CloudCallError, CloudEvent, CloudReply, CloudStorage, CloudTransport } from './managed.mts';
+import type { CloudCallError, CloudEvent, CloudPayload, CloudReply, CloudStorage, CloudTransport } from './managed.mts';
 import type { Readable, Writable } from 'node:stream';
 
 /** A cloud sign-in, by name only: the object the sandbox fetches it from. */
@@ -536,6 +536,10 @@ const WITHHELD_TOOLS = new Set(['look_at_page']);
 const MAX_ATTACHMENT = 25 * 1024 * 1024;
 const FOLDER_CAP = { files: 300, bytes: 100 * 1024 * 1024 };
 const RESULTS_WAIT_MS = 3 * 60_000;
+// AgentCore retires a spare machine at about 45 minutes; a run handed to one
+// that has waited 30 died about 1 time in 27 (CloudWatch, 2026-11-21 to 28).
+export const SPARE_TOO_OLD_MS = 20 * 60_000;
+const SPARE_TRIES = 3;
 // How often a run's new documents are fetched while it works.
 const DOCS_EVERY_MS = 10_000;
 // How often a run's branch is sent home while it works, so a machine that dies
@@ -1471,7 +1475,7 @@ export async function cloudRun({
   const loginUrl = await storage.getUrl(login!.key, LOGIN_LINK_SECONDS);
   const carried = await Promise.all(also.map(async (l) => ({ engine: l.engine, id: l.id, url: await storage.getUrl(l.key, LOGIN_LINK_SECONDS) })));
   const keysSent = await Promise.all(keysGo.map(async (k) => ({ name: k.name, url: await storage.getUrl(k.key, LOGIN_LINK_SECONDS) })));
-  const started = await retry(() => transport.invoke(sessionId, {
+  const startPayload: CloudPayload = {
     action: 'start', runId, cwd, branch, bundleUrl,
     ...(env.AGENTBOX_PHONE_DEVICE ? { phone: { device: env.AGENTBOX_PHONE_DEVICE, project: env.ZERO_PRODUCT, item: env.ZERO_ITEM } } : {}),
     ...(plain ? { plain: true } : {}),
@@ -1494,7 +1498,21 @@ export async function cloudRun({
     // not reach the app, and a Claude Code turn that has ended has its input
     // closed there. A Codex turn ends only with the Mac, as before.
     offline: { afterMs: offlineAfterMs, endTurn: codex ? null : 'claude-stream-json', kept: keptWhileAway },
-  }), { what: 'start the cloud run', forever: false });
+  };
+  // A spare machine that waited too long is let go for another, on a session
+  // of its own; the last try takes whatever machine it is given.
+  const firstSession = sessionId;
+  let started: CloudReply | null = null;
+  for (let tryNo = 1; ; tryNo++) {
+    const last = tryNo >= SPARE_TRIES;
+    started = await retry(() => transport.invoke(sessionId, last ? startPayload : { ...startPayload, refuseIfUpMs: SPARE_TOO_OLD_MS }), { what: 'start the cloud run', forever: false });
+    if (last || started?.ok !== false || started.error !== 'stale-machine') break;
+    say(`the cloud machine it was given had waited ${howLongWords(started.upMs || SPARE_TOO_OLD_MS)} for a run, so it is starting on another`);
+    await Promise.race([Promise.resolve(transport.stop?.(sessionId)).catch(() => {}), sleep(15_000)]);
+    sessionId = `${firstSession}-${tryNo + 1}`;
+    marker.sessionId = sessionId;
+    writeMarker(here,{ ...marker, pid: selfPid, state: 'starting' });
+  }
   if (!started) {
     signals.off('SIGHUP', early);
     if (quitEarly) {
