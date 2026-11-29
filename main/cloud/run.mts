@@ -323,6 +323,11 @@ export interface CloudRunOptions {
 // the agent is told is the number it is stopped at.
 export const RUN_LIMIT_MS = (8 * 60 - 15) * 60_000;
 
+// How long Claude Code waits for each tool server to open (its MCP_TIMEOUT,
+// 30 s by default). In the cloud the handshake goes to this Mac and back, and a
+// busy Mac took longer than 30 s: the run started without its store tools.
+export const CLOUD_TOOLS_CONNECT_MS = 3 * 60_000;
+
 /** `ms` as a person would say it: "7 hours 45 minutes", "1 hour", "45 seconds". */
 export function howLongWords(ms: number) {
   if (ms < 60_000) { const s = Math.max(1, Math.round(ms / 1000)); return `${s} second${s === 1 ? '' : 's'}`; }
@@ -1422,6 +1427,7 @@ export async function cloudRun({
   const remoteEnv = {
     ...(codex ? { CODEX_HOME: codexHome } : { CLAUDE_CONFIG_DIR: configDir }),
     MCP_TOOL_TIMEOUT: String(8 * 60 * 60 * 1000),
+    MCP_TIMEOUT: String(CLOUD_TOOLS_CONNECT_MS),
     DISABLE_AUTOUPDATER: '1',
     ...(env.ZERO_PRODUCT ? { ZERO_PRODUCT: env.ZERO_PRODUCT } : {}),
     ...(env.ZERO_ITEM ? { ZERO_ITEM: env.ZERO_ITEM } : {}),
