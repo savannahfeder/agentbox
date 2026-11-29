@@ -50,6 +50,7 @@ import { SendGlyph } from '../components/reply-glyphs';
 import { QueueAnswer } from '../components/OneThingAtATime';
 import { OptionsOffer } from '../components/OptionsOffer';
 import { parseOptions, stripOptionsSection } from '../format';
+import { KEYS_SCROLLED } from '../thread-bottom';
 
 const PICTURE = /\.(png|jpe?g|gif|webp|svg)$/i;
 const COPY = /^attachments\//;
@@ -342,8 +343,8 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
     // Pictures above it draw late and push it down, so it is landed on again until you scroll yourself.
     const grew = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(land);
     if (pane.firstElementChild) grew?.observe(pane.firstElementChild);
-    const stop = () => { grew?.disconnect(); for (const k of ['wheel', 'keydown', 'pointerdown', 'touchstart']) pane.removeEventListener(k, stop); };
-    for (const k of ['wheel', 'keydown', 'pointerdown', 'touchstart']) pane.addEventListener(k, stop, { passive: true });
+    const stop = () => { grew?.disconnect(); for (const k of ['wheel', 'keydown', 'pointerdown', 'touchstart', KEYS_SCROLLED]) pane.removeEventListener(k, stop); };
+    for (const k of ['wheel', 'keydown', 'pointerdown', 'touchstart', KEYS_SCROLLED]) pane.addEventListener(k, stop, { passive: true });
     const done = setTimeout(stop, 6000);
     return () => { clearTimeout(done); stop(); };
   }, [ask?.id, !!work, threadId]); // eslint-disable-line react-hooks/exhaustive-deps

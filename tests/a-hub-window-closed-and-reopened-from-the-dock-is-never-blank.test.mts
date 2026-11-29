@@ -31,7 +31,7 @@ const fake = vi.hoisted(() => {
     constructor() {
       this.listeners = {};
       this.loaded = [];
-      this.webContents = { setWindowOpenHandler() {}, on() {} };
+      this.webContents = { setWindowOpenHandler() {}, on() {}, session: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } };
       state.windows.push(this);
     }
     on(name, fn) { (this.listeners[name] ??= []).push(fn); }
