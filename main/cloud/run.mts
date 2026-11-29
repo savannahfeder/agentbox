@@ -62,6 +62,7 @@ import { run } from './exec.mts';
 import { readMarker, writeMarker, clearMarker, addCloudNews, commonGitDirOf } from './marker.mts';
 import { Name, nameSlug } from '../../shared/product-name.mjs';
 import { KEPT_ASIDE } from '../../shared/not-shipped.mts';
+import { ASKS_FOR_A_REPLY } from '../../shared/notes-for-the-agent.mts';
 import { codexTranscriptFile } from '../codex-session.mts';
 import { CLIENT_INFO } from '../codex-app-server.mts';
 import { appendCloudUsage } from './usage.mts';
@@ -88,6 +89,7 @@ import { saveCloudKey } from './keys.mts';
 import type { ResourceContext, ResourceFile, ResourceState } from './resources.mts';
 import { createKeyAsks, keyFileFor } from './key-asks.mts';
 import { HOOK_FREE } from '../hook-free-git.mts';
+import { claudeMemoryFolder, claudeProjectFolderName, takeCloudMemoriesHome } from '../memories-follow-the-account.mts';
 import { MACHINE_STOPPED } from '../../shared/notes-for-the-agent.mts';
 import type { CloudMarker } from './marker.mts';
 import type { CloudCallError, CloudEvent, CloudReply, CloudStorage, CloudTransport } from './managed.mts';
@@ -603,7 +605,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // Where Claude Code keeps a folder's transcripts: every character that is not
 // a letter or a digit becomes '-'. The supervisor's transcriptFile reads the
 // same rule.
-export function transcriptFolderName(cwd: string) { return cwd.replace(/[^a-zA-Z0-9]/g, '-'); }
+export const transcriptFolderName = claudeProjectFolderName;
 
 // What the cloud sends home of a conversation it was given: only what the run
 // added, listed in this file (the same name in cloud/sandbox/server.mjs).
@@ -2195,7 +2197,7 @@ export async function cloudRun({
     }
     // With no repository, the documents and the conversation are all of it.
     if (rec.plain) {
-      await layConversations(conversations);
+      await layConversations(conversations, rec);
       clearMarker(here);
       return { ok: true, exitCode: record.exitCode, record };
     }
@@ -2252,7 +2254,7 @@ export async function cloudRun({
         const patch = await git(cwd, ['diff', '--binary', 'HEAD', keepChanges], { buffer: true });
         if (patch.length) await git(cwd, ['apply', '--whitespace=nowarn'], { input: patch });
       }
-      await layConversations(conversations);
+      await layConversations(conversations, rec);
     } catch (caught) {
       const err = caught as Error;
       const said = String(err.message).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 2).join(': ');
@@ -2266,7 +2268,7 @@ export async function cloudRun({
     return { ok: true, exitCode: record.exitCode, record };
   }
 
-  async function layConversations(conversations: LaidConversation[]) {
+  async function layConversations(conversations: LaidConversation[], rec: RunMarker) {
     // The conversation as this Mac sent it, for one gone from here.
     const sentCopy = async (t: Tail, into: string) => {
       const had = JSON.parse(fs.readFileSync(sentRecordPath(here)!, 'utf8'));
@@ -2286,6 +2288,16 @@ export async function cloudRun({
       await layConversationArchive(c.file, c.dir);
       await layTails(c.dir, say, { sentCopy });
     }
+    if (rec.plain || rec.engine === 'codex') return;
+    const common = commonGitDirOf(cwd);
+    const root = common ? realOrNull(path.dirname(common)) : null;
+    if (!root || root === realOrNull(cwd)) return;
+    for (const c of conversations) {
+      try {
+        const took = takeCloudMemoriesHome({ brought: path.join(c.dir, 'memory'), into: claudeMemoryFolder(path.dirname(path.dirname(c.dir)), root), since: rec.startedAt ?? 0 });
+        if (took) say(`${took} memory file${took === 1 ? '' : 's'} the agent saved in the cloud went where this computer's agents read them`);
+      } catch (err) { say(`the memories the agent saved in the cloud could not be brought home: ${(err as Error).message}`); }
+    }
   }
 
   // A RUN WHOSE WORK CANNOT GO INTO ITS FOLDER WITHOUT UNDOING WORK DONE HERE
@@ -2304,7 +2316,7 @@ export async function cloudRun({
       const rev = async (spec: string) => (await git(cwd, ['rev-parse', spec])).trim();
       nothingNew = (await rev(`${tip}^{tree}`)) === rec.sent.tree && (await rev(tip === keepChanges ? `${tip}^` : tip)) === rec.sent.head;
     }
-    await layConversations(conversations);
+    await layConversations(conversations, rec);
     const item = rec.toolEnv?.ZERO_ITEM || env.ZERO_ITEM || null;
     const product = rec.toolEnv?.ZERO_PRODUCT || env.ZERO_PRODUCT || null;
     let branch = null;
@@ -2318,7 +2330,7 @@ export async function cloudRun({
       if (await has(ref) && (nothingNew || await gitOk(cwd, ['merge-base', '--is-ancestor', ref, branch!]))) await gitOk(cwd, ['update-ref', '-d', ref]);
     }
     if (branch) {
-      const note = `${KEPT_ASIDE}${why}. Nothing is lost. The folder is as this Mac left it, and the run's version is on the branch ${branch}. Reply to have the agent bring the two together; it will not ship until then.`;
+      const note = `${KEPT_ASIDE}${why}. Nothing is lost. The folder is as this Mac left it, and the run's version is on the branch ${branch}. ${ASKS_FOR_A_REPLY}`;
       say(note);
       addCloudNews(cwd, { runId: rec.runId, item, product, branch, note });
     }

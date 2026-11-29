@@ -73,15 +73,19 @@ describe('the finder', () => {
   });
 });
 
+// Since w-e3ad11d8e3 G waits a moment for a letter naming a page, and opens
+// the finder once none comes (tests/g-then-a-letter-goes-to-a-page).
 describe('the key', () => {
-  const g = app.indexOf('// G FINDS A GROUP from any page');
+  const g = app.indexOf('const goMeans = goToKey(');
   it('opens the finder off a group too, and not while typing, over a dialog, or with a modifier', () => {
     expect(g).toBeGreaterThan(0);
-    const line = app.slice(g, app.indexOf('\n', app.indexOf('\n', g) + 1));
-    for (const gate of ['roomsUi.findGroup', '!roomsUi.dialogOpen', '!modal', '!inInput', '!e.metaKey', '!e.ctrlKey', '!e.altKey']) expect(line).toContain(gate);
+    const block = app.slice(g, app.indexOf("if (typeof goMeans === 'object')", g));
+    for (const gate of ['roomsUi.findGroup', '!roomsUi.dialogOpen', '!modal', '!inInput', '!e.metaKey', '!e.ctrlKey', '!e.altKey']) expect(block).toContain(gate);
   });
-  it('is read after Settings has taken the keyboard', () => {
-    expect(app.lastIndexOf('if (settingsOpen) return;', g)).toBeGreaterThan(0);
+  // G then a letter leaves Settings for a page; G alone there opens nothing.
+  it('opens nothing over Settings', () => {
+    const block = app.slice(g, app.indexOf("if (typeof goMeans === 'object')", g));
+    expect(block).toContain('settingsOpen || connectionsShown || filesShown ? null : roomsUi.findGroup');
   });
   it('does nothing while Groups is off', () => {
     expect(hook).toContain('findGroup: live ? findGroup : null');

@@ -195,6 +195,8 @@ export type TeamBackend = Omit<SyncBackend, 'me' | 'personId'> & RoomsBackend & 
   fileLinkBroughtHome?(token: string, rev: number, version: number): Promise<unknown>;
   /** The stand-in cloud's way to edit a link as its page would; the real page calls edit_file_link itself. */
   editFileLink?(token: string, body: string, base: number): Promise<number>;
+  memories?: MemoryCalls['memories'];
+  putMemories?: MemoryCalls['putMemories'];
   subscribe(onChange: () => void): () => void;
 };
 
@@ -357,10 +359,14 @@ export interface TeamServiceOptions {
   /** Where a file's link opens; the phone site when undefined, no links when null. */
   shareSite?: string | null;
   rooms?: TeamRoomsSetup | null;
-  /** Settings › Alpha features › Multiplayer. Off, no thread of this person's is shared. */
+  /** Off, no thread of this person's is shared. The app always passes on (main/settings.mts alphaFeatures). */
   sharing?: () => boolean;
+  /** True once for someone who had switched multiplayer off: what they made until then stays theirs (main/settings.mts multiplayerWasOff). */
+  sharedFromNow?: () => boolean;
   /** Words from someone you asked for help, to your thread's agent, through your own supervisor. */
   tellThread?: TellThread | null;
+  /** Every Claude login's folder on this computer, and where this computer notes what it last agreed with the cloud. */
+  memories?: { configDirs: () => string[]; stateFile: string } | null;
 }
 
 /** A file handed to a task; one with a `rel` is a file the words name. */
@@ -384,6 +390,7 @@ interface TaskInput {
 interface MessageExtras { voice?: unknown; forAgent?: unknown; subject?: unknown }
 
 import { filmPiece, linkAddress, linkSiteFor } from '../file-link.mts';
+import { memoryPlaces, syncMemories, type MemoryCalls } from '../memories-follow-the-account.mts';
 import { noticeLinkComments } from './link-comments.mts';
 import type { LinkComment } from './link-comments.mts';
 import { bringLinkEditsHome, type LinkEdit } from './link-edits.mts';
@@ -391,13 +398,14 @@ import { filesInLines, otherFilesInLines, shownName, threadFiles, viewKind } fro
 
 const LINK_COMMENTS_EVERY_MS = 60_000;
 const LINK_EDITS_EVERY_MS = 60_000;
+const MEMORIES_EVERY_MS = 2 * 60_000;
 
 // `signingIn` is { url } while a Google sign-in waits on the browser, so the
 // page can offer that link again rather than a button that does nothing.
 const EMPTY: TeamState = { configured: false, canSignIn: false, started: false, settling: false, signedIn: false, signingIn: null, me: null, team: null, invites: [], sent: [], people: [], cards: [], lastSyncAt: null, error: null };
 
-// With Alpha features › Multiplayer off the window gets the sign-in the phone
-// needs and no team, so it draws the single-person app.
+// With multiplayer off the window gets the sign-in the phone needs and no
+// team, so it draws the single-person app.
 export function teamForWindow(state: TeamState | null | undefined, multiplayer: boolean) {
   if (multiplayer || !state) return state;
   const { rooms, ...rest } = state;
@@ -424,7 +432,9 @@ export function createTeamService({
   // This person's AI teammates, which the team sees on its board.
   ownMates = () => [],
   sharing = () => true,
+  sharedFromNow = () => false,
   tellThread = null,
+  memories = null,
 }: TeamServiceOptions) {
   // The phone site's address, only an https one, and its code for Settings.
   const site = typeof phone?.site === 'string' && /^https:\/\/[^\s/]+(\/[^\s]*)?$/.test(phone.site) ? phone.site : null;
@@ -578,7 +588,9 @@ export function createTeamService({
     });
     const lines = store.readHistory(product.slug, row.id, { max: Number.MAX_SAFE_INTEGER }).filter(Boolean);
     // The newest review or help a teammate handed back, which the giver's note often points at, though they wrote since.
-    const back = [...lines].reverse().find((l) => typeof l.patch?.answer === 'string' && (l.patch.from as { teammate?: unknown } | undefined)?.teammate);
+    // `app` is the app's own notice on the thread (main/teammate-reach.mts), nobody's review.
+    const fromWho = (l: TeamHistoryLine) => (l.patch?.from as { teammate?: unknown } | undefined)?.teammate;
+    const back = [...lines].reverse().find((l) => typeof l.patch?.answer === 'string' && fromWho(l) && fromWho(l) !== 'app');
     const backWho = (back?.patch?.from as { teammate?: string; name?: string } | undefined);
     const backName = backWho ? state.people.find((p) => p.id === backWho.teammate)?.name?.split(/\s+/)[0] || backWho.name?.split(/\s+/)[0] || 'A teammate' : '';
     const words = titled([
@@ -660,8 +672,10 @@ export function createTeamService({
     const found = remembered === '' ? null : remembered ? teams.find((t) => t.id === remembered) ?? null : teams[0] ?? null;
     const team = found ? (await readTeamInfo(found)) ?? found : null;
     if (team && !remembered && me) kept().setTeam(me, team.id);
-    // The moment sharing starts on this Mac, kept so it never moves later.
-    if (team && me && !kept().getSince(me)) kept().setSince(me, Date.now());
+    // The moment sharing starts on this Mac, kept so it never moves later, but
+    // once for someone who had multiplayer off: a thread from before it with no
+    // word of its own stays theirs.
+    if (team && me && (sharedFromNow() || !kept().getSince(me))) kept().setSince(me, Date.now());
     const people = team ? teamPeopleShown(await backend!.teamPeople(team.id)) : [];
     const cards = team ? await backend!.listCards() : [];
     // An invite lookup that fails (an older cloud, a dropped request) leaves
@@ -751,10 +765,29 @@ export function createTeamService({
         await rooms?.tick().catch((err) => log(`rooms: ${err.message}`));
         await linkCommentsOnce();
         await linkEditsOnce();
+        await memoriesOnce();
         pending = null;
       }
     });
     return pending;
+  }
+
+  // What this person's agents saved to memory, with their account (main/memories-follow-the-account.mts).
+  let memoriesAt = 0;
+  async function memoriesOnce() {
+    const b = backend;
+    if (!memories || !state.me || !b?.memories || !b.putMemories || now() - memoriesAt < MEMORIES_EVERY_MS) return;
+    memoriesAt = now();
+    try {
+      const places = memoryPlaces(products(), memories.configDirs());
+      const r = await syncMemories({
+        calls: { memories: () => b.memories!(), putMemories: (rows) => b.putMemories!(rows) },
+        places,
+        // One file per person, as the phone's: what one account agreed is not the next one's.
+        stateFile: memories.stateFile.replace(/(\.json)?$/, `.${state.me.id}.json`),
+      });
+      if (r.pulled || r.pushed || r.removed) log(`team: agent memories: ${r.pulled} brought here, ${r.pushed} saved to your account, ${r.removed} removed`);
+    } catch (err) { log(`team: could not keep your agents' memories with your account: ${(err as Error | undefined)?.message ?? err}`); }
   }
 
   // Comments on this person's shared links, once a minute, as notes on the
@@ -1415,8 +1448,9 @@ export function createTeamService({
       // A path of the sender's ending in the file is the file: the whole of it becomes the link, or a cut-down path is left to send.
       const quoted = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       for (const [rel, copy] of moved) text = text.replace(new RegExp(`(?<![\\w(\\]])(?:~|/)[^\\s()\\[\\]\`]*/${quoted(rel)}(?![\\w/])`, 'g'), `[${copy.name}](${copy.rel})`);
-      // The file's own path written out is the file too: a bare name in its place opens nothing for the receiver.
-      for (const [rel, copy] of moved) if (rel.includes('/')) text = text.replace(new RegExp(`(?<![\\w/(\\[\\]])${quoted(rel)}(?![\\w/\\]])`, 'g'), `${/\.(?:png|jpe?g|gif|webp|svg)$/i.test(copy.name) ? '!' : ''}[${copy.name}](${copy.rel})`);
+      // The file's own path alone on its line is the file too: a bare name in its place opens nothing for the receiver.
+      // Inside a sentence it stays a name, with the link at the foot: the receiver's view opens a file link only on a line of its own.
+      for (const [rel, copy] of moved) if (rel.includes('/')) text = text.replace(new RegExp(`^(\\s*(?:>\\s?)*)${quoted(rel)}[ \\t]*$`, 'gm'), (_m, lead: string) => `${lead}${/\.(?:png|jpe?g|gif|webp|svg)$/i.test(copy.name) ? '!' : ''}[${copy.name}](${copy.rel})`);
       for (const [rel, copy] of moved) text = text.split(rel).join(copy.name);
       const unlinked = saved.filter((s) => !text.includes(`](${s.rel})`));
       const full = [text, attachmentMarkdown(unlinked)].filter(Boolean).join('\n\n') || named;
