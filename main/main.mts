@@ -2,6 +2,8 @@
 // file-derived store, and a supervisor of headless sessions.
 
 import { app, BrowserWindow, Menu, Notification, clipboard, crashReporter, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, screen as electronScreen, shell, session, safeStorage, systemPreferences } from 'electron';
+import { WEBSITE_PARTITION } from '../shared/websites.mts';
+import { isAppWindow, onlyTheAppsOwnPagesAsk, websitesAskForLittle } from './page-permissions.mts';
 import './no-default-menu.mts';
 import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from 'electron';
 import * as workItemsDisk from './store/work-items.mts';
@@ -935,6 +937,10 @@ async function createWindow() {
   // browser a human drives, not automation.
   const junk = session.fromPartition('persist:junk');
   junk.setUserAgent(junk.getUserAgent().replace(/\s?(zero|Electron)\/\S+/gi, ''));
+  // Electron gives a page every permission it asks for unless told otherwise.
+  websitesAskForLittle(junk);
+  websitesAskForLittle(session.fromPartition(WEBSITE_PARTITION));
+  onlyTheAppsOwnPagesAsk(session.defaultSession, isAppWindow);
 
   // THE APP KEEPS ITSELF CURRENT (main/updater.mts). It checks a few seconds
   // from now, downloads anything newer in the background, and then waits: the
