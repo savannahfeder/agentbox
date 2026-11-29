@@ -33,7 +33,7 @@ it('draws the hand-back as one step that says the thread moved', () => {
 
 it('leaves an ordinary run, and one that only mentions the Mac, as it was', () => {
   const nodes = runNodes(trace('10:00:01  [Bash] uname -s\n10:00:02  It is on your Mac, not in the cloud.\n'));
-  expect(nodes.map((n) => n.verb ?? 'said')).toEqual(['ran', 'said']);
+  expect(nodes.map((n) => n.verb ?? 'said')).toEqual(['ran a command', 'said']);
 });
 
 it('the marked line is never read as a tool call', () => {

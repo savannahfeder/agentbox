@@ -21,8 +21,8 @@
 // one-liner rather than a sentence.
 //
 // THE RULE THIS FILE PINS. A command gets plain words only when every part of
-// it is recognised; one unknown segment and the whole line stays as the command
-// it was, because a wrong verb on her screen is worse than a raw one. The exact
+// it is recognised; one unknown segment and the line says only that it ran a
+// command, because a wrong verb on her screen is worse than none. The exact
 // string is behind the line either way.
 
 import { describe, expect, it } from 'vitest';
@@ -121,7 +121,7 @@ describe('a command in plain words', () => {
     expect(say('mkdir -p scripts/scratch')).toBe('made a folder scripts/scratch');
     expect(say('rm -rf /tmp/w/frames')).toBe('deleted /tmp/w/frames');
     expect(say('node scripts/scratch/measure.mjs')).toBe('ran a script measure.mjs');
-    expect(say('python3 - <<\'PY\'\nimport re\nPY')).toBe('ran a script import re');
+    expect(say('python3 - <<\'PY\'\nimport re\nPY')).toBe('ran a script');
   });
 
   // THE WHOLE POINT OF THE CONSERVATIVE RULE. One segment nobody taught it and
@@ -166,7 +166,8 @@ describe('a developer keeps the detail they read the line for', () => {
     expect(say('git diff renderer/src/styles.css')).toBe('checked what changed renderer/src/styles.css');
     // The trace cuts a line at 200 characters, so the suffix is often gone.
     expect(say('npx vitest run tests/team-one-page-s')).toBe('ran the tests team-one-page-s');
-    expect(say('node -e "console.log(1)"')).toBe('ran a script console.log(1)');
+    // Inline code is not a name; it is one press away on the line (w-ae4dfe60bd).
+    expect(say('node -e "console.log(1)"')).toBe('ran a script');
   });
 
   // A command that named nothing is still allowed to say nothing: inventing a
