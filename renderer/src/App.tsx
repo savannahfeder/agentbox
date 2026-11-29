@@ -8549,6 +8549,7 @@ export default function App() {
                     setSelected(i);
                   }}
                 />}
+                <div className="card-room" />
                 </>}
                 </>}
                 </>
