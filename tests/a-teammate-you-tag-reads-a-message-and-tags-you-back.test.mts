@@ -19,7 +19,7 @@ import { AskBar } from '../renderer/src/team/AskBar.tsx';
 import { CommentBox } from '../renderer/src/threads/TeammateThread.tsx';
 import { TeamContext } from '../renderer/src/team/people.tsx';
 import { taskWords } from '../renderer/src/team/company.ts';
-import { askedAtFor, askedLine, withWhom, goesBackTo, wordsBeyondTags } from '../renderer/src/team/reply-tags.ts';
+import { askedAtFor, askedLines, withWhom, goesBackTo, wordsBeyondTags } from '../renderer/src/team/reply-tags.ts';
 import { ItemsContext } from '../renderer/src/items-context.ts';
 import { AskedBefore } from '../renderer/src/team/TagsSent.tsx';
 import { Thread } from '../renderer/src/components/Thread.tsx';
@@ -134,10 +134,10 @@ describe('her answer on his thread', () => {
     expect(items).toContain('...(event.askKind ? { askKind: event.askKind } : {})');
     expect(messageKind({ text: '@Jordan looks good', says: 'hand-back' }, { helper: true })).toBeNull();
     expect(messageKind({ text: 'make the headline shorter' }, { helper: true })?.word).toBe('To the agent');
-    expect(askedLine('You asked: “@Margaret can you check it?”')).toEqual({ asker: 'You', asked: '@Margaret can you check it?', words: '' });
-    expect(askedLine('Jordan asked: “one\ntwo”')).toEqual({ asker: 'Jordan', asked: 'one\ntwo', words: '' });
-    expect(askedLine(undefined)).toBeNull();
-    expect(askedLine('Looks good.')).toBeNull();
+    expect(askedLines('You asked: “@Margaret can you check it?”')).toEqual([{ asker: 'You', asked: '@Margaret can you check it?', words: '' }]);
+    expect(askedLines('Jordan asked: “one\ntwo”')).toEqual([{ asker: 'Jordan', asked: 'one\ntwo', words: '' }]);
+    expect(askedLines(undefined)).toEqual([]);
+    expect(askedLines('Looks good.')).toEqual([]);
   });
   const back = (o: Record<string, unknown>) => inTeam(h(Thread, { events: [{ at: 1, who: 'it', fromId: margaret.id, says: 'hand-back', ...o }], name: 'Claude', md: (t: string) => `MD:${t}` }));
   it('draws a reply to your tag as two messages: yours, then hers', () => {

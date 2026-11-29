@@ -51,7 +51,7 @@ describe('his tag on her page', () => {
     expect(html).toContain('<span class="chat-at tag-at">@Margaret</span> can you read it?');
   });
   it('replaces the card for a tag; a review keeps it', () => {
-    expect(page).toMatch(/shownAsk\.ask\?\.kind === 'help'\s*\? <AskAsMessage name=\{owner\}/);
+    expect(page).toMatch(/shownAsk\.ask\?\.kind === 'help'\s*\? <>\{tagsShown\.map\(\(t\) => <AskAsMessage key=\{t\.id\} name=\{owner\}/);
   });
 });
 
