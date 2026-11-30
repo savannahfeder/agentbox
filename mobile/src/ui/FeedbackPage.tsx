@@ -50,7 +50,7 @@ export function FeedbackPage({ about = null }: { about?: ReportAbout } = {}) {
     <View style={{ marginTop: 14, borderRadius: corner.small, backgroundColor: color.fill }}>
       <TextInput multiline autoFocus value={text} onChangeText={(t) => { setText(t); setSaid(null); }} accessibilityLabel="Your feedback"
         placeholder={about?.kind === 'message' ? 'What is wrong with this message?' : about ? 'What is wrong with what the agent wrote?' : 'What happened, and what did you expect?'} placeholderTextColor={color.faint}
-        style={[{ minHeight: 160, padding: 16, fontFamily: font.regular, fontSize: 15.5, lineHeight: 24, color: color.text, textAlignVertical: 'top' }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
+        style={[{ minHeight: 160, maxHeight: 320, padding: 16, fontFamily: font.regular, fontSize: 15.5, lineHeight: 24, color: color.text, textAlignVertical: 'top' }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
       {(files.length > 0 || said) && (
         <View style={{ paddingHorizontal: 16, paddingBottom: 10, gap: 8 }}>
           <Attached files={files} drop={(i) => setFiles((f) => f.filter((_, n) => n !== i))} />

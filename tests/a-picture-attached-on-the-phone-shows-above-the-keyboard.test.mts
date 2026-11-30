@@ -35,10 +35,10 @@ describe('a picture attached to a new thread on the phone', () => {
   });
 
   it('is outside the part of the page the keyboard scrolls away', () => {
-    const scroll = page.slice(page.indexOf('<ScrollView'), page.indexOf('</ScrollView>'));
-    expect(scroll).toContain('<NewThreadFields');
-    expect(scroll).not.toContain('<NewThreadFoot');
-    expect(page.indexOf('<NewThreadFoot')).toBeGreaterThan(page.indexOf('</ScrollView>'));
+    const fields = page.slice(page.indexOf('<View style={{ flex: 1 }}>'), page.indexOf('</View>'));
+    expect(fields).toContain('<NewThreadFields');
+    expect(fields).not.toContain('<NewThreadFoot');
+    expect(page.indexOf('<NewThreadFoot')).toBeGreaterThan(page.indexOf('<NewThreadFields'));
     expect(page.indexOf('<NewThreadFoot')).toBeLessThan(page.indexOf('</KeyboardAvoidingView>'));
   });
 

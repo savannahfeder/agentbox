@@ -2,7 +2,7 @@
 // (ui/NewThreadForm.tsx), which opens on the message and sends from its foot.
 import { Redirect } from 'expo-router';
 import { router } from '../lib/router';
-import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { screenGate } from '../lib/thread-gate';
 import { useCloud } from '../state/cloud';
@@ -24,9 +24,10 @@ export default function NewThread() {
       <TopBar left={<IconButton label="Close" onPress={close}><Cross /></IconButton>} title="New thread" />
       {/* A permission card floats over the foot; the chips and Send stay above it. */}
       <KeyboardAvoidingView style={{ flex: 1, paddingBottom: c.approvalRoom ? Math.max(0, c.approvalRoom + 6 - footRoom(inset)) : 0 }} behavior="padding">
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        {/* Not a ScrollView: on iOS a drag on the text never scrolls one, so the box scrolls itself. */}
+        <View style={{ flex: 1 }}>
           <NewThreadFields form={form} />
-        </ScrollView>
+        </View>
         <NewThreadFoot form={form} foot={footRoom(inset)} send={<SendButtons form={form} />} />
       </KeyboardAvoidingView>
       <NewThreadSheets form={form} now={c.now} />
