@@ -101,12 +101,10 @@ export function onlyTheVersionMoved(before, after) {
 }
 
 /** One line per place people get Agentbox from, and whether it now has this version. */
-export function whatIsLive({ version, startedAt, npm, download, feed, server }) {
-  const deployed = Date.parse(String(server ?? '').replace(/\+0000$/, 'Z'));
+export function whatIsLive({ version, npm, download, feed }) {
   return [
     { part: 'npm', ok: npm === version, saw: npm ?? 'could not read it' },
     { part: 'website download', ok: download === `v${version}`, saw: download ?? 'could not read it' },
     { part: 'update feed', ok: feed === version, saw: feed ?? 'could not read it' },
-    { part: 'cloud server', ok: Number.isFinite(deployed) && deployed >= startedAt, saw: server ?? 'could not read it' },
   ];
 }
