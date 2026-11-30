@@ -45,14 +45,15 @@ const config: ExpoConfig = {
   slug: nameSlug,
   owner: process.env.EAS_OWNER || 'agentbox-app',
   scheme: nameSlug,
-  version: '0.2.0',
+  version: '0.3.0',
   // Not 'portrait': iOS caps the full-screen film player by this too. The
   // screens hold themselves upright (orientation in the Stacks' screenOptions).
   orientation: 'default',
   icon: './assets/icon.png',
   // Automatic so Match system can read the phone's own light or dark (state/look.tsx).
   userInterfaceStyle: 'automatic',
-  backgroundColor: '#1a1817',
+  // Light's ground (ui/theme.ts), behind the app until it draws.
+  backgroundColor: '#f8f8fa',
   ios: {
     // iPhone only; it still runs in an iPad's iPhone mode, where reviewers sometimes test.
     supportsTablet: false,
@@ -79,7 +80,11 @@ const config: ExpoConfig = {
   android: { package: bundleId },
   web: { favicon: './assets/favicon.png' },
   plugins: [
+    // First, where wrapping the exported config used to register it.
+    './plugins/with-launch-ground',
     'expo-router',
+    // The iPhone's launch screen, before anything draws; without it iOS paints the system background (black under Dark).
+    ['expo-splash-screen', { backgroundColor: '#f8f8fa' }],
     // The keychain holds the sign-in without Face ID, so the build asks for none.
     ['expo-secure-store', { faceIDPermission: false }],
     'expo-apple-authentication',

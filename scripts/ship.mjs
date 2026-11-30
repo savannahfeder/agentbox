@@ -104,6 +104,7 @@ if (why) await stop(why);
 
 const privately = pushPrivateFolder(root, { message: `Changes from ${branch}`, signIn: signed, trusted: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..') });
 if (privately.pushed) say(`pushed ${privately.commits} commit(s) in ${privately.path} to its own repository.`);
+else if (privately.caughtUp) say(`brought ${privately.path} up to its repository (${privately.caughtUp} newer commit(s)), so the hook runs its current tests.`);
 else if (privately.why) say(`${privately.why}. Push it from there by hand.`);
 
 async function mergeWhatMoved() {

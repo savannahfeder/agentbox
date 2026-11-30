@@ -526,18 +526,14 @@ export function threadSnapshot(
 // { owner, all, except }), so somebody else signing in on this computer starts
 // from the default rather than from her choices (Codex's review of step 1,
 // finding 1). A choice saved in the first shape, a list of the projects she
-// turned on ({ owner, slugs }), reads as all of them except the ones that list
-// left out, so the projects she had on stay on.
+// turned on ({ owner, slugs }), reads as every project: it cannot tell a
+// project she left off from one made after it, and it hid every new one.
 // `every` is every project here, by slug.
 // The projects that can go to a phone at all: not the walk's practice project.
 export const phoneEligible = (products: readonly ({ slug?: string } | null)[] | null | undefined): string[] => (Array.isArray(products) ? products : []).map((p) => p?.slug).filter((s) => typeof s === 'string' && s && s !== 'practice') as string[];
-export function phoneChoiceOf(saved: unknown, personId: string | null | undefined, every: string[] = []): PhoneChoice {
+export function phoneChoiceOf(saved: unknown, personId: string | null | undefined, _every: string[] = []): PhoneChoice {
   const mine = personId && saved && typeof saved === 'object' && (saved as PhoneChoiceSaved).owner === personId ? saved as PhoneChoiceSaved : null;
-  if (!mine) return { all: true, except: [] };
-  if (mine.all === undefined && Array.isArray(mine.slugs)) {
-    const on = new Set(mine.slugs);
-    return { all: true, except: every.filter((s) => !on.has(s)) };
-  }
+  if (!mine || mine.all === undefined) return { all: true, except: [] };
   return { all: mine.all !== false, except: Array.isArray(mine.except) ? mine.except.filter((s) => typeof s === 'string' && s) as string[] : [] };
 }
 export function phoneProjectsOf(saved: unknown, personId: string | null | undefined, every: string[] = []): string[] {

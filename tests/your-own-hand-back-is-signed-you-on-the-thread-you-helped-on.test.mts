@@ -35,8 +35,8 @@ const draw = (me: string, events: object[]) => {
       React.createElement(Thread, { events, name: "Lena's agent", landOn: 'w-1', onWhole: () => {}, md: (t: string) => React.createElement('p', null, t) } as never)));
   } finally { clock.mockRestore(); }
 };
-// The name, without the face's initials beside it.
-const names = (html: string) => [...html.matchAll(/class="msg-who">(?:<span class="tm-av"[^>]*>[^<]*<\/span>)?([^<]*)<\/span>/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
+// The name, without the face's initials beside it; a person's name is marked as one (her-page-reads-as-a-plain-conversation).
+const names = (html: string) => [...html.matchAll(/class="msg-who(?: person)?">(?:<span class="tm-av"[^>]*>[^<]*<\/span>)?([^<]*)<\/span>/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
 
 describe('a hand-back on the thread you helped on', () => {
   it('is signed You when you wrote it', () => {

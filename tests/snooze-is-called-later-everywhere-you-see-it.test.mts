@@ -114,7 +114,8 @@ describe('the rest of what you see', () => {
   });
 
   it('names L Later on the shortcuts page', () => {
-    const l = SHORTCUTS.flatMap((g) => g.keys).filter((k) => k.keys.includes('L'));
+    // G then L goes to the Later page (w-e3ad11d8e3): a key of its own, not L.
+    const l = SHORTCUTS.flatMap((g) => g.keys).filter((k) => k.join !== 'then' && k.keys.includes('L'));
     expect(l.map((k) => k.what)).toEqual(['Later: put the task off until a time you pick.']);
   });
 });

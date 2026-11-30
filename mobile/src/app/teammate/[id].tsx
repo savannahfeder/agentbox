@@ -5,7 +5,7 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { router } from '../../lib/router';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { answersMessage } from '../../../../renderer/src/teammates/chat-lines';
 import type { TeamChatLine, TeamRunLine } from '../../../../renderer/src/types';
 import type { Row, TabId } from '../../lib/tabs';
@@ -133,7 +133,7 @@ export default function TeammateChat() {
         <Act key={r.key} verb={w.verb} text={w.text} when={r.e.ts} status={w.status} onOpen={w.open ? () => openThread(w.open!) : undefined}>
           {w.goAhead && (
             <Pressable onPress={() => void c.askTeammate('goAhead', w.goAhead!).then(() => c.say('Going ahead'), (err) => setError(message(err)))} accessibilityRole="button"
-              style={({ pressed }) => ({ height: 26, paddingHorizontal: 10, justifyContent: 'center', borderWidth: 1, borderRadius: corner.small, borderColor: color.lineStrong, backgroundColor: pressed ? color.picked : color.fill })}>
+              style={({ pressed }) => ({ height: 34, paddingHorizontal: 14, justifyContent: 'center', borderRadius: corner.pill, backgroundColor: pressed ? color.lineStrong : color.picked })}>
               <T style={{ fontSize: 13, color: color.text }}>Go ahead</T>
             </Pressable>
           )}
@@ -175,7 +175,7 @@ export default function TeammateChat() {
     <Wall>
       <TopBar left={<IconButton label="Back" onPress={back}><Back size={18} /></IconButton>} title={name}
         right={<IconButton label={`About ${t.name}`} onPress={() => setAbout(true)}><More /></IconButton>} />
-      <KeyboardAvoidingView style={{ flex: 1, paddingBottom: c.approvalRoom ? Math.max(0, c.approvalRoom + 6 - footRoom(inset)) : 0 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1, paddingBottom: c.approvalRoom ? Math.max(0, c.approvalRoom + 6 - footRoom(inset)) : 0 }} behavior="padding">
         <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: size.inset, paddingBottom: 16 }} keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
           {rows.length ? rows.map(draw) : <T style={{ paddingTop: 24, fontSize: 14.5, lineHeight: 21, color: color.faint }}>{`Nothing yet. Say hello to ${t.name}.`}</T>}
@@ -195,7 +195,7 @@ export default function TeammateChat() {
               {asked === true ? 'Pausing when your computer gets this' : 'Your messages wait until you resume it'}
             </T>
             <Pressable disabled={busy} onPress={() => void setPaused(false)} accessibilityRole="button"
-              style={({ pressed }) => ({ height: 30, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1, borderRadius: corner.small, borderColor: color.lineStrong, backgroundColor: pressed ? color.picked : 'transparent', opacity: busy ? 0.5 : 1 })}>
+              style={({ pressed }) => ({ height: 34, paddingHorizontal: 14, justifyContent: 'center', borderRadius: corner.pill, backgroundColor: pressed ? color.lineStrong : color.picked, opacity: busy ? 0.5 : 1 })}>
               <T style={{ fontSize: 13.5, fontFamily: font.medium }}>Resume</T>
             </Pressable>
           </View>
@@ -227,7 +227,7 @@ export default function TeammateChat() {
           </View>
         ))}
         <Pressable disabled={busy} onPress={() => { setAbout(false); void setPaused(!t.paused); }} accessibilityRole="button"
-          style={({ pressed }) => ({ alignSelf: 'flex-start', marginHorizontal: 14, marginTop: 10, height: 32, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1, borderRadius: corner.small, borderColor: color.lineStrong, backgroundColor: pressed ? color.picked : 'transparent' })}>
+          style={({ pressed }) => ({ alignSelf: 'flex-start', marginHorizontal: 14, marginTop: 10, height: 32, paddingHorizontal: 14, justifyContent: 'center', borderRadius: corner.pill, backgroundColor: pressed ? color.lineStrong : color.picked })}>
           <T style={{ fontSize: 14, color: t.paused ? color.text : color.dim }}>{`${t.paused ? 'Resume' : 'Pause'} ${t.name}`}</T>
         </Pressable>
         <T style={{ paddingHorizontal: 14, paddingTop: 8, fontSize: 12.5, lineHeight: 18, color: color.faint }}>Change its job or make it primary on your computer.</T>

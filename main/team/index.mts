@@ -18,7 +18,7 @@ import { createThreadShare } from './thread-share.mts';
 import { createAsks, type TellThread } from './asks.mts';
 import { changePath, readChangeSummary } from '../code-change.mts';
 import { changeWithCommits } from '../handed-commits.mts';
-import { approvedDuring, askBody, askIsOpen, askOf, withoutAskLead, type AskKind } from '../../shared/thread-asks.mts';
+import { approvedDuring, askBody, askIsOpen, askOf, asksOnMe, withoutAskLead, type AskKind } from '../../shared/thread-asks.mts';
 import type { SharedThreadView, ThreadShare, ThreadShareBackend } from './thread-share.mts';
 import { briefToContinue } from './continue-thread.mts';
 import { CONTINUED_NOTE } from '../../shared/thread-continued.mts';
@@ -195,6 +195,8 @@ export type TeamBackend = Omit<SyncBackend, 'me' | 'personId'> & RoomsBackend & 
   fileLinkBroughtHome?(token: string, rev: number, version: number): Promise<unknown>;
   /** The stand-in cloud's way to edit a link as its page would; the real page calls edit_file_link itself. */
   editFileLink?(token: string, body: string, base: number): Promise<number>;
+  memories?: MemoryCalls['memories'];
+  putMemories?: MemoryCalls['putMemories'];
   subscribe(onChange: () => void): () => void;
 };
 
@@ -357,10 +359,14 @@ export interface TeamServiceOptions {
   /** Where a file's link opens; the phone site when undefined, no links when null. */
   shareSite?: string | null;
   rooms?: TeamRoomsSetup | null;
-  /** Settings › Alpha features › Multiplayer. Off, no thread of this person's is shared. */
+  /** Off, no thread of this person's is shared. The app always passes on (main/settings.mts alphaFeatures). */
   sharing?: () => boolean;
+  /** True once for someone who had switched multiplayer off: what they made until then stays theirs (main/settings.mts multiplayerWasOff). */
+  sharedFromNow?: () => boolean;
   /** Words from someone you asked for help, to your thread's agent, through your own supervisor. */
   tellThread?: TellThread | null;
+  /** Every Claude login's folder on this computer, and where this computer notes what it last agreed with the cloud. */
+  memories?: { configDirs: () => string[]; stateFile: string } | null;
 }
 
 /** A file handed to a task; one with a `rel` is a file the words name. */
@@ -384,6 +390,7 @@ interface TaskInput {
 interface MessageExtras { voice?: unknown; forAgent?: unknown; subject?: unknown }
 
 import { filmPiece, linkAddress, linkSiteFor } from '../file-link.mts';
+import { memoryPlaces, syncMemories, type MemoryCalls } from '../memories-follow-the-account.mts';
 import { noticeLinkComments } from './link-comments.mts';
 import type { LinkComment } from './link-comments.mts';
 import { bringLinkEditsHome, type LinkEdit } from './link-edits.mts';
@@ -391,13 +398,14 @@ import { filesInLines, otherFilesInLines, shownName, threadFiles, viewKind } fro
 
 const LINK_COMMENTS_EVERY_MS = 60_000;
 const LINK_EDITS_EVERY_MS = 60_000;
+const MEMORIES_EVERY_MS = 2 * 60_000;
 
 // `signingIn` is { url } while a Google sign-in waits on the browser, so the
 // page can offer that link again rather than a button that does nothing.
 const EMPTY: TeamState = { configured: false, canSignIn: false, started: false, settling: false, signedIn: false, signingIn: null, me: null, team: null, invites: [], sent: [], people: [], cards: [], lastSyncAt: null, error: null };
 
-// With Alpha features › Multiplayer off the window gets the sign-in the phone
-// needs and no team, so it draws the single-person app.
+// With multiplayer off the window gets the sign-in the phone needs and no
+// team, so it draws the single-person app.
 export function teamForWindow(state: TeamState | null | undefined, multiplayer: boolean) {
   if (multiplayer || !state) return state;
   const { rooms, ...rest } = state;
@@ -424,7 +432,9 @@ export function createTeamService({
   // This person's AI teammates, which the team sees on its board.
   ownMates = () => [],
   sharing = () => true,
+  sharedFromNow = () => false,
   tellThread = null,
+  memories = null,
 }: TeamServiceOptions) {
   // The phone site's address, only an https one, and its code for Settings.
   const site = typeof phone?.site === 'string' && /^https:\/\/[^\s/]+(\/[^\s]*)?$/.test(phone.site) ? phone.site : null;
@@ -662,8 +672,10 @@ export function createTeamService({
     const found = remembered === '' ? null : remembered ? teams.find((t) => t.id === remembered) ?? null : teams[0] ?? null;
     const team = found ? (await readTeamInfo(found)) ?? found : null;
     if (team && !remembered && me) kept().setTeam(me, team.id);
-    // The moment sharing starts on this Mac, kept so it never moves later.
-    if (team && me && !kept().getSince(me)) kept().setSince(me, Date.now());
+    // The moment sharing starts on this Mac, kept so it never moves later, but
+    // once for someone who had multiplayer off: a thread from before it with no
+    // word of its own stays theirs.
+    if (team && me && (sharedFromNow() || !kept().getSince(me))) kept().setSince(me, Date.now());
     const people = team ? teamPeopleShown(await backend!.teamPeople(team.id)) : [];
     const cards = team ? await backend!.listCards() : [];
     // An invite lookup that fails (an older cloud, a dropped request) leaves
@@ -753,10 +765,29 @@ export function createTeamService({
         await rooms?.tick().catch((err) => log(`rooms: ${err.message}`));
         await linkCommentsOnce();
         await linkEditsOnce();
+        await memoriesOnce();
         pending = null;
       }
     });
     return pending;
+  }
+
+  // What this person's agents saved to memory, with their account (main/memories-follow-the-account.mts).
+  let memoriesAt = 0;
+  async function memoriesOnce() {
+    const b = backend;
+    if (!memories || !state.me || !b?.memories || !b.putMemories || now() - memoriesAt < MEMORIES_EVERY_MS) return;
+    memoriesAt = now();
+    try {
+      const places = memoryPlaces(products(), memories.configDirs());
+      const r = await syncMemories({
+        calls: { memories: () => b.memories!(), putMemories: (rows) => b.putMemories!(rows) },
+        places,
+        // One file per person, as the phone's: what one account agreed is not the next one's.
+        stateFile: memories.stateFile.replace(/(\.json)?$/, `.${state.me.id}.json`),
+      });
+      if (r.pulled || r.pushed || r.removed) log(`team: agent memories: ${r.pulled} brought here, ${r.pushed} saved to your account, ${r.removed} removed`);
+    } catch (err) { log(`team: could not keep your agents' memories with your account: ${(err as Error | undefined)?.message ?? err}`); }
   }
 
   // Comments on this person's shared links, once a minute, as notes on the
@@ -1539,7 +1570,15 @@ export function createTeamService({
       const onThread = marksOf((threadShare?.read(a.owner, a.thread).lines ?? [])
         .filter((l) => l.patch?.artifact)
         .map((l) => ({ ...(l.patch!.artifact as object), by: l.by ?? null, ts: l.ts, uid: l.uid ?? null })) as never).approvals;
-      const approvedFiles = approvedDuring([...(held.artifacts?.approvals ?? []), ...onThread], { by: state.me.id, from: held.wrote?.ask?.ts ?? row.createdAt ?? 0 });
+      // Tagged more than once on the thread, one answer answers every tag. The others close
+      // first, so the owner's copy carries them with this one as one message (asks.mts).
+      const others = a.kind === 'help' ? asksOnMe(store.listItems().filter((i) => i.product === slug) as never, state.me.id, a.owner, a.thread).filter((o) => o.id !== id) : [];
+      const since = Math.min(held.wrote?.ask?.ts ?? row.createdAt ?? 0, ...others.map((o) => o.wrote?.ask?.ts ?? o.createdAt ?? Infinity));
+      const approvedFiles = approvedDuring([...(held.artifacts?.approvals ?? []), ...onThread], { by: state.me.id, from: since });
+      for (const other of others) {
+        disk.updateWorkItem(dir, other.id, { verdict: 'done' }, { source: 'founder' });
+        store.answerItem(slug, other.id, { status: 'done' });
+      }
       // Before the close, so the owner's copy never reads a close without its verdict.
       disk.updateWorkItem(dir, id, { verdict: verdict === 'yes' || verdict === 'changes' ? verdict : 'done', ...(approvedFiles.length ? { approvedFiles } : {}) }, { source: 'founder' });
       store.answerItem(slug, id, { ...(said ? { answer: said } : {}), status: 'done' });

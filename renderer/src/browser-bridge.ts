@@ -197,7 +197,9 @@ export function installBrowserBridge(): boolean {
     .then((said) => { if (said?.key) installPhoneFiles(said.key); })
     .catch(() => { /* pictures stay blank; everything else still works */ });
 
-  const ask = (channel: string, payload?: unknown) => lane(channel, JSON.stringify(payload ?? null));
+  // No body for no argument: the server reads that as undefined, as Electron
+  // passes it, so a handler's `= {}` default still applies.
+  const ask = (channel: string, payload?: unknown) => lane(channel, payload === undefined ? '' : JSON.stringify(payload));
   const lane = callLane(async (channel: string, body: string) => {
     const res = await fetch(`/api/${encodeURIComponent(channel)}`, {
       method: 'POST',

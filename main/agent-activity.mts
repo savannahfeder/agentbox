@@ -1,7 +1,7 @@
 // Ephemeral, local status from matched tool start/end events. A persisted trace
 // is history and cannot prove a command is still running. Nothing here executes
 // commands, records reasoning, or changes worker permissions.
-import { commandWork, isBookkeeping, plainCommand, shortPath } from '../shared/work-lines.mts';
+import { commandWork, isBookkeeping, PLAIN_PATTERN, shortPath } from '../shared/work-lines.mts';
 import type { BackgroundTask } from './claude-input.mts';
 
 export interface ActiveTool { id: string; label: string; detail: string; startedAt: number; background?: boolean }
@@ -60,6 +60,11 @@ function backgroundJobs(session: ActivitySession, tasks: (BackgroundTask | null)
   }
   return changed;
 }
+// A command the app cannot put into words is never shown as the command; it is in `detail`.
+export function commandLabel(command: string): string {
+  const plain = commandWork(command);
+  return plain ? `${plain.doing} ${plain.subject}`.trim() : 'Running a command';
+}
 export function currentActivity(session: ActivitySession) { return [...(session.activeTools?.values() ?? [])]; }
 function toolLabel(name: string, input: Record<string, unknown>): [string, unknown] {
   const command = clean(input.command);
@@ -68,12 +73,14 @@ function toolLabel(name: string, input: Record<string, unknown>): [string, unkno
     // WHAT IT IS DOING, IN WORDS, when the whole command is recognised. The
     // line under a running row is the same event as the line in the thread
     // above it, read in the present tense (`doing`, shared/work-lines.mts).
-    const plain = commandWork(command);
-    if (plain) return [`${plain.doing} ${plain.subject}`.trim(), input.command ?? ''];
-    return ['Running ' + (plainCommand(command) || 'command'), input.command ?? ''];
+    return [commandLabel(command), input.command ?? ''];
   }
   if (['Read','Write','Edit','MultiEdit'].includes(name)) return [`${name === 'Read' ? 'Reading' : name === 'Write' ? 'Writing' : 'Editing'} ${shortPath(file) || 'file'}`, file];
-  if (['Grep','Glob','WebSearch'].includes(name)) return [`Searching ${clean(input.pattern ?? input.query) || 'files'}`, input.pattern ?? input.query ?? ''];
+  if (['Grep','Glob'].includes(name)) {
+    const pattern = clean(input.pattern);
+    return [pattern && PLAIN_PATTERN.test(pattern) ? `Searching for ${pattern}` : 'Searching the files', input.pattern ?? ''];
+  }
+  if (name === 'WebSearch') return [`Searching ${clean(input.query) || 'the web'}`, input.query ?? ''];
   if (name === 'WebFetch') return ['Reading web page', input.url ?? ''];
   const friendly = clean(name).split('__').pop()!.replace(/_/g, ' ');
   return [`Using ${friendly || 'tool'}`, clean(input.description ?? input.title)];
@@ -105,8 +112,7 @@ export function acpActivity(session: ActivitySession, method: string, params: { 
   if (params.status !== 'started') return finish(session, params.id);
   const detail = clean(params.detail);
   if (params.kind === 'execute') {
-    const plain = commandWork(detail);
-    return add(session, params.id, plain ? `${plain.doing} ${plain.subject}`.trim() : `Running ${plainCommand(detail) || 'command'}`, params.detail);
+    return add(session, params.id, commandLabel(detail), params.detail);
   }
   const file = detail ? shortPath(detail) : '';
   const label = params.kind === 'edit' ? `Editing ${file || 'files'}`
@@ -127,9 +133,7 @@ export function codexActivity(session: ActivitySession, method: string, params: 
   if (item.status && !['inProgress', 'in_progress', 'running'].includes(item.status)) return false;
   switch (item.type) {
     case 'commandExecution': {
-      const plain = commandWork(clean(item.command));
-      const label = plain ? `${plain.doing} ${plain.subject}`.trim() : `Running ${plainCommand(clean(item.command)) || 'command'}`;
-      return add(session, item.id, label, item.command);
+      return add(session, item.id, commandLabel(clean(item.command)), item.command);
     }
     case 'fileChange': return add(session, item.id, 'Editing files', (Array.isArray(item.changes) ? item.changes : []).map(c => c?.path ?? '').join('\n'));
     case 'mcpToolCall': return isBookkeeping(clean(item.tool)) ? false
