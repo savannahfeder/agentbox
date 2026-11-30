@@ -31,6 +31,7 @@ const { appSessionFolders } = await import('../main/agent-homes.mts');
 const { followChatsFor } = await import('../main/chat-follow.mts');
 const { osOpenDialog } = await import('../main/os-folder-window.mts');
 const { browserLauncher } = await import('../main/open-in-browser.mts');
+const { isTestCopy, stopWhenUnused } = await import('../main/test-copy-idle.mts');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.dirname(here);
@@ -129,6 +130,15 @@ const server = createServer({
   // the desktop window answers, so without this door every local picture is
   // drawn as missing.
   files: picturesTheAppOwns(booted),
+});
+
+if (isTestCopy()) stopWhenUnused({
+  server,
+  busy: () => booted.supervisor.sessions.size > 0,
+  onUnused: () => {
+    console.log('\n  This test copy had no window, request or agent for two hours, so it stops.');
+    process.kill(process.pid, 'SIGTERM');
+  },
 });
 
 const wanted = Number(flag('port', 0)) || 0;

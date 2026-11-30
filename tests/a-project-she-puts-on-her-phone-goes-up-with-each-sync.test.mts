@@ -32,7 +32,7 @@ beforeEach(async () => {
   me = signUpMemory(cloud, { email: 'owner@example.com' });
   phone = memoryBackend(cloud, me);
   // Her yes, with her id on it, as Settings writes it.
-  onPhone = { owner: me, slugs: ['alpha'] };
+  onPhone = { owner: me, all: true, except: ['private'] };
   calls = [];
   const channels = new Map([
     ['zero:answer', async (_e, args) => { calls.push(['zero:answer', args]); return { id: args.id }; }],
@@ -214,9 +214,9 @@ describe('the switch on a project', () => {
     try { expect(() => setWorkspaceSetting({ config, supervisor: sup, store: fake }, { key: 'phoneProjects', value: { all: true } })).toThrow(/sign in/); }
     finally { process.env.AGENTBOX_PERSON_ID = was; }
   });
-  it('reads a choice saved the first way, a list of projects on, as all but the rest', async () => {
+  it('reads a choice saved the first way, a list of projects on, as every project', async () => {
     const { phoneProjectsOf } = await import('../shared/phone-snapshot.mts');
-    expect(phoneProjectsOf({ owner: 'p', slugs: ['a', 'b'] }, 'p', ['a', 'b', 'c', 'd'])).toEqual(['a', 'b']);
+    expect(phoneProjectsOf({ owner: 'p', slugs: ['a', 'b'] }, 'p', ['a', 'b', 'c', 'd'])).toEqual(['a', 'b', 'c', 'd']);
     expect(phoneProjectsOf(null, 'p', ['a', 'b'])).toEqual(['a', 'b']);
     expect(phoneProjectsOf({ owner: 'q', all: false }, 'p', ['a'])).toEqual(['a']);
     expect(phoneProjectsOf(null, null, ['a'])).toEqual([]);

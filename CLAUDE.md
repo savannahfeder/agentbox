@@ -117,7 +117,9 @@ Several agents work this repository at once, so the order of operations is not
 a matter of taste. Work on a branch `agentbox/<item id>` in a worktree, commit
 there, and ship with `npm run ship`: it fetches, merges main if it moved, and
 pushes, doing the whole lot again if somebody pushed first. The command is the
-order, not a way around the gates.
+order, not a way around the gates. An agent the app started in a task folder it
+ships does not run it: it adds the `ship` label, as its brief says, and the
+script refuses there.
 
 THE TESTS RUN ONCE PER SHIP, IN THE HOOK (2026-10-19). `npm run ship` used to
 run them and then push, and the push runs the pre-push hook, which ran the same
