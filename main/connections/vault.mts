@@ -17,6 +17,8 @@ export interface ConnectionsCipher {
   available?(): boolean;
   encrypt(text: string): Buffer | null;
   decrypt(buf: Buffer): string | null;
+  /** The keychain off the main thread; the sync `decrypt` stalled the app for seconds as it opened. */
+  decryptAsync?(buf: Buffer): Promise<string | null>;
 }
 
 /** What the last check found. `accepted` holds the fingerprints of the tools the person last saw. */
@@ -94,13 +96,24 @@ export function connectionVault({ file, cipher }: { file: string; cipher: Connec
       return {};
     }
   };
+  // Anything the async route cannot open is read the sync way, never as empty:
+  // an empty read followed by a write would erase every sign-in.
+  const loadAsync = async (): Promise<VaultData> => {
+    if (cipher?.decryptAsync) {
+      try {
+        const text = await cipher.decryptAsync(await fs.promises.readFile(file));
+        if (text != null) return JSON.parse(text);
+      } catch {}
+    }
+    return load();
+  };
   return {
     file,
     canEncrypt: can,
     mayEncrypt: mayBe,
     async read() {
       await queue;
-      return there() && mayBe() ? load() : {};
+      return there() && mayBe() ? loadAsync() : {};
     },
     // For a worker's start, which cannot wait. Writes land by rename, so this
     // sees the last whole file.

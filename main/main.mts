@@ -995,6 +995,7 @@ async function createWindow() {
   const connectionsKeychain = cloudConfig ? {
     encrypt: (text: string) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text) : null),
     decrypt: (buf: Buffer) => (safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : null),
+    decryptAsync: async (buf: Buffer) => ((await safeStorage.isAsyncEncryptionAvailable()) ? (await safeStorage.decryptStringAsync(buf)).result : null),
   } : null;
   // The GitHub sign-in a ship pushes with is sealed by the same keychain.
   supervisor.gitHubSignIn = gitHubPushSignIn({ file: path.join(userDir, 'github-sign-in.sealed'), cipher: connectionsKeychain });
