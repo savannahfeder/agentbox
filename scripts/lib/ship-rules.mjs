@@ -1,5 +1,7 @@
 // THE TWO JUDGEMENTS SHIPPING HAS TO MAKE, kept pure so they can be tested
 // without pushing anything (tests/one-ship-command-every-agent-runs.test.mts).
+import fs from 'node:fs';
+import path from 'node:path';
 
 /**
  * Did this push fail because somebody else pushed first?
@@ -56,6 +58,26 @@ export function notReadyToShip({ isPrimaryWorktree, dirty, onMain, hasCommits })
     return 'There is nothing to ship: this branch has no commits that origin/main does not already have.';
   }
   return null;
+}
+
+const realOr = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+
+/**
+ * What to do instead, as a sentence, when this task folder belongs to a
+ * checkout the app ships; null otherwise. `settings` is the app's ship.json,
+ * which it names only to the agents it starts and never to its own ship queue,
+ * so the queue's run of the same folder goes ahead.
+ */
+export function shipsThroughTheApp({ root, commonDir, settings }) {
+  if (!settings || typeof settings !== 'object') return null;
+  const checkout = realOr(path.dirname(commonDir));
+  if (realOr(root) === checkout) return null;
+  const shipped = Object.values(settings).some((e) => typeof e?.script === 'string' && e.script
+    && typeof e?.base === 'string' && realOr(e.base) === checkout);
+  if (!shipped) return null;
+  return 'The app ships this task folder itself, with your GitHub sign-in. Do not run npm run ship here: '
+    + 'commit on this branch, then add the label `ship` to your work item (update_work_item, keeping its other labels) and end your turn. '
+    + 'The app merges main, runs the tests and pushes.';
 }
 
 // The two reasons scripts/hooks/pre-push runs every test, in the hook's own

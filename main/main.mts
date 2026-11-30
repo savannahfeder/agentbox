@@ -29,6 +29,7 @@ import { Store } from './store.mts';
 import { carryMovedStoreMachinery, storeRootEnv } from './store/home.mts';
 import { keepAnswerModesIn } from './answer-modes.mts';
 import { Supervisor } from './supervisor.mts';
+import { SHIP_SETTINGS_ENV, shipSettingsFile } from './ship-queue.mts';
 import { gitHubPushSignIn } from './github-push-sign-in.mts';
 import { runHostWorksOn } from './run-host.mts';
 import { startCodexWatch } from './codex-watch.mts';
@@ -384,6 +385,9 @@ async function createWindow() {
   // Written under every name this app has had, because a store server or a
   // script from before a rename is still out there reading the old one.
   Object.assign(process.env, storeRootEnv(config.storeRoot));
+  // Named to every agent this app starts, so `npm run ship` in a task folder
+  // the app ships says to add the label (scripts/lib/ship-rules.mjs).
+  process.env[SHIP_SETTINGS_ENV] = shipSettingsFile(userDir);
   carryMovedStoreMachinery(config.storeRoot);
   // What a reply may do is kept in her own folder, not that home, which every
   // worker is granted (main/answer-modes.mts).
