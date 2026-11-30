@@ -49,7 +49,8 @@ import { NOTES_CLOSED_KEY, notesSidebarOpen, rememberNotesSidebar, takesNotesSid
 import { putAwayTheNewest } from './escape-steps';
 import { docKind, EVEN_SPLIT, escapeClosesDoc, escapeInTheFileClosesIt, focusIsInTheFile, readSplit, writeSplit } from './doc-pane';
 import { changeOwnsKey } from './code-keys';
-import { askStillStands, bringsBack, closesAgain, graceUndoneLine, namedNow, nextUndo, shownAfterUndo, ticksAfterUndo, undoAsk, HOLDS_A_KEY, NOTHING_TO_UNDO, UNDID_CLOSING } from './undo-window';
+import { askStillStands, bringsBack, closesAgain, graceUndoneLine, namedNow, nextUndo, shownAfterUndo, ticksAfterUndo, undoAsk, HOLDS_A_KEY, NOTHING_TO_UNDO, STILL_WRITING, UNDID_CLOSING } from './undo-window';
+import { undoPile, type Spot } from './undo-pile';
 import { answeredAlready, TOO_LATE_TO_WITHDRAW, UNDID_SENDING, withoutWithdrawnSends } from './withdraw-send';
 import { addUndoMark, readUndoMarks, UNDO_MARKS_EVENT, type UndidSpec } from './undo-marks';
 import { whatTheFileSentUp } from '../../shared/artifact-keys.mts';
@@ -1131,7 +1132,9 @@ export default function App() {
     /** The ticked rows it acted on, ticked again once it has run (`ticksAfterUndo`). */
     ticks?: string[];
   };
-  const [undoStack, setUndoStack] = useState<Array<Undoable & { at: number }>>([]);
+  // THE ONLY WAY ONTO IT IS A PLACE HELD WHEN THE ACTION STARTS (./undo-pile):
+  // `holdFor` around the action, or deferCommit, whose run returns its undo.
+  const [undoPlaces] = useState(() => undoPile<Undoable>());
   /**
    * A Z ON A TASK SHOWS IN ITS THREAD (w-c78d1e1607). One mark per task it
    * touched, spanning the undo's own writes so the thread can fold them under
@@ -1141,18 +1144,6 @@ export default function App() {
     if (!specs?.length) return;
     for (const spec of specs) addUndoMark({ ...spec, from, at });
     window.dispatchEvent(new Event(UNDO_MARKS_EVENT));
-  }, []);
-  /**
-   * THE ONLY WAY ONTO THAT STACK, so the stamp is applied once to the rule rather
-   * than at thirteen call sites, one of which would forget it and be undoable for
-   * ever again. It stamps the entry itself rather than a copy of it: the reply
-   * hand-over holds on to its entry and takes it back off by identity when the
-   * send fails, and a copy would leave that filter matching nothing.
-   */
-  const pushUndo = useCallback(<T extends Undoable>(entry: T) => {
-    const stamped = Object.assign(entry, { at: Date.now() });
-    setUndoStack((u) => [...u, stamped]);
-    return stamped;
   }, []);
   /**
    * THE QUESTION A LATE Z ASKS, waiting for the next key to answer it. Past
@@ -1492,6 +1483,8 @@ export default function App() {
     undid?: UndidSpec[];
     // The action's own toast, so the undo can say what it left (graceUndoneLine).
     said?: string;
+    // Its place on the undo pile, let go when Z takes it back inside the window.
+    spot: Spot<Undoable>;
   } | null>(null);
 
   const flushPending = useCallback(async () => {
@@ -3912,15 +3905,18 @@ export default function App() {
     if (!id) return;
     const name = roomsUi.roomName ?? 'this chat';
     const next = stepChat(1);
-    const res = await roomsUi.markDone(id);
-    if (!res.ok) { showToast(res.error ?? 'Not marked done'); return; }
-    const was = res.value ?? 0;
-    // Z opens it again, as it opens a thread it puts back.
-    pushUndo({ label: `Back in Needs you: ${name}`, undoes: `put ${name} back in Needs you`, run: async () => {
-      const back = await roomsUi.undoDone(id, was);
-      if (!back.ok) return { refused: back.error ?? `${name} could not be put back.` };
-      roomsUi.open(id, 'inbox');
-    } });
+    const done = await undoPlaces.holdFor(async () => {
+      const res = await roomsUi.markDone(id);
+      if (!res.ok) { showToast(res.error ?? 'Not marked done'); return; }
+      const was = res.value ?? 0;
+      // Z opens it again, as it opens a thread it puts back.
+      return { label: `Back in Needs you: ${name}`, undoes: `put ${name} back in Needs you`, run: async () => {
+        const back = await roomsUi.undoDone(id, was);
+        if (!back.ok) return { refused: back.error ?? `${name} could not be put back.` };
+        roomsUi.open(id, 'inbox');
+      } };
+    });
+    if (!done) return;
     showToast(`${DONE.verb}: ${name}${SAYS_UNDO}`);
     leaveChatFor(next);
   };
@@ -3931,14 +3927,16 @@ export default function App() {
     const at = heldLeads.rows.findIndex((l) => l.mention?.roomId === row.roomId);
     const next = at >= 0 ? heldLeads.rows[at + 1] ?? null : null;
     if (next) setCardSel(`lead/${next.key}`);
-    const res = await roomsUi.markDone(row.roomId);
-    if (!res.ok) { showToast(res.error ?? 'Not marked done'); return; }
-    const was = res.value ?? 0;
-    pushUndo({ label: `Back in Needs you: ${row.roomName}`, undoes: `put ${row.roomName} back in Needs you`, run: async () => {
-      const back = await roomsUi.undoDone(row.roomId, was);
-      if (!back.ok) return { refused: back.error ?? `${row.roomName} could not be put back.` };
-    } });
-    showToast(`${DONE.verb}: ${row.roomName}${SAYS_UNDO}`);
+    await undoPlaces.holdFor(async () => {
+      const res = await roomsUi.markDone(row.roomId);
+      if (!res.ok) { showToast(res.error ?? 'Not marked done'); return; }
+      const was = res.value ?? 0;
+      showToast(`${DONE.verb}: ${row.roomName}${SAYS_UNDO}`);
+      return { label: `Back in Needs you: ${row.roomName}`, undoes: `put ${row.roomName} back in Needs you`, run: async () => {
+        const back = await roomsUi.undoDone(row.roomId, was);
+        if (!back.ok) return { refused: back.error ?? `${row.roomName} could not be put back.` };
+      } };
+    });
   };
   const [chatLater, setChatLater] = useState<{ roomId: string; name: string; off: boolean } | null>(null);
   const openChatLater = (roomId: string, name: string) => {
@@ -3951,14 +3949,17 @@ export default function App() {
     setModal(null); setChatLater(null);
     const fromIt = chatInInbox === roomId;
     const next = fromIt ? stepChat(1) : null;
-    const res = await roomsUi.putOff(roomId, until);
-    if (!res.ok) { showToast(`Could not move it to Later: ${res.error ?? 'it did not save'}`); return; }
-    const was = res.value ?? null;
-    pushUndo({ label: until ? 'Back in your inbox' : `Later again: ${name}`, undoes: until ? 'undo moving it to Later' : `put ${name} back in Later`, run: async () => {
-      const back = await roomsUi.putOff(roomId, was?.until ?? 0, was?.seen);
-      if (!back.ok) return { refused: back.error ?? 'That could not be undone.' };
-      if (until) roomsUi.open(roomId, 'inbox');
-    } });
+    const moved = await undoPlaces.holdFor(async () => {
+      const res = await roomsUi.putOff(roomId, until);
+      if (!res.ok) { showToast(`Could not move it to Later: ${res.error ?? 'it did not save'}`); return; }
+      const was = res.value ?? null;
+      return { label: until ? 'Back in your inbox' : `Later again: ${name}`, undoes: until ? 'undo moving it to Later' : `put ${name} back in Later`, run: async () => {
+        const back = await roomsUi.putOff(roomId, was?.until ?? 0, was?.seen);
+        if (!back.ok) return { refused: back.error ?? 'That could not be undone.' };
+        if (until) roomsUi.open(roomId, 'inbox');
+      } };
+    });
+    if (!moved) return;
     showToast(label ? `Later: ${name}. Back ${label.toLowerCase()}${SAYS_UNDO}` : `Back in Needs you: ${name}${SAYS_UNDO}`);
     if (fromIt && until) leaveChatFor(next);
   };
@@ -4474,9 +4475,10 @@ export default function App() {
 
   // Every resolving action goes through here: the UI advances instantly, the
   // write happens after the grace window (unless Z cancels it first).
+  // `run` does the write and returns its undo; nothing returned leaves no undo.
   const deferCommit = useCallback(async (
     item: WorkItem,
-    run: () => Promise<void>,
+    run: () => Promise<Undoable | void>,
     toast: string,
     restore?: () => Restored,
     // ONE SEND DOES NOT LEAVE THE TASK, and it is the only one: a command she
@@ -4507,6 +4509,7 @@ export default function App() {
     // it, so E moves on however busy main is
     // (tests/e-never-waits-for-the-app.test.mts). This action's write goes after it.
     const flushed = flushPending().catch((err) => console.warn('a held action was not written', err));
+    const spot = undoPlaces.hold();
     if (!stay) leaveResolved(item);
     setModal(null);
     holdRow(item.id, heldRowStarts(item, goes)); // out of the inbox NOW; the write can wait, the signal cannot
@@ -4524,7 +4527,10 @@ export default function App() {
     // the toast had no O. The cap stays off while the row is the one open
     // (toastOpens), which is the "needs no way in" this used to say.
     showToast(`${toast} · press Z to undo`, goes && { ...goes, sent: true });
-    const afterTheLast = async () => { await flushed; await run(); };
+    const afterTheLast = async () => {
+      await flushed;
+      try { spot.fill(await run()); } catch (err) { spot.drop(); throw err; }
+    };
     const write = async () => {
       try {
         await afterTheLast();
@@ -4539,8 +4545,8 @@ export default function App() {
       pendingRef.current = null;
       void write();
     }, UNDO_GRACE_MS);
-    pendingRef.current = { item, timer, run: afterTheLast, restore, undid, said: toast };
-  }, [flushPending, leaveResolved, refresh, showToast, holdRow, letRowGo]);
+    pendingRef.current = { item, timer, run: afterTheLast, restore, undid, said: toast, spot };
+  }, [flushPending, leaveResolved, refresh, showToast, holdRow, letRowGo, undoPlaces]);
 
   // It closes the ROW and touches nothing else — no message, no signal, and the
   // session goes on waiting exactly as it was. The way back is the undo below,
@@ -4552,11 +4558,11 @@ export default function App() {
     const through = agent.lastActiveAt || agent.startedAt || Date.now();
     await deferCommit(item, async () => {
       await api.closeAgent({ key, through });
-      pushUndo({ label: `Back in your inbox: ${agent.name}`, undoes: `put ${agent.name} back in your inbox`, brings: item, run: async () => {
+      return { label: `Back in your inbox: ${agent.name}`, undoes: `put ${agent.name} back in your inbox`, brings: item, run: async () => {
         await api.closeAgent({ key, through: 0 });
-      } });
+      } };
     }, `${DONE.verb}: ${agent.name}`);
-  }, [deferCommit, pushUndo]);
+  }, [deferCommit]);
 
   // AND CLOSING THE ROW THAT SAYS NOTHING IS RUNNING IS THE SAME KIND OF MOVE:
   // it is a fact about her inbox, not about the tasks, so it puts the row away
@@ -4568,9 +4574,9 @@ export default function App() {
     const was = troubleClosed;
     await deferCommit(item, async () => {
       setTroubleClosedAt(since);
-      pushUndo({ label: 'Back in your inbox: what is not running', undoes: 'put the stopped tasks back in your inbox', run: async () => { setTroubleClosedAt(was); } });
+      return { label: 'Back in your inbox: what is not running', undoes: 'put the stopped tasks back in your inbox', run: async () => { setTroubleClosedAt(was); } };
     }, `${DONE.verb}: what is not running`);
-  }, [deferCommit, setTroubleClosedAt, troubleClosed, pushUndo]);
+  }, [deferCommit, setTroubleClosedAt, troubleClosed]);
 
   // `stay` keeps the pane where it is, for the same reason `resolve` has one
   // (w-9cf2b43110): the No beside a thread this one filed closes THAT row, and
@@ -4628,8 +4634,8 @@ export default function App() {
       if (!stay) window.dispatchEvent(new CustomEvent(THREAD_CLOSED));
       await deferCommit(item, async () => {
         await api.answer({ product: item.product, id: item.id, putAway: true });
-        pushUndo({ label: `Back in Needs you: ${title}`, undoes: `put “${title}” back in Needs you`, brings: item, run: async () => { await api.answer({ product: item.product, id: item.id, putAway: false }); } });
-      }, `Cleared from your Needs you: ${title}`, undefined, stay);
+        return { label: `Back in Needs you: ${title}`, undoes: `put “${title}” back in Needs you`, brings: item, run: async () => { await api.answer({ product: item.product, id: item.id, putAway: false }); } };
+      },`Cleared from your Needs you: ${title}`, undefined, stay);
       return;
     }
     if (closeTask && item.status === 'done') return;
@@ -4639,19 +4645,21 @@ export default function App() {
     await deferCommit(item, async () => {
       await api.answer({ product: item.product, id: item.id, status: 'done', ...(unshippedOk ? { closeUnshipped: true } : {}) });
       for (const t of carried) await api.answer({ product: t.product, id: t.id, status: 'done' });
-      pushUndo({ label: `Reopened: ${clipToSentence(rowTitle(item), TOAST_TITLE)}`, undoes: `reopen “${clipToSentence(rowTitle(item), TOAST_TITLE)}”`, brings: item, undid, run: async () => {
+      return { label: `Reopened: ${clipToSentence(rowTitle(item), TOAST_TITLE)}`, undoes: `reopen “${clipToSentence(rowTitle(item), TOAST_TITLE)}”`, brings: item, undid, run: async () => {
         await api.answer({ product: item.product, id: item.id, status: 'open', reopenAs: wasBeforeClose(item) });
         for (const t of carried) await api.answer({ product: t.product, id: t.id, status: 'open' });
-      } });
+      } };
     }, `${DONE.verb}: ${clipToSentence(rowTitle(item), TOAST_TITLE)}`, undefined, stay, undefined, undid);
-  }, [deferCommit, closeAgentRow, closeTroubleRow, snap?.supervisor.spawnTrouble?.since, showToast, pushUndo, nudgeOnStopped, waitingFiled, focused, markSeen, team, tour]);
+  }, [deferCommit, closeAgentRow, closeTroubleRow, snap?.supervisor.spawnTrouble?.since, showToast, nudgeOnStopped, waitingFiled, focused, markSeen, team, tour]);
 
   const reopenDone = useCallback(async (item: WorkItem) => {
     const title = clipToSentence(rowTitle(item), TOAST_TITLE);
-    try { await api.answer({ product: item.product, id: item.id, status: 'open', reopen: true }); } catch (err) { showToast(`Not reopened: ${(err as Error).message}`); return; }
-    pushUndo({ label: `Done again: ${title}`, undoes: `mark “${title}” done again`, brings: item, run: async () => { await api.answer({ product: item.product, id: item.id, status: 'done' }); } });
-    showToast(`Reopened: ${title}${SAYS_UNDO}`);
-  }, [pushUndo, showToast]);
+    await undoPlaces.holdFor(async () => {
+      try { await api.answer({ product: item.product, id: item.id, status: 'open', reopen: true }); } catch (err) { showToast(`Not reopened: ${(err as Error).message}`); return; }
+      showToast(`Reopened: ${title}${SAYS_UNDO}`);
+      return { label: `Done again: ${title}`, undoes: `mark “${title}” done again`, brings: item, run: async () => { await api.answer({ product: item.product, id: item.id, status: 'done' }); } };
+    });
+  }, [undoPlaces, showToast]);
 
   const resolve = useCallback(async (item: WorkItem, { stay }: { stay?: boolean } = {}) => {
     // `stay` IS FOR APPROVING SOMETHING THAT IS NOT THE ROW YOU ARE ON
@@ -4692,10 +4700,10 @@ export default function App() {
         // user-visible strings held one, and they are the four undo labels, the
         // two stop toasts and the resume toast. Everything else was comment
         // prose, which she never reads.
-        pushUndo({ label: 'Approval withdrawn, back in your inbox', undoes: 'take back that approval and stop the agent', brings: item, undid, run: async () => {
+        return { label: 'Approval withdrawn, back in your inbox', undoes: 'take back that approval and stop the agent', brings: item, undid, run: async () => {
           await window.zero?.stopSession?.({ product: item.product, id: item.id });
           await api.answer({ product: item.product, id: item.id, answer: '(withdrawn)', status: 'open' });
-        } });
+        } };
       }, toast, undefined, stay, { product: item.product, id: item.id }, undid);
     };
     if (item.kind === 'question' && recommended && !item.answer) {
@@ -4724,9 +4732,9 @@ export default function App() {
     const undid = [{ product: child.product, id: child.id, words: 'Undid doing it here' }];
     await deferCommit(child, async () => {
       for (const w of writes) await api.answer(w);
-      pushUndo({ label: `Back as its own thread: ${clipToSentence(rowTitle(child), TOAST_TITLE)}. The message already went.`, undoes: `reopen “${clipToSentence(rowTitle(child), TOAST_TITLE)}”`, brings: child, undid, run: async () => { await api.answer({ product: child.product, id: child.id, status: 'open' }); } });
+      return { label: `Back as its own thread: ${clipToSentence(rowTitle(child), TOAST_TITLE)}. The message already went.`, undoes: `reopen “${clipToSentence(rowTitle(child), TOAST_TITLE)}”`, brings: child, undid, run: async () => { await api.answer({ product: child.product, id: child.id, status: 'open' }); } };
     }, `Doing it in this thread: ${clipToSentence(rowTitle(child), TOAST_TITLE)}`, undefined, true, { product: parent.product, id: parent.id }, undid);
-  }, [items, deferCommit, pushUndo]);
+  }, [items, deferCommit]);
 
   // START ALL AND DISMISS ALL (w-fe64f35bdd), from the count line over one
   // list of proposals. Written at once rather than held like a single answer,
@@ -4734,23 +4742,25 @@ export default function App() {
   // cancel, the same one a single approval's late undo makes.
   const answerAllFiled = useCallback(async (kids: WorkItem[], act: 'start' | 'dismiss') => {
     if (!kids.length) return;
-    await flushPending();
-    const { writes, undo } = answerAllWrites(kids, act);
-    for (const w of writes) await api.answer(w);
     const n = kids.length;
     const start = act === 'start';
-    pushUndo({
-      label: start ? `${n} approvals withdrawn` : `Reopened ${n} proposals`,
-      undoes: start ? `take back those ${n} approvals and stop their agents` : `reopen those ${n} proposals`,
-      undid: kids.map((k) => ({ product: k.product, id: k.id, words: start ? 'Undid your approval' : 'Undid closing it' })),
-      run: async () => {
-        if (start) for (const k of kids) await window.zero?.stopSession?.({ product: k.product, id: k.id });
-        for (const w of undo) await api.answer(w);
-      },
+    await undoPlaces.holdFor(async () => {
+      await flushPending();
+      const { writes, undo } = answerAllWrites(kids, act);
+      for (const w of writes) await api.answer(w);
+      return {
+        label: start ? `${n} approvals withdrawn` : `Reopened ${n} proposals`,
+        undoes: start ? `take back those ${n} approvals and stop their agents` : `reopen those ${n} proposals`,
+        undid: kids.map((k) => ({ product: k.product, id: k.id, words: start ? 'Undid your approval' : 'Undid closing it' })),
+        run: async () => {
+          if (start) for (const k of kids) await window.zero?.stopSession?.({ product: k.product, id: k.id });
+          for (const w of undo) await api.answer(w);
+        },
+      };
     });
     showToast(`${start ? `Started ${n} threads` : `Dismissed ${n} proposals`} · press Z to undo`);
     await refresh();
-  }, [flushPending, pushUndo, showToast, refresh]);
+  }, [flushPending, undoPlaces, showToast, refresh]);
 
   // THE ANSWER TO WHAT A CLOSE ASKED (w-d2744c6daa, ./close-asks-first.ts).
   // Deciding each one keeps the thread open, under the list it stands beneath;
@@ -4919,9 +4929,10 @@ export default function App() {
       // DIFFERENT row, so one press reached into another agent's work and
       // withdrew it silently.
       //
-      // IT GOES ON AT THE HAND-OVER, WHICH IS THE MOMENT IT BECOMES TRUE. Up
-      // to there the window above has it, and Z inside the window is a real
-      // undo: nothing was written and the message comes back.
+      // ITS PLACE IS HELD AT THE PRESS AND FILLED AT THE HAND-OVER, the moment
+      // it becomes true. Up to there the window above has it, and Z inside the
+      // window is a real undo: nothing was written and the message comes back.
+      const spot = undoPlaces.hold();
       //
       // The entry cannot un-send anything and does not pretend to. Once `steer`
       // has written the message there is no retraction on the other side of it,
@@ -4947,7 +4958,7 @@ export default function App() {
       // below still speaks.
       const handOver = async () => {
         setSending((q) => q.map((s) => (s === mine ? gone : s)));
-        pushUndo(alreadyGone);
+        spot.fill(alreadyGone);
         await deliverReply({
         send: () => api.answer({ product: item.product, id: item.id, answer: text,
           ...(priority != null ? { priority } : {}),
@@ -4978,7 +4989,7 @@ export default function App() {
         },
         failed: (error: unknown) => {
           setSending((q) => q.filter((s) => s !== mine && s !== gone));
-          setUndoStack((u) => u.filter((e) => e !== alreadyGone));
+          undoPlaces.remove(alreadyGone);
           putBack(error);
         },
         });
@@ -5007,6 +5018,7 @@ export default function App() {
         item,
         timer,
         run: handOverAfter,
+        spot,
         // THE WORDS AND THE PICTURES, and the bubble comes off the thread with
         // them: leaving it there would say Sending over a message that is not
         // going anywhere.
@@ -5123,7 +5135,7 @@ export default function App() {
         // window still believes in.
         setSnoozes((s) => { const next = { ...s }; delete next[item.id]; return next; });
       }
-      pushUndo({ label: 'Reply withdrawn, back in your inbox', undoes: 'take back that reply and stop the agent', restore, undid, run: async () => {
+      return { label: 'Reply withdrawn, back in your inbox', undoes: 'take back that reply and stop the agent', restore, undid, run: async () => {
         if (later || waiting) await api.schedule({ product: item.product, id: item.id, runAt: priorRunAt });
         if (runLifted) await api.schedule({ product: item.product, id: item.id, runAt: priorRunAt });
         if (wasScheduled && priorSnooze) await api.snooze({ product: item.product, id: item.id, snoozedUntil: priorSnooze });
@@ -5137,9 +5149,9 @@ export default function App() {
         // Taking the command back ends the watch with it, so the next Escape
         // means what it always meant.
         setFollowing(null);
-      } });
+      } };
     }, talking ? sentToWhom(replyIn?.team, snap?.team?.me?.id ?? null, (id) => snap?.team?.people.find((p) => p.id === id)?.name) : later ? `Sends ${laterHint(runAt!)} → ${item.productName}` : `Sent → ${item.productName}`, restore, stay, { product: item.product, id: item.id, ...(later ? { at: laterHint(runAt!) } : {}) }, undid, holdsReplies(onPhone()) ? UNDO_GRACE_MS : 0);
-  }, [deferCommit, snap?.supervisor.running, snap?.products, snap?.team?.people, snap?.team?.me?.id, showToast, refresh, markSeen, pushUndo, startChatAgents, movesOn]);
+  }, [deferCommit, snap?.supervisor.running, snap?.products, snap?.team?.people, snap?.team?.me?.id, showToast, refresh, markSeen, startChatAgents, movesOn]);
   answerWithRef.current = answerWith;
 
   // A REPLY THE LAST PAGE NEVER SAW LAND goes back in its box (drafts.ts). It
@@ -5180,33 +5192,34 @@ export default function App() {
     // exactly as closing one does, and this used to drop her at the top of the
     // list instead.
     leaveResolved(item);
-    const out = await api.agentReply({ pid: agent.pid, text, engine: agent.engine });
-    // Two true sentences, never one hopeful one. A failed hand-over says so; a
-    // send says Sent, which is what it says everywhere else in this app; and a
-    // session seen going back to work says the better thing.
-    // AND IT NAMES THE ROW, WITH Z WHEN THERE IS ONE (w-5513afd09a). The row
-    // has just left her inbox for In progress, so O is the way after it, and Z
-    // already took it back below without the toast ever saying so.
-    const back = { product: item.product, id: item.id };
-    const z = out?.key ? ' · Z to undo' : '';
-    if (!out?.ok) showToast(out?.reason ?? 'The message could not be handed over.');
-    else if (out.working) showToast(`${agent.name} is working on it${z}`, back);
-    else showToast(`Sent → ${agent.name}${z}`, back);
-    // AND THE ROW HAS MOVED, so there is a way back. The row is in In progress
-    // now and it stays there until the session stops, which on a long job is a
-    // while; a reply she did not mean to send would otherwise have no undo at
-    // all. What this CANNOT do is un-send the message — that is in somebody
-    // else's terminal — and the label says so rather than implying it.
-    if (out?.ok && out.key) {
+    await undoPlaces.holdFor(async () => {
+      const out = await api.agentReply({ pid: agent.pid, text, engine: agent.engine });
+      // Two true sentences, never one hopeful one. A failed hand-over says so; a
+      // send says Sent, which is what it says everywhere else in this app; and a
+      // session seen going back to work says the better thing.
+      // AND IT NAMES THE ROW, WITH Z WHEN THERE IS ONE (w-5513afd09a). The row
+      // has just left her inbox for In progress, so O is the way after it, and Z
+      // already took it back below without the toast ever saying so.
+      const back = { product: item.product, id: item.id };
+      const z = out?.key ? ' · Z to undo' : '';
+      if (!out?.ok) showToast(out?.reason ?? 'The message could not be handed over.');
+      else if (out.working) showToast(`${agent.name} is working on it${z}`, back);
+      else showToast(`Sent → ${agent.name}${z}`, back);
+      // AND THE ROW HAS MOVED, so there is a way back. The row is in In progress
+      // now and it stays there until the session stops, which on a long job is a
+      // while; a reply she did not mean to send would otherwise have no undo at
+      // all. What this CANNOT do is un-send the message — that is in somebody
+      // else's terminal — and the label says so rather than implying it.
+      if (!out?.ok || !out.key) return;
       const key = out.key;
-      pushUndo({
+      return {
         label: `Back in your inbox. Your message to ${agent.name} had already been sent.`,
         undoes: `take back your message to ${agent.name}`,
         run: async () => { await api.unreplyAgent({ key }); refresh(); },
-      });
-    }
+      };
+    });
     refresh();
-  }, [refresh, showToast, leaveResolved]);
+  }, [refresh, showToast, leaveResolved, undoPlaces]);
 
   // For the agent a reply cannot reach. It brings the APP the session is
   // running inside to the front, which is all that is actually available:
@@ -5320,21 +5333,21 @@ export default function App() {
       try { await api.answer({ product: item.product, id: item.id, answer, ...(status ? { status } : {}) }); }
       catch (error) { letGo(); throw error; }
       setTimeout(letGo, LANDED_MS);
-      pushUndo({ label: `Option ${option.n} withdrawn, back in your inbox`, undoes: `take back option ${option.n}`, brings: item, undid, restore: takeBack, run: async () => {
+      return { label: `Option ${option.n} withdrawn, back in your inbox`, undoes: `take back option ${option.n}`, brings: item, undid, restore: takeBack, run: async () => {
         await window.zero?.stopSession?.({ product: item.product, id: item.id });
         // Back exactly where the pick found it, the same one write a typed
         // reply's undo makes. Hardcoding 'open' was right while a pick could
         // only ever happen on an open row; a pick on a finished one would have
         // undone into her inbox instead of back into Done.
         await api.answer({ product: item.product, id: item.id, ...withdrawReply(item.status) });
-      } });
+      } };
       // "Sent", because the arrow says where the answer went and nothing said
       // what happened to it: "Option 1 → Practice" was read off the QA box as
       // meaning nothing.
     }, pickSentWords(option.text, rowTitle(item)), takeBack, isTourPractice(tourRef.current, item) || !movesOn(item) || pickStaysPut(option.text, { live: liveIds.has(item.id) }), { product: item.product, id: item.id }, undid,
     // Nothing real is sent from the practice thread, so nothing is held back for an undo: its agent answers at once.
     isTourPractice(tourRef.current, item) ? 0 : undefined);
-  }, [deferCommit, pushUndo, markDone, markSeen, movesOn, offerNow, focused?.id, focused?.product, liveIds, replyToAgent]);
+  }, [deferCommit, markDone, markSeen, movesOn, offerNow, focused?.id, focused?.product, liveIds, replyToAgent]);
   // The discard question is raised inside `pickOption` and answered by
   // `answerCloseAsk`, which is made above it.
   useEffect(() => { pickRef.current = pickOption; }, [pickOption]);
@@ -5372,8 +5385,12 @@ export default function App() {
   // is the one question this card must never make her ask. The withdraw stops
   // the worker as well as closing the row: main/ipc.mts kills the session on any
   // archive, and her archive outranks whatever a straggler writes afterwards.
-  const noteNewTask = useCallback((label: string, undoes: string, sent: ComposeDraft, withdraw: Undoable['run'], undid?: UndidSpec[]) => {
-    pushUndo({
+  //
+  // ITS PLACE IS HELD AT SEND (`onSending`), in the order the card sent, and
+  // filled here when the thread is written.
+  const composeSpots = useRef<Spot<Undoable>[]>([]);
+  const noteNewTask = useCallback((spot: Spot<Undoable>, label: string, undoes: string, sent: ComposeDraft, withdraw: Undoable['run'], undid?: UndidSpec[]) => {
+    spot.fill({
       label,
       undoes,
       undid,
@@ -5381,7 +5398,7 @@ export default function App() {
       restore: (): Restored => (restoreComposeDraft(sent) ? { compose: true } : null),
       run: withdraw,
     });
-  }, [pushUndo]);
+  }, []);
 
   // Retag priority on whatever she is pointing at. One path for both ways in,
   // the ⌘1..4 chord and the ⌘K entries, so the two can never disagree about
@@ -5409,29 +5426,35 @@ export default function App() {
   // write on each side, both in main, so there is one place that can refuse it
   // and one answer to show when it does.
   const moveToProject = useCallback(async (item: WorkItem, slug: string, name: string) => {
-    const out = await api.moveItem(item.product, item.id, slug);
-    if (!out.ok || !out.item) { showToast(out.error ?? 'That thread could not be moved.'); return; }
-    const made = out.item;
-    // Z PUTS IT BACK WHERE IT WAS. The ledger only grows, so the copy cannot be
-    // unwritten; it is closed, and the row that was here opens again, which is
-    // the state the move found.
-    pushUndo({
-      label: `Back in ${item.productName}`,
-      undoes: `put it back in ${item.productName}`,
-      brings: item,
-      run: async () => {
-        await api.answer({ product: made.product ?? slug, id: made.id, status: 'done' });
-        await api.answer({ product: item.product, id: item.id, status: 'open' });
-        await refresh();
-      },
+    const moved: { made?: WorkItem } = {};
+    await undoPlaces.holdFor(async () => {
+      const out = await api.moveItem(item.product, item.id, slug);
+      if (!out.ok || !out.item) { showToast(out.error ?? 'That thread could not be moved.'); return; }
+      const copy = out.item;
+      moved.made = copy;
+      // Z PUTS IT BACK WHERE IT WAS. The ledger only grows, so the copy cannot be
+      // unwritten; it is closed, and the row that was here opens again, which is
+      // the state the move found.
+      return {
+        label: `Back in ${item.productName}`,
+        undoes: `put it back in ${item.productName}`,
+        brings: item,
+        run: async () => {
+          await api.answer({ product: copy.product ?? slug, id: copy.id, status: 'done' });
+          await api.answer({ product: item.product, id: item.id, status: 'open' });
+          await refresh();
+        },
+      };
     });
+    const made = moved.made;
+    if (!made) return;
     showToast(`Moved to ${name}${SAYS_UNDO}`, { product: made.product ?? slug, id: made.id });
     // Left on the old row, now closed, people reopened it and had two copies.
     if (focusedNow.current?.id === item.id && focusedNow.current?.product === item.product) {
       opensWhenListed.current = { product: made.product ?? slug, id: made.id, at: Date.now() };
     }
     await refresh();
-  }, [pushUndo, refresh, showToast]);
+  }, [undoPlaces, refresh, showToast]);
   const opensWhenListed = useRef<OpensWhenListed>(null);
   useEffect(() => {
     const r = listedNow(opensWhenListed.current, [...inbox, ...progress, ...snoozed, ...done], Date.now());
@@ -5487,41 +5510,43 @@ export default function App() {
     // The write, THEN the word. This used to say "Scheduled for tomorrow" up
     // front and never look at what happened, so a write that failed left the
     // row sitting in the inbox under a toast promising it had gone.
-    try {
-      for (const item of list) await writeMoment(item, ts);
-    } catch (err) {
-      showToast(`Could not move it to Later: ${(err as Error)?.message ?? 'the store refused the write'}`);
+    await undoPlaces.holdFor(async () => {
+      try {
+        for (const item of list) await writeMoment(item, ts);
+      } catch (err) {
+        showToast(`Could not move it to Later: ${(err as Error)?.message ?? 'the store refused the write'}`);
+        refresh();
+        return;
+      }
+      // THE MOMENT IS KEPT, SO THE ROW IS GONE AND THE NEXT TASK IS HERS. The
+      // task closes here rather than above the write for the same reason the
+      // toast waits: a refused write leaves the row in her inbox, and moving her
+      // off it would say it had gone. `picked[0]` is the row she was reading —
+      // from inside a task the picker is opened on `focused` and nothing else,
+      // and a bulk schedule from the list has no task open to leave.
+      leaveResolved(picked[0]);
+      // AND IT NAMES THE THREAD, the way every other toast of this family does
+      // ("Done: Add"). "Moved to Later. Back in 30 minutes" named nothing, so
+      // from the list, where the row vanishes as it is said, there was no telling
+      // which one had gone.
+      //
+      // The COUNT IS WHAT SHE PICKED. A thread she moved as one row is one row to
+      // her, so saying 13 after she selected 12 would report the repair as a
+      // miscount and put the old doubt back in different words.
+      const moved = picked.length > 1 ? `${picked.length} threads` : clipToSentence(rowTitle(picked[0]), TOAST_TITLE);
+      showToast(`Later: ${moved}. Back ${label.toLowerCase()}${SAYS_UNDO}`);
+      // Undo restores only inbox reminders. Execution schedules stay intact.
+      const prior = new Map(list.map((i) => [i.id, (i.agent ? i.runAt : i.snoozedUntil) ?? 0]));
       refresh();
-      return;
-    }
-    // THE MOMENT IS KEPT, SO THE ROW IS GONE AND THE NEXT TASK IS HERS. The
-    // task closes here rather than above the write for the same reason the
-    // toast waits: a refused write leaves the row in her inbox, and moving her
-    // off it would say it had gone. `picked[0]` is the row she was reading —
-    // from inside a task the picker is opened on `focused` and nothing else,
-    // and a bulk schedule from the list has no task open to leave.
-    leaveResolved(picked[0]);
-    // AND IT NAMES THE THREAD, the way every other toast of this family does
-    // ("Done: Add"). "Moved to Later. Back in 30 minutes" named nothing, so
-    // from the list, where the row vanishes as it is said, there was no telling
-    // which one had gone.
-    //
-    // The COUNT IS WHAT SHE PICKED. A thread she moved as one row is one row to
-    // her, so saying 13 after she selected 12 would report the repair as a
-    // miscount and put the old doubt back in different words.
-    const moved = picked.length > 1 ? `${picked.length} threads` : clipToSentence(rowTitle(picked[0]), TOAST_TITLE);
-    showToast(`Later: ${moved}. Back ${label.toLowerCase()}${SAYS_UNDO}`);
-    // Undo restores only inbox reminders. Execution schedules stay intact.
-    const prior = new Map(list.map((i) => [i.id, (i.agent ? i.runAt : i.snoozedUntil) ?? 0]));
-    // AND THE TASK IT PUTS BACK IS OPENED (w-874411cc63). Without `brings` the
-    // Z put the task back in the inbox out of sight, read as doing nothing, and
-    // the next Z took back the reply under it instead.
-    pushUndo({ label: 'Back in your inbox', undoes: 'undo moving it to Later', brings: bringsBack(picked), undid: list.filter((i) => !i.agent).map((i) => ({ product: i.product, id: i.id, words: 'Undid moving it to Later' })), run: async () => {
-      for (const item of list) await writeMoment(item, prior.get(item.id) ?? 0);
-      refresh();
-    } });
-    refresh();
-  }, [showToast, refresh, inboxCandidates, writeMoment, leaveResolved, pushUndo]);
+      // AND THE TASK IT PUTS BACK IS OPENED (w-874411cc63). Without `brings` the
+      // Z put the task back in the inbox out of sight, read as doing nothing, and
+      // the next Z took back the reply under it instead.
+      return { label: 'Back in your inbox', undoes: 'undo moving it to Later', brings: bringsBack(picked), undid: list.filter((i) => !i.agent).map((i) => ({ product: i.product, id: i.id, words: 'Undid moving it to Later' })), run: async () => {
+        for (const item of list) await writeMoment(item, prior.get(item.id) ?? 0);
+        refresh();
+      } };
+    });
+  },[showToast, refresh, inboxCandidates, writeMoment, leaveResolved, undoPlaces]);
 
   // A reply set for later, sent now from under the thread: the time comes off
   // and the reply runs, and she stays where she is.
@@ -5558,30 +5583,30 @@ export default function App() {
       for (const item of list) delete next[item.id];
       return next;
     });
-    for (const item of list) {
-      if (item.agent || item.snoozedUntil) await writeMoment(item, 0);
-    }
-    for (const item of list) {
-      if (priorRun.has(item.id)) await api.schedule({ product: item.product, id: item.id, runAt: 0 });
-    }
-    // AND A THREAD IN LATER IS STARTED BY THE SAME PRESS (w-afb66e6661). It has
-    // no moment to clear; what it has is `start`, and 'now' is what makes the
-    // supervisor see it. The undo puts it back in Later.
-    const wasHeld = list.filter((i) => notStarted(i));
-    for (const item of wasHeld) await api.threadEdit(item.product, item.id, { start: 'now' });
-    pushUndo({ label: 'Returned to Later', undoes: 'put it back in Later', undid: list.filter((i) => !i.agent).map((i) => ({ product: i.product, id: i.id, words: notStarted(i) ? 'Undid starting it' : 'Undid bringing it back' })), run: async () => {
-      for (const item of list) await writeMoment(item, prior.get(item.id) ?? 0);
+    await undoPlaces.holdFor(async () => {
       for (const item of list) {
-        if (priorRun.has(item.id)) await api.schedule({ product: item.product, id: item.id, runAt: priorRun.get(item.id)! });
+        if (item.agent || item.snoozedUntil) await writeMoment(item, 0);
       }
-      for (const item of wasHeld) await api.threadEdit(item.product, item.id, { start: 'later' });
-      refresh();
-    } });
-    // After the entry, not before the writes above it: a toast promising Z
-    // while the pile still has the last action on top points the press at that.
+      for (const item of list) {
+        if (priorRun.has(item.id)) await api.schedule({ product: item.product, id: item.id, runAt: 0 });
+      }
+      // AND A THREAD IN LATER IS STARTED BY THE SAME PRESS (w-afb66e6661). It has
+      // no moment to clear; what it has is `start`, and 'now' is what makes the
+      // supervisor see it. The undo puts it back in Later.
+      const wasHeld = list.filter((i) => notStarted(i));
+      for (const item of wasHeld) await api.threadEdit(item.product, item.id, { start: 'now' });
+      return { label: 'Returned to Later', undoes: 'put it back in Later', undid: list.filter((i) => !i.agent).map((i) => ({ product: i.product, id: i.id, words: notStarted(i) ? 'Undid starting it' : 'Undid bringing it back' })), run: async () => {
+        for (const item of list) await writeMoment(item, prior.get(item.id) ?? 0);
+        for (const item of list) {
+          if (priorRun.has(item.id)) await api.schedule({ product: item.product, id: item.id, runAt: priorRun.get(item.id)! });
+        }
+        for (const item of wasHeld) await api.threadEdit(item.product, item.id, { start: 'later' });
+        refresh();
+      } };
+    });
     showToast(said);
     refresh();
-  }, [showToast, refresh, writeMoment, pushUndo]);
+  }, [showToast, refresh, writeMoment, undoPlaces]);
 
   const batchDone = useCallback(async (ids: Set<string>) => {
     // Agent rows included, and counted. Resolving her ticks against the ledger
@@ -5598,24 +5623,26 @@ export default function App() {
     // The pill names the stopped one, so there is no hunting for which of the
     // four it meant.
     if (nudgeOnStopped(targets, 'E')) return;
-    for (const item of targets) {
-      if (item.agent) await api.closeAgent({ key: agentKey(item.agent), through: item.agent.lastActiveAt || item.agent.startedAt || Date.now() });
-      else await api.answer({ product: item.product, id: item.id, status: 'done' });
-    }
     const closed = manyOrOne(targets.map((i) => clipToSentence(rowTitle(i), TOAST_TITLE)));
     const which = targets.length === 1 ? '“' + closed + '”' : 'those ' + closed;
-    pushUndo({ label: `Reopened: ${closed}`, undoes: `reopen ${which}`, brings: bringsBack(targets), ticks: targets.map((i) => i.id), undid: targets.filter((i) => !i.agent).map((i) => ({ product: i.product, id: i.id, words: 'Undid closing it' })), run: async () => {
+    await undoPlaces.holdFor(async () => {
       for (const item of targets) {
-        if (item.agent) await api.closeAgent({ key: agentKey(item.agent), through: 0 });
-        else await api.answer({ product: item.product, id: item.id, status: 'open', reopenAs: wasBeforeClose(item) });
+        if (item.agent) await api.closeAgent({ key: agentKey(item.agent), through: item.agent.lastActiveAt || item.agent.startedAt || Date.now() });
+        else await api.answer({ product: item.product, id: item.id, status: 'done' });
       }
-    } });
+      return { label: `Reopened: ${closed}`, undoes: `reopen ${which}`, brings: bringsBack(targets), ticks: targets.map((i) => i.id), undid: targets.filter((i) => !i.agent).map((i) => ({ product: i.product, id: i.id, words: 'Undid closing it' })), run: async () => {
+        for (const item of targets) {
+          if (item.agent) await api.closeAgent({ key: agentKey(item.agent), through: 0 });
+          else await api.answer({ product: item.product, id: item.id, status: 'open', reopenAs: wasBeforeClose(item) });
+        }
+      } };
+    });
     showToast((kept.length
       ? `${DONE.verb}: ${closed}. Still open: ${kept.length}, work never reached main`
       : `${DONE.verb}: ${closed}`) + SAYS_UNDO);
     setMultiSel(new Set(kept.map((i) => i.id)));
     await refresh();
-  }, [selectable, refresh, showToast, nudgeOnStopped]);
+  }, [selectable, refresh, showToast, nudgeOnStopped, undoPlaces]);
 
   // Is a worker on this row right now? Resuming one is a no-op, so the commands
   // that offer it leave those rows out of their count rather than promising
@@ -5797,6 +5824,7 @@ export default function App() {
     if (pending) {
       pendingRef.current = null;
       clearTimeout(pending.timer);
+      pending.spot.drop();
       advanceRef.current = null;
       lastToast.current = null;
       letRowGo(pending.item.id);
@@ -5827,7 +5855,14 @@ export default function App() {
     // that reads it is the next keystroke, and a re-render here would redraw the
     // whole list for the sake of a sentence in a toast.
     const now = Date.now();
-    const { take: last, rest, instant } = nextUndo(undoStack, now);
+    // A Z pressed while an action is still being written waits for that action
+    // rather than reaching the one under it (./undo-pile).
+    const newest = await undoPlaces.newest();
+    if (newest === 'still-writing') {
+      showToast(STILL_WRITING);
+      return 'none' as const;
+    }
+    const { take: last, instant } = nextUndo(newest ? [newest] : [], now);
     if (!last) {
       undoAskRef.current = null;
       showToast(NOTHING_TO_UNDO);
@@ -5848,7 +5883,8 @@ export default function App() {
     // If that step has not been taken yet, it must not be taken now, or it
     // would open the next task straight over the row this Z brings back.
     advanceRef.current = null;
-    setUndoStack(rest);
+    // A second Z that waited on the same entry finds it already taken.
+    if (!undoPlaces.remove(last)) return 'none' as const;
     // A Z THAT FAILS SAYS SO AND KEEPS ITS PLACE. A throw here used to end the
     // press with the entry already off the pile and nothing on screen, so the
     // next Z reached past it: a new task she could not take back, then the
@@ -5861,7 +5897,7 @@ export default function App() {
     try {
       outcome = await last.run();
     } catch (err) {
-      setUndoStack((u) => [...u, last]);
+      undoPlaces.putBack(last);
       showToast(`Could not undo that. ${(err as Error)?.message ?? err}`);
       return { failed: `Could not undo that. ${(err as Error)?.message ?? err}` };
     }
@@ -5900,7 +5936,7 @@ export default function App() {
     if (shown.open) { setFocused(shown.open); markSeen(shown.open); }
     else if (shown.compose) { setFocused(null); setModal('compose'); }
     return 'done' as const;
-  }, [undoStack, focused, refresh, showToast, markSeen, leaveUndoMarks, letRowGo, selectable]);
+  }, [undoPlaces, focused, refresh, showToast, markSeen, leaveUndoMarks, letRowGo, selectable]);
 
   // INTO THE ROW THE TOAST IS ABOUT, from a click on it or from O
   // (w-f0bfe32859). One path, so the key can never open something the click
@@ -6901,10 +6937,10 @@ export default function App() {
     const undid = [{ product: item.product, id: item.id, words: UNDID_CLOSING }];
     await deferCommit(item, async () => {
       await api.answer({ product: item.product, id: item.id, status: 'done' });
-      pushUndo({ label: `Reopened: ${clipToSentence(rowTitle(item), TOAST_TITLE)}`, undoes: `reopen “${clipToSentence(rowTitle(item), TOAST_TITLE)}”`, brings: item, undid, run: async () => {
+      return { label: `Reopened: ${clipToSentence(rowTitle(item), TOAST_TITLE)}`, undoes: `reopen “${clipToSentence(rowTitle(item), TOAST_TITLE)}”`, brings: item, undid, run: async () => {
         await endIt();
         await api.answer({ product: item.product, id: item.id, status: 'open', reopenAs: wasBeforeClose(item) });
-      } });
+      } };
     }, said, () => { void endIt(); return null; }, false, undefined, undid);
   };
 
@@ -7648,7 +7684,7 @@ export default function App() {
   const onMate = (key: string, act: MateAct) => {
     changeTeamChoice((c) => (act === 'pin' ? pinMate(c, key) : act === 'unpin' ? unpinMate(c, key) : act === 'hide' ? hideMate(c, key) : showMate(c, key)));
     const name = members.find((m) => m.key === key)?.name ?? 'Them';
-    if (act === 'hide') pushUndo({ label: `${name} is back on Home`, undoes: `put ${name} back on Home`, run: async () => { changeTeamChoice((c) => showMate(c, key)); } });
+    if (act === 'hide') void undoPlaces.holdFor(async () => ({ label: `${name} is back on Home`, undoes: `put ${name} back on Home`, run: async () => { changeTeamChoice((c) => showMate(c, key)); } }));
   };
   const homeProgress: ProgressRow[] = homeShown && !teamMode ? progressTab.slice(0, 60).map((i) => {
     const engine = rowEngine(i, engineFacts);
@@ -8212,7 +8248,7 @@ export default function App() {
               : connectionsShown ? (
                 <ConnectionsPlace now={now} focus={connectionsPage!.focus} onNotice={showToast} corner={connectionsCorner} cloudKeys={savedCloudKeyList} />
               ) : filesShown ? (
-                <FilesPlace project={filesPage!.project} onProject={(project) => setFilesPage({ project })} now={now} onNotice={showToast} onUndoable={pushUndo}
+                <FilesPlace project={filesPage!.project} onProject={(project) => setFilesPage({ project })} now={now} onNotice={showToast} onUndoable={undoPlaces.holdFor}
                   onSettings={(pane) => { setTeamOpen(false); setSettingsPane(pane); setSettingsVisit((n) => n + 1); setSettingsOpen(true); }}
                   onPlace={(p) => {
                     if (p.kind === 'room') { roomsUi.openGroupById(p.roomId!); return; }
@@ -8715,6 +8751,7 @@ export default function App() {
           // toast says where the thread is going, and the tab moves to where
           // it will land, so the row arrives in front of her.
           onSending={(how) => {
+            composeSpots.current.push(undoPlaces.hold());
             // The tutorial's first send, which may be a repeating suggestion whose first run starts now.
             const first = firstTask(tour);
             // Sending the first task is finishing the first run; leaving without one is not.
@@ -8750,6 +8787,7 @@ export default function App() {
           // unless something else has been opened since; then the toast says
           // where the words are.
           onFailed={(said, back) => {
+            composeSpots.current.shift()?.drop();
             doneSending();
             sentAt.current = 0;
             oWaits.current = null;
@@ -8766,11 +8804,13 @@ export default function App() {
             showToast(`Sent to the agent on ${rowTitle(row)}`, { product: row.product, id: row.id });
           }}
           onSent={async (made, how) => {
+            const spot = composeSpots.current.shift() ?? undoPlaces.hold();
             doneSending();
             const sent = how?.draft ?? readComposeDraft();
             // The walkthrough's practice thread: no toast and no undo.
             // It goes to In progress like any thread, and is opened from the inbox.
             if (tourTask && made?.id && made.product === tourTask && tourLive(tourRef.current)) {
+              spot.drop();
               setTour(withPractice(tourRef.current!, { slug: tourTask, item: made.id }));
               rememberProject(beforePractice.current);
               await refresh();
@@ -8778,6 +8818,7 @@ export default function App() {
               return;
             }
             if (how?.kind === 'message') {
+              spot.drop();
               const said = firstNames(how.toMany ?? [how.to ?? '']);
               // Named for O, like a new thread (w-5513afd09a). No Z: a message
               // has reached the team cloud by now and there is no taking it back.
@@ -8791,8 +8832,9 @@ export default function App() {
             const to = snap.products.find((x) => x.slug === slug)?.name;
             if (made?.id) showJustMade(made, to);
             if (how?.kind === 'repeat') {
-              if (how.ruleId) {
-                noteNewTask(`Repeating task canceled: ${clipToSentence(how.title ?? '', TOAST_TITLE)}`, 'cancel that repeating task', sent, async () => {
+              if (!how.ruleId) spot.drop();
+              else {
+                noteNewTask(spot, `Repeating task canceled:${clipToSentence(how.title ?? '', TOAST_TITLE)}`, 'cancel that repeating task', sent, async () => {
                   await api.endRepeat({ product: slug, id: how.ruleId! });
                   setRepeats(await api.repeats());
                 });
@@ -8806,12 +8848,13 @@ export default function App() {
               await refresh();
               return;
             }
-            if (made?.id) {
+            if (!made?.id) spot.drop();
+            else {
               // A thread an agent has already answered is left alone, and then
               // the Z is refused rather than claiming a withdrawal it did not
               // make (tests/taking-back-a-task-the-agent-already-answered).
               const one = { product: made.product, id: made.id };
-              noteNewTask(`Withdrawn: ${clipToSentence(made.title, TOAST_TITLE)}`, 'take back the task you just made', sent, async () => {
+              noteNewTask(spot, `Withdrawn:${clipToSentence(made.title, TOAST_TITLE)}`, 'take back the task you just made', sent, async () => {
                 const rows = (await api.snapshot())?.items ?? [];
                 const row = rows.find((i) => i.id === one.id && i.product === one.product);
                 if (answeredAlready(row)) return { refused: TOO_LATE_TO_WITHDRAW, open: row };
