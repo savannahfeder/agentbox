@@ -23,8 +23,6 @@ const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
 const settingsCss = read('renderer/src/components/settings.css');
 const settings = read('renderer/src/components/Settings.tsx');
 const sidebarCss = read('renderer/src/workspace-navigation.css');
-const connections = read('renderer/src/connections/ConnectionsPlace.tsx');
-const connectionsCss = read('renderer/src/connections/connections.css');
 const files = read('renderer/src/files/FilesPlace.tsx');
 const feedbackCss = read('renderer/src/components/feedback-card.css');
 const rule = (css: string, selector: string) => {
@@ -63,28 +61,6 @@ describe('Settings', () => {
     expect(box).toContain('border: 0');
     expect(box).toContain('background: none');
     expect(settingsCss).not.toContain('.set-search::after');
-  });
-});
-
-describe('Connections', () => {
-  it('makes Add by address a header button with a plus, like New thread', () => {
-    const add = connections.slice(connections.indexOf('cn-add-open'), connections.indexOf('Add by address</button>'));
-    expect(connections).toContain('className="th-new cn-add-open"');
-    expect(add).toContain('<PlusGlyph />');
-  });
-
-  it("gives the search beside it the same 32px, from Files' box it wears", () => {
-    expect(connections).toContain('className="fp-find cn-find"');
-    expect(rule(read('renderer/src/files/files-place.css'), '.fp-find')).toContain('height: 32px');
-    expect(rule(connectionsCss, '.cn-head .cn-find')).not.toContain('height');
-  });
-
-  it('shows a tool nobody can connect yet on one dimmed line, the reason in its tooltip', () => {
-    const tile = connections.slice(connections.indexOf('export function Tile('), connections.indexOf('const Section'));
-    expect(tile).toContain("cn-tile-off");
-    expect(tile).toMatch(/title=\{waits \?/);
-    expect(tile).toContain('{!waits && <State');
-    expect(rule(connectionsCss, '.cn-tile-off')).toMatch(/opacity: \.5/);
   });
 });
 

@@ -54,7 +54,7 @@ describe('the pages that keep the keyboard let the toast’s O through', () => {
     expect(handler.indexOf('const toastsO =')).toBeLessThan(handler.indexOf('if (teammatesShown &&'));
   });
 
-  for (const page of ['teammatesShown', 'connectionsShown', 'filesShown']) {
+  for (const page of ['teammatesShown', 'filesShown']) {
     it(`${page} steps aside for it, and the O is answered below`, () => {
       const guard = `if (${page} && e.key !== 'n' && e.key !== 'N' && !toastsO) {`;
       expect(handler).toContain(guard);

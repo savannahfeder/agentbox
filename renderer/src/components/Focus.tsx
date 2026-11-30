@@ -38,8 +38,6 @@ import {
 import { createPortal } from 'react-dom';
 import type { Options as MarkdownOptions } from 'react-markdown';
 import { MessageMarkdown } from './MessageMarkdown';
-import { ConnectionLink } from '../connections/ConnectionsPlace';
-import { connectionLinkOf } from '../connections/connections-shown';
 import remarkGfm from 'remark-gfm';
 import type { AgentMode, AgentTurn, AnswerMode, CodexModeId, FileMarkLink, PermissionMode, RunningSession, WorkItem } from '../types';
 import type { ReplyPick } from '../reply-pick';
@@ -1520,8 +1518,6 @@ export function Focus({ artifactView, previewSample, onOpenArtifact, artifactSlo
         // its address is for the app, which draws the answer under the message
         // (w-7b9cb8636a, ../team/agent-mentions.ts).
         if (href?.startsWith(AGENT_SCHEME)) return <span className="chat-at">{children}</span>;
-        const connection = connectionLinkOf(href);
-        if (connection) return <ConnectionLink id={connection.id}>{children}</ConnectionLink>;
         // A FOLDER, written on its own line, shows its pictures (FolderPreview).
         if (href && /\/$/.test(href) && !/^(https?|data|file|mailto):/i.test(href)) {
           return <FolderPreview key={href} product={product} folder={href} onOpen={openHref} quiet={drawsPictures} thread={item.id} />;

@@ -8,8 +8,6 @@
 // mark, and voice notes and files. The box is the direct chat's too.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { MessageMarkdown } from '../../components/MessageMarkdown';
-import { ConnectionLink } from '../../connections/ConnectionsPlace';
-import { connectionLinkOf, keepConnectionLinks } from '../../connections/connections-shown';
 import remarkGfm from 'remark-gfm';
 import type { Room, RoomMessage } from '../../types';
 import { voiceName } from '../../../../shared/agent-voice.mts';
@@ -399,8 +397,6 @@ function RoomMarkdown({ text, names, loadFile, findFile, opensBig, roomId, mine,
       a: ({ href, children }: { href?: string; children?: ReactNode }) => {
         if (href === '#mention') return <b className="rm-at">{children}</b>;
         if (href === '#mention-me') return <b className="rm-at me">{children}</b>;
-        const connection = connectionLinkOf(href);
-        if (connection) return <ConnectionLink id={connection.id}>{children}</ConnectionLink>;
         const name = href ? attachedName(href) : null;
         const note = name ? voiceNoteOf(name) : null;
         if (name && note) return <VoiceNote id={`room:${roomId}:${name}`} ms={note.ms} mine={mine} load={() => fetchFile(name)} />;
@@ -415,7 +411,7 @@ function RoomMarkdown({ text, names, loadFile, findFile, opensBig, roomId, mine,
       },
     };
   }, [roomId, mine]);
-  return <MessageMarkdown remarkPlugins={MARKDOWN_PLUGINS} components={components} urlTransform={keepConnectionLinks}>{mentionMarkdown(text, names, me)}</MessageMarkdown>;
+  return <MessageMarkdown remarkPlugins={MARKDOWN_PLUGINS} components={components}>{mentionMarkdown(text, names, me)}</MessageMarkdown>;
 }
 
 // Keeps the newest message in view while you are at the bottom, and leaves

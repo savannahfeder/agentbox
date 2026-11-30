@@ -10,8 +10,8 @@ import fs from 'node:fs';
 const app = fs.readFileSync(new URL('../renderer/src/App.tsx', import.meta.url), 'utf8');
 const gate = app.slice(app.lastIndexOf('{', app.indexOf('<TickedBar ')), app.indexOf('<TickedBar '));
 
-it('is not drawn over Settings, Files or Connections', () => {
-  for (const page of ['!settingsOpen', '!filesShown', '!connectionsShown']) expect(gate).toContain(page);
+it('is not drawn over Settings or Files', () => {
+  for (const page of ['!settingsOpen', '!filesShown']) expect(gate).toContain(page);
 });
 
 it('is still drawn on the list with something ticked', () => {

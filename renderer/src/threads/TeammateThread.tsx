@@ -6,8 +6,6 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageMarkdown } from '../components/MessageMarkdown';
-import { ConnectionLink } from '../connections/ConnectionsPlace';
-import { connectionLinkOf } from '../connections/connections-shown';
 import remarkGfm from 'remark-gfm';
 import { api } from '../api';
 import { filesInLines, lineAsThread, marksOf, opensBigInAGroup, otherFilesInLines, shownName, threadFiles } from '../../../shared/artifact-marks.mts';
@@ -219,8 +217,6 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
     const roots = dir ? [dir] : [];
     const components = {
       a: ({ href, title, children }: { href?: string; title?: string; children?: ReactNode }) => {
-        const connection = connectionLinkOf(href);
-        if (connection) return <ConnectionLink id={connection.id}>{children}</ConnectionLink>;
         if (!href || !COPY.test(href)) return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
         const label = typeof children === 'string' ? children : Array.isArray(children) ? children.join('') : undefined;
         if (title === JUST_ITS_NAME) return <ArtifactLink kind={mentionKind(href)} product={product} src={href} onOpen={() => open(href)}>{children}</ArtifactLink>;

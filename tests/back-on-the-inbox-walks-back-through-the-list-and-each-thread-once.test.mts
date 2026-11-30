@@ -268,9 +268,9 @@ describe('what the app hands the arrows', () => {
     expect(field('card')).toContain('openCard && onTeammateThread && !roomsUi.roomName');
   });
 
-  it('counts the list in any tab, and not Home, Files, Connections, Settings, the Team page, a group or a teammate', () => {
+  it('counts the list in any tab, and not Home, Files, Settings, the Team page, a group or a teammate', () => {
     const shown = field('list');
-    for (const page of ['focused', 'settingsOpen', 'teamShown', 'homeHere', 'filesShown', 'connectionsShown', 'roomShown', 'teammatesShown', 'chatsPlaceShown']) {
+    for (const page of ['focused', 'settingsOpen', 'teamShown', 'homeHere', 'filesShown', 'roomShown', 'teammatesShown', 'chatsPlaceShown']) {
       expect(shown).toContain(`!${page}`);
     }
     expect(shown).toMatch(/\? view : null,$/);

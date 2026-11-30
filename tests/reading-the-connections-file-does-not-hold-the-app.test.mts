@@ -94,7 +94,7 @@ describe('reading the connections file does not hold the app', () => {
 
   it('the app\'s keychain cipher offers the async decrypt from Electron', () => {
     const main = fs.readFileSync(path.join(root, 'main', 'main.mts'), 'utf8');
-    const block = main.slice(main.indexOf('const connectionsKeychain'), main.indexOf('} : null;', main.indexOf('const connectionsKeychain')));
+    const block = main.slice(main.indexOf('const gitHubKeychain'), main.indexOf('} : null;', main.indexOf('const gitHubKeychain')));
     expect(block).toMatch(/decryptAsync: async \(buf: Buffer\) =>/);
     expect(block).toMatch(/safeStorage\.isAsyncEncryptionAvailable\(\)/);
     expect(block).toMatch(/safeStorage\.decryptStringAsync\(buf\)\)\.result/);

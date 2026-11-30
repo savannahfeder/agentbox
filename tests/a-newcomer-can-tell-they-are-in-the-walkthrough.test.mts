@@ -225,7 +225,7 @@ describe('the way back after a reload', () => {
 describe('the way back', () => {
   const app = read('renderer/src/App.tsx');
   it('is offered from the pages the walkthrough has no tip on', () => {
-    expect(app).toMatch(/const walkElsewhere = settingsOpen \|\| teamShown \|\| filesShown \|\| connectionsShown \|\| teammatesShown \|\| roomShown \|\| chatsPlaceShown \|\| search !== null;/);
+    expect(app).toMatch(/const walkElsewhere = settingsOpen \|\| teamShown \|\| filesShown \|\| teammatesShown \|\| roomShown \|\| chatsPlaceShown \|\| search !== null;/);
     expect(app).toMatch(/const walkAway = awayFromWalk\(tour, \{ elsewhere: walkElsewhere, home: homeOpen && !focused && !walkElsewhere, thread: !!focused, practiceThread: !!focused && focused\.id === tourPractice\?\.item \}\);/);
     expect(app).toMatch(/<TourFrame done=\{tour!\.done\} now=\{tourNow\} finished=\{finishing\} away=\{walkAway\} onBack=\{backToWalk\} /);
   });

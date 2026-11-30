@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 
 const FILES = [
   'styles.css', 'threads/pages.css', 'workspace-navigation.css', 'one-thing-at-a-time.css',
-  'threads/thread-composer.css', 'components/settings.css', 'files/files-place.css', 'connections/connections.css',
+  'threads/thread-composer.css', 'components/settings.css', 'files/files-place.css',
 ];
 const COLOUR = new Set(['color', 'background', 'background-color', 'border-color', 'text-decoration-color', 'outline-color', 'box-shadow', 'all']);
 // Marks that fade out by themselves after the fact, not a control's answer to the pointer.
