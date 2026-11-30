@@ -235,7 +235,7 @@ describe('the reply box and the app', () => {
 
   // A reply for later started nothing, so its Z has nothing of its own to stop.
   it('Z on a reply set for later leaves an agent already working on the thread running', () => {
-    const undo = answerWith.slice(answerWith.indexOf('pushUndo({'));
+    const undo = answerWith.slice(answerWith.indexOf("return { label: 'Reply withdrawn"));
     expect(undo).toMatch(/if \(!runStays\) await window\.zero\?\.stopSession\?\./);
     expect(undo).toMatch(/\.\.\.\(runStays \? \{ answer: '\(withdrawn\)' \} : withdrawReply\(item\.status\)\)/);
   });
@@ -247,7 +247,7 @@ describe('the reply box and the app', () => {
   });
 
   it('Z on a reply for now still stops the agent it started', () => {
-    const undo = answerWith.slice(answerWith.indexOf('pushUndo({'));
+    const undo = answerWith.slice(answerWith.indexOf("return { label: 'Reply withdrawn"));
     expect(undo).toMatch(/stopSession\?\.\(\{ product: item\.product, id: item\.id, withdraw: true \}\)/);
   });
 });

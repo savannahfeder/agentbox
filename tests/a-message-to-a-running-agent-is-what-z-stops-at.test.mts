@@ -80,18 +80,18 @@ describe('the three seconds in which it is still hers', () => {
 });
 
 describe('after the window, when Z cannot reach it', () => {
-  // 2026-09-25: the push goes through `pushUndo`, which is what stamps the
-  // entry with the moment it was made so Z cannot reach it a minute later
-  // (renderer/src/undo-window.ts, w-da37b95d1a). It is the same entry object,
-  // which is why the failure path can still take it back off by identity.
+  // The place is held at the press and filled with the entry at the hand-over
+  // (renderer/src/undo-pile.ts). It is the same entry object, which is why the
+  // failure path can still take it back off by identity.
   it('leaves an entry, so Z cannot reach the row she was on before', () => {
-    expect(liveBranch()).toMatch(/pushUndo\(alreadyGone\)/);
+    expect(liveBranch()).toMatch(/const spot = undoPlaces\.hold\(\);/);
+    expect(liveBranch()).toMatch(/spot\.fill\(alreadyGone\)/);
   });
 
-  it('pushes it at the hand-over, which is the moment it becomes true', () => {
+  it('fills it at the hand-over, which is the moment it becomes true', () => {
     const branch = liveBranch();
     const handOver = branch.indexOf('const handOver = async () => {');
-    const push = branch.indexOf('pushUndo(alreadyGone)');
+    const push = branch.indexOf('spot.fill(alreadyGone)');
     const send = branch.indexOf('await deliverReply({');
     expect(handOver).toBeGreaterThan(-1);
     expect(push).toBeGreaterThan(handOver);
@@ -125,7 +125,7 @@ describe('after the window, when Z cannot reach it', () => {
   it('takes the entry off again when the hand-over failed, because then nothing was sent', () => {
     const branch = liveBranch();
     const failed = branch.slice(branch.indexOf('failed: (error: unknown) => {'));
-    expect(failed).toMatch(/setUndoStack\(\(u\) => u\.filter\(\(e\) => e !== alreadyGone\)\)/);
+    expect(failed).toMatch(/undoPlaces\.remove\(alreadyGone\)/);
     // The words go back through `putBack`, shared with the other reply path.
     expect(failed).toMatch(/putBack\(error\)/);
     expect(app.slice(app.indexOf('    const putBack = (error: unknown) => {')).slice(0, 300)).toMatch(/restoreFailedDraft\(/);

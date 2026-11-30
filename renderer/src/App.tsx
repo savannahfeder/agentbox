@@ -4635,7 +4635,7 @@ export default function App() {
       await deferCommit(item, async () => {
         await api.answer({ product: item.product, id: item.id, putAway: true });
         return { label: `Back in Needs you: ${title}`, undoes: `put “${title}” back in Needs you`, brings: item, run: async () => { await api.answer({ product: item.product, id: item.id, putAway: false }); } };
-      },`Cleared from your Needs you: ${title}`, undefined, stay);
+      }, `Cleared from your Needs you: ${title}`, undefined, stay);
       return;
     }
     if (closeTask && item.status === 'done') return;
@@ -5546,7 +5546,7 @@ export default function App() {
         refresh();
       } };
     });
-  },[showToast, refresh, inboxCandidates, writeMoment, leaveResolved, undoPlaces]);
+  }, [showToast, refresh, inboxCandidates, writeMoment, leaveResolved, undoPlaces]);
 
   // A reply set for later, sent now from under the thread: the time comes off
   // and the reply runs, and she stays where she is.
@@ -8751,7 +8751,6 @@ export default function App() {
           // toast says where the thread is going, and the tab moves to where
           // it will land, so the row arrives in front of her.
           onSending={(how) => {
-            composeSpots.current.push(undoPlaces.hold());
             // The tutorial's first send, which may be a repeating suggestion whose first run starts now.
             const first = firstTask(tour);
             // Sending the first task is finishing the first run; leaving without one is not.
@@ -8760,6 +8759,7 @@ export default function App() {
             setComposeInitial(null);
             setPickProject(null);
             sentAt.current = Date.now();
+            composeSpots.current.push(undoPlaces.hold());
             const later = (how.runAt != null && how.runAt > Date.now()) || how.start === 'later';
             const to = how.kind === 'message'
               ? firstNames(how.toMany ?? [how.to ?? ''])
@@ -8787,10 +8787,10 @@ export default function App() {
           // unless something else has been opened since; then the toast says
           // where the words are.
           onFailed={(said, back) => {
-            composeSpots.current.shift()?.drop();
             doneSending();
             sentAt.current = 0;
             oWaits.current = null;
+            composeSpots.current.shift()?.drop();
             setJustSent(false);
             if (modalNow.current) { showToast(`${said} Your words are in the new thread card.`); return; }
             setComposeInitial(back.to || back.handFrom ? back : null);
@@ -8804,8 +8804,8 @@ export default function App() {
             showToast(`Sent to the agent on ${rowTitle(row)}`, { product: row.product, id: row.id });
           }}
           onSent={async (made, how) => {
-            const spot = composeSpots.current.shift() ?? undoPlaces.hold();
             doneSending();
+            const spot = composeSpots.current.shift() ?? undoPlaces.hold();
             const sent = how?.draft ?? readComposeDraft();
             // The walkthrough's practice thread: no toast and no undo.
             // It goes to In progress like any thread, and is opened from the inbox.
@@ -8834,7 +8834,7 @@ export default function App() {
             if (how?.kind === 'repeat') {
               if (!how.ruleId) spot.drop();
               else {
-                noteNewTask(spot, `Repeating task canceled:${clipToSentence(how.title ?? '', TOAST_TITLE)}`, 'cancel that repeating task', sent, async () => {
+                noteNewTask(spot, `Repeating task canceled: ${clipToSentence(how.title ?? '', TOAST_TITLE)}`, 'cancel that repeating task', sent, async () => {
                   await api.endRepeat({ product: slug, id: how.ruleId! });
                   setRepeats(await api.repeats());
                 });
@@ -8854,7 +8854,7 @@ export default function App() {
               // the Z is refused rather than claiming a withdrawal it did not
               // make (tests/taking-back-a-task-the-agent-already-answered).
               const one = { product: made.product, id: made.id };
-              noteNewTask(spot, `Withdrawn:${clipToSentence(made.title, TOAST_TITLE)}`, 'take back the task you just made', sent, async () => {
+              noteNewTask(spot, `Withdrawn: ${clipToSentence(made.title, TOAST_TITLE)}`, 'take back the task you just made', sent, async () => {
                 const rows = (await api.snapshot())?.items ?? [];
                 const row = rows.find((i) => i.id === one.id && i.product === one.product);
                 if (answeredAlready(row)) return { refused: TOO_LATE_TO_WITHDRAW, open: row };
