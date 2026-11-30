@@ -158,10 +158,16 @@ Answer with your reasoning, then end with exactly one JSON block:
 p_reject is the probability that this issue, by itself, gets the first submission rejected. List each issue at 0.02 or more. p_first_acceptance is your overall probability that the first submission is accepted. Be calibrated, not reassuring: a risk you cannot rule out from the source (such as whether the demo account really answers) still carries its odds.`;
 }
 
-function copyOfTheApp() {
+export const REVIEWED_PATHS = ['mobile', 'shared', 'renderer/src', 'phone-legal', 'CLAUDE.md'];
+// The phone plans live in the private folder, where it is checked out.
+const PHONE_PLANS = path.join('.claude', 'skills', 'docs', 'mobile');
+
+export function copyOfTheApp() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-review-board-'));
-  const tar = execFileSync('git', ['archive', 'HEAD', 'mobile', 'shared', 'renderer/src', 'phone-legal', 'docs/mobile', 'CLAUDE.md'], { cwd: root, maxBuffer: 1 << 30 });
+  const tar = execFileSync('git', ['archive', 'HEAD', ...REVIEWED_PATHS], { cwd: root, maxBuffer: 1 << 30 });
   execFileSync('tar', ['-x', '-C', dir], { input: tar });
+  const plans = path.join(root, PHONE_PLANS);
+  if (fs.existsSync(plans)) fs.cpSync(plans, path.join(dir, 'docs', 'mobile'), { recursive: true });
   return dir;
 }
 
