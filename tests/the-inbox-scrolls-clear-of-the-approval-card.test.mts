@@ -13,7 +13,13 @@ const app = read('renderer/src/App.tsx');
 const room = read('renderer/src/room-for-the-card.ts');
 
 describe('the inbox while an approval is waiting', () => {
-  const rule = css.match(/\n\.app\.asking \.body:not\(\.tm-body\) > \.list-pane:not\([^)]*\)::after,\n\.app\.asking \.team-page::after \{[^}]*\}/)?.[0] ?? '';
+  const rule = css.match(/\n\.app\.asking \.card-room,\n\.app\.asking \.team-page::after \{[^}]*\}/)?.[0] ?? '';
+
+  it('gives the room only to the inbox list, which asks for it', () => {
+    expect(rule).not.toBe('');
+    expect(css).toMatch(/\n\.card-room \{ display: none; \}/);
+    expect(app).toMatch(/\/>\}\n\s*<div className="card-room" \/>/);
+  });
 
   it('adds scrollable room after the inbox without resizing its content', () => {
     expect(rule).toMatch(/content:\s*''/);
