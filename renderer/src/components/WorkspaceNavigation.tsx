@@ -57,7 +57,7 @@ function SectionHead({ id, label, folds, onFold }: { id: string; label: string; 
  *  deselected tab that is --text-faint at 400, exactly the word Inbox beside it;
  *  on the active one it is --text at 500. There is one rule rather than two.
  */
-export function WorkspaceNavigation({ view, collapsed, onView, onSearch: _onSearch, onCompose, recent = [], keptOpen = false, onKeepOpen, inboxCount = 0, scheduledCount: _scheduledCount = 0, usage, onSettings, onInstructions, page: pageIn, hasTeam = false, onTeam, teamPage = false, team = null, onInvite, statuses = true, onAccount, onSignIn, onFeedback, onSignOut, update = null, onUpdate, move = null, onMove, invisible = null, inboxLabel = 'Inbox', onPalette, rail = false, onHover, groups = null, onGroupsPage = false, onTeammatesPage = false, onFiles, filesPage = false, onConnections, connectionsPage = false, onTasks, tasksPage = false, onHome, homePage = false }: {
+export function WorkspaceNavigation({ view, collapsed, onView, onSearch: _onSearch, onCompose, recent = [], keptOpen = false, onKeepOpen, inboxCount = 0, scheduledCount: _scheduledCount = 0, usage, onSettings, onInstructions, page: pageIn, hasTeam = false, onTeam, teamPage = false, team = null, onInvite, statuses = true, onAccount, onSignIn, onFeedback, onSignOut, update = null, onUpdate, move = null, onMove, invisible = null, inboxLabel = 'Inbox', onPalette, rail = false, onHover, groups = null, onGroupsPage = false, onTeammatesPage = false, onFiles, filesPage = false, onTasks, tasksPage = false, onHome, homePage = false }: {
   /** Whether the sidebar stays open with the pointer away, and the press that flips it. */
   keptOpen?: boolean; onKeepOpen?: () => void;
   /** The threads you last had open, newest first. Drawn on a desktop, and not while the sidebar is closed. */
@@ -66,7 +66,6 @@ export function WorkspaceNavigation({ view, collapsed, onView, onSearch: _onSear
   onTeammatesPage?: boolean;
   /** The Files place, and whether it is the page. */
   onFiles?: () => void; filesPage?: boolean;
-  onConnections?: () => void; connectionsPage?: boolean;
   /** Every task on the team, as its own page (the layout whose tabs are only states). */
   onTasks?: () => void; tasksPage?: boolean;
   /** The first row's name: Threads, or Inbox while its page holds groups too. */
@@ -135,7 +134,7 @@ export function WorkspaceNavigation({ view, collapsed, onView, onSearch: _onSear
   // ONE PAGE OF YOUR THREADS (approved 2026-10-01). In progress, Scheduled and
   // Closed are tabs on the Inbox now, not places in the sidebar, so the Inbox
   // tab is lit on every one of them.
-  const inboxLit = !homePage && !page && !onGroupsPage && !onTeammatesPage && !filesPage && !connectionsPage && !tasksPage && (['inbox', 'progress', 'snoozed', 'done'] as string[]).includes(view);
+  const inboxLit = !homePage && !page && !onGroupsPage && !onTeammatesPage && !filesPage && !tasksPage && (['inbox', 'progress', 'snoozed', 'done'] as string[]).includes(view);
   // A pointer passing over on its way somewhere else does not open it.
   const hoverAt = useRef<ReturnType<typeof setTimeout> | null>(null);
   const leaveAt = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -238,16 +237,12 @@ export function WorkspaceNavigation({ view, collapsed, onView, onSearch: _onSear
           faces at the end of the Inbox's tab bar pick whose threads are on
           it. `onTeam` is still the sign-in link at the foot. */}
     </nav>
-    {rail && (groups || onConnections || onFiles || onTasks) && <SectionHead id="workspace" label="Workspace" folds={folds} onFold={fold} />}
+    {rail && (groups || onFiles || onTasks) && <SectionHead id="workspace" label="Workspace" folds={folds} onFold={fold} />}
     {workspaceOpen && groups}
-    {workspaceOpen && (onConnections || onFiles || onTasks) && <nav className="workspace-tabs workspace-places" aria-label="Places">
+    {workspaceOpen && (onFiles || onTasks) && <nav className="workspace-tabs workspace-places" aria-label="Places">
       {onTasks && <button data-tab="team" className={`workspace-tab${tasksPage ? ' active' : ''}`} aria-label="Team" aria-current={tasksPage ? 'page' : undefined} title={collapsed ? 'Team' : undefined} {...actsOnPress(onTasks)}>
         <SidebarGlyph name="team" />
         <span>Team</span>
-      </button>}
-      {onConnections && <button data-tab="connections" className={`workspace-tab${connectionsPage ? ' active' : ''}`} aria-label="Connections" aria-current={connectionsPage ? 'page' : undefined} title={collapsed ? 'Connections' : undefined} {...actsOnPress(onConnections)}>
-        <SidebarGlyph name="connections" />
-        <span>Connections</span>
       </button>}
       {onFiles && <button data-tab="files" className={`workspace-tab${filesPage ? ' active' : ''}`} aria-label="Files" aria-current={filesPage ? 'page' : undefined} title={collapsed ? 'Files' : undefined} {...actsOnPress(onFiles)}>
         <SidebarGlyph name="files" />

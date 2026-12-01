@@ -26,20 +26,21 @@ describe('the look you pick', () => {
     expect(PHONE_LOOKS.map((l) => l.name)).toEqual(LOOKS.map((l) => l.name));
   });
 
-  it('is Dark when nothing was picked, or the store holds something it does not know', () => {
-    expect(lookOf(null)).toBe('dark');
-    expect(lookOf(undefined)).toBe('dark');
-    expect(lookOf('ember-grid')).toBe('dark');
-    expect(lookOf('Light')).toBe('dark');
-    expect(lookOf('light')).toBe('light');
+  // Light since 2026-11-22 (tests/the-phone-app-opens-in-light-until-you-pick-a-look).
+  it('is Light when nothing was picked, or the store holds something it does not know', () => {
+    expect(lookOf(null)).toBe('light');
+    expect(lookOf(undefined)).toBe('light');
+    expect(lookOf('ember-grid')).toBe('light');
+    expect(lookOf('Light')).toBe('light');
+    expect(lookOf('dark')).toBe('dark');
     expect(lookOf('match')).toBe('match');
   });
 
   it('follows the phone only when Match system is the pick', () => {
     expect(wornOf('match', 'light')).toBe('light');
     expect(wornOf('match', 'dark')).toBe('dark');
-    // A phone that has no answer is dark, like the desktop with no media engine.
-    expect(wornOf('match', null)).toBe('dark');
+    // A phone that has no answer wears what nothing picked wears.
+    expect(wornOf('match', null)).toBe('light');
     expect(wornOf('dark', 'light')).toBe('dark');
     expect(wornOf('light', 'dark')).toBe('light');
   });
@@ -55,11 +56,10 @@ describe('the two palettes', () => {
     expect(Object.keys(LIGHT).sort()).toEqual(Object.keys(DARK).sort());
   });
 
-  it('take the desktop\'s light tokens (renderer/src/styles.css :root)', () => {
-    expect(LIGHT.bg).toBe('#f8f8fa');
-    expect(LIGHT.text).toBe('#12182a');
-    expect(LIGHT.dim).toBe('#4a5266');
-    expect(LIGHT.faint).toBe('#6e7590');
+  // The colours are the phone's own since 2026-11-22 (the-phone-app-has-a-look-of-its-own).
+  it('name the same colours in both, with the one accent', () => {
+    expect(Object.keys(LIGHT)).toEqual(Object.keys(DARK));
+    expect(LIGHT.bg).not.toBe(DARK.bg);
     expect(LIGHT.accent).toBe(DARK.accent);
   });
 
@@ -131,7 +131,7 @@ describe('the computer\'s switches the phone was missing', () => {
   it('are drawn on the pages the desktop keeps them on', () => {
     const pages = read('src/ui/SettingsPages.tsx');
     expect(pages).toMatch(/label="Use AI teammates"[^\n]*k="alphaTeammates"/);
-    expect(pages).toMatch(/label="Multiplayer"[^\n]*k="alphaMultiplayer"/);
+    expect(pages).not.toMatch(/k="alphaMultiplayer"/);
     expect(pages).toMatch(/label="Bring in new chats"[^\n]*k="importNew"/);
   });
 });

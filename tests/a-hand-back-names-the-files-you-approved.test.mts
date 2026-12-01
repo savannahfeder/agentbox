@@ -53,7 +53,7 @@ describe('the stored words', () => {
 describe('reading the stored words back', () => {
   it('finds the verdict, the question, the files and what they said', () => {
     const text = handedBackWords({ kind: 'review', name: 'Theo', verdict: 'changes', words: 'Rename the column.\n\nThen ship.', asked: { by: 'Sam', note: 'Is it safe?\n\nBe honest.' }, approved: ['index.sql'] });
-    expect(readHandBack(text)).toEqual({ name: 'Theo', kind: 'review', verdict: 'changes', asked: { by: 'Sam', note: 'Is it safe?\n\nBe honest.' }, approved: ['index.sql'], words: 'Rename the column.\n\nThen ship.' });
+    expect(readHandBack(text)).toEqual({ name: 'Theo', kind: 'review', verdict: 'changes', asked: { by: 'Sam', note: 'Is it safe?\n\nBe honest.' }, askedAll: [{ by: 'Sam', note: 'Is it safe?\n\nBe honest.' }], approved: ['index.sql'], words: 'Rename the column.\n\nThen ship.' });
   });
   it('as the owner\'s copy shares it, with the files it names carried as pictures, are not words of the helper', () => {
     const shared = `${handedBackWords({ kind: 'review', name: 'Dana', verdict: 'yes', words: '', approved: ['desk.png', 'phone.png'] })}\n\n![desk.png](attachments/ab12-desk.png)\n![phone.png](attachments/cd34-phone.png)`;
@@ -64,7 +64,7 @@ describe('reading the stored words back', () => {
     expect(readHandBack(own)?.words).toBe('Like this:\n\n![sketch.png](attachments/ef56-sketch.png)');
   });
   it('reads a hand-back written before files were named', () => {
-    expect(readHandBack('Dana handed this back.\n\nTightened the copy.')).toEqual({ name: 'Dana', kind: 'help', verdict: 'done', asked: null, approved: [], words: 'Tightened the copy.' });
+    expect(readHandBack('Dana handed this back.\n\nTightened the copy.')).toEqual({ name: 'Dana', kind: 'help', verdict: 'done', asked: null, askedAll: [], approved: [], words: 'Tightened the copy.' });
   });
   it('leaves words that are not a hand-back alone', () => {
     expect(readHandBack('Looks good to me.')).toBeNull();

@@ -6,8 +6,6 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageMarkdown } from '../components/MessageMarkdown';
-import { ConnectionLink } from '../connections/ConnectionsPlace';
-import { connectionLinkOf } from '../connections/connections-shown';
 import remarkGfm from 'remark-gfm';
 import { api } from '../api';
 import { filesInLines, lineAsThread, marksOf, opensBigInAGroup, otherFilesInLines, shownName, threadFiles } from '../../../shared/artifact-marks.mts';
@@ -32,7 +30,7 @@ import { HandOffWhat } from '../team/HandOff';
 import { doneSteps } from '../../../shared/thread-cards.mts';
 import { MessagePerson, TeammateStanding, TeammateSummary, ThreadCrumb } from './Summary';
 import { ThreadMenu } from './ThreadMenu';
-import { aroundTheAnswer, handBackAsSent, notesWithYourReply, stillOnItsWay, askEndedWords, earlierWords, endWasInView, filesOnThread, notSharedWords, notesOnFile, shownOnTheirThread } from './teammate-thread';
+import { aroundTheAnswer, withoutTitleEcho, handBackAsSent, notesWithYourReply, stillOnItsWay, askEndedWords, earlierWords, endWasInView, filesOnThread, notSharedWords, notesOnFile, shownOnTheirThread } from './teammate-thread';
 import { HAND_BACK_EVENT, type AskVerdict } from '../thread-commands';
 import { canContinue } from './continue-thread';
 import { commentsToHand, type HandedComment } from './comments-to-hand';
@@ -41,10 +39,16 @@ import { agoWords } from './summary-rules';
 import { applyDockHeight } from '../dock-height';
 import { foldedReply } from '../folded-reply';
 import { keyInTheReplyBox, sendKeyFor } from '../reply-keys';
+import { goesBackTo, sendToWords, tagWords, wordsBeyondTags, type Taggable } from '../team/reply-tags';
+import { AskAsMessage } from '../team/TagsSent';
+import { ItemsContext } from '../items-context';
+import { asksOnMe } from '../../../shared/thread-asks.mts';
+import { useReplyTags } from '../team/ReplyTags';
 import { SendGlyph } from '../components/reply-glyphs';
 import { QueueAnswer } from '../components/OneThingAtATime';
 import { OptionsOffer } from '../components/OptionsOffer';
 import { parseOptions, stripOptionsSection } from '../format';
+import { KEYS_SCROLLED } from '../thread-bottom';
 
 const PICTURE = /\.(png|jpe?g|gif|webp|svg)$/i;
 const COPY = /^attachments\//;
@@ -75,10 +79,12 @@ export function TeammateCorner({ person, followed, onFollow, onContinue, onMessa
  * which shows your unsent words and opens on R or a click, and the card it
  * opens into, which grows as you write and says who gets it beside Send.
  */
-export function CommentBox({ owner, helping, notes = 0, draft, setDraft, sending, onSend, open, onOpen, onFold }: {
+export function CommentBox({ owner, helping, replyTo = null, notes = 0, draft, setDraft, sending, onSend, open, onOpen, onFold }: {
   owner: string;
   /** You were asked to help: the words go to the owner's agent. */
   helping: boolean;
+  /** Who tagged you here: words that tag them back go to them instead. */
+  replyTo?: Taggable | null;
   /** Notes on their files that go with this reply, which can then be sent with no words. */
   notes?: number;
   draft: string; setDraft: (text: string) => void;
@@ -93,7 +99,10 @@ export function CommentBox({ owner, helping, notes = 0, draft, setDraft, sending
     if (open && drawn.current) field.current?.focus();
     drawn.current = true;
   }, [open]);
-  const box = helping ? `Write to ${owner}'s agent` : `Reply to ${owner}`;
+  const tags = useReplyTags({ on: !!replyTo, text: draft, setText: setDraft, input: field, people: replyTo ? [replyTo] : [] });
+  const back = goesBackTo(draft, replyTo);
+  const bare = back && !!replyTo && !wordsBeyondTags(draft, [replyTo]);
+  const box = helping && !back ? `Write to ${owner}'s agent` : `Reply to ${owner}`;
   if (!open) {
     const said = foldedReply(draft);
     return (
@@ -107,20 +116,25 @@ export function CommentBox({ owner, helping, notes = 0, draft, setDraft, sending
   }
   return (
     <form className="dock-card tp-compose tp-dock-form" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
+      {tags.menu}
+      {tags.chips}
       <textarea ref={field} className="dock-input" value={draft} placeholder={box} aria-label={box}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => { setDraft(e.target.value); tags.track(e.target); }}
+        onSelect={(e) => tags.track(e.currentTarget)}
+        onScroll={(e) => tags.track(e.currentTarget)}
         onKeyDown={(e) => {
+          if (tags.keyDown(e)) return;
           const pressed = keyInTheReplyBox({ toPeople: true, key: e.key, shift: e.shiftKey, meta: e.metaKey, ctrl: e.ctrlKey, composing: e.nativeEvent.isComposing });
           if (pressed === 'send') { e.preventDefault(); onSend(); return; }
           // As in the reply box: Escape folds an empty box and only leaves one with words in it.
           if (e.key === 'Escape') { e.stopPropagation(); if (draft.trim()) field.current?.blur(); else onFold(); }
         }} />
       <div className="compose-sentence dock-bar">
-        <span className="compose-clauses"><span className="dim">{helping ? `Goes to ${owner}'s agent.`
-          : notes ? `Goes to ${owner} with your ${notes === 1 ? 'note' : `${notes} notes`}.` : `Goes to ${owner}.`}</span></span>
-        <span className="dock-send-pair solo">
-          <button type="submit" className="dock-send" disabled={(!draft.trim() && !notes) || sending} title={`Send · ${sendKeyFor(true)}`}>
-            {sending ? 'Sending…' : <>Send <kbd>{sendKeyFor(true)}</kbd></>}<SendGlyph />
+        {!back && <span className="compose-clauses"><span className="dim">{helping ? `Goes to ${owner}'s agent.`
+          : notes ? `Goes to ${owner} with your ${notes === 1 ? 'note' : `${notes} notes`}.` : `Goes to ${owner}.`}</span></span>}
+        <span className="dock-send-pair solo" data-tagging={back || undefined}>
+          <button type="submit" className="dock-send" disabled={(!draft.trim() && !notes) || bare || sending} title={`Send · ${sendKeyFor(true)}`}>
+            {sending ? 'Sending…' : !back || !replyTo ? <>Send <kbd>{sendKeyFor(true)}</kbd></> : <>{sendToWords([replyTo])} <kbd>{sendKeyFor(true)}</kbd></>}<SendGlyph />
           </button>
         </span>
       </div>
@@ -203,8 +217,6 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
     const roots = dir ? [dir] : [];
     const components = {
       a: ({ href, title, children }: { href?: string; title?: string; children?: ReactNode }) => {
-        const connection = connectionLinkOf(href);
-        if (connection) return <ConnectionLink id={connection.id}>{children}</ConnectionLink>;
         if (!href || !COPY.test(href)) return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
         const label = typeof children === 'string' ? children : Array.isArray(children) ? children.join('') : undefined;
         if (title === JUST_ITS_NAME) return <ArtifactLink kind={mentionKind(href)} product={product} src={href} onOpen={() => open(href)}>{children}</ArtifactLink>;
@@ -229,7 +241,11 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const askKey = ask ? `${ask.product}/${ask.id}` : null;
   // The ask you answered stays where it was, with your answer under it, while the page is open.
   const [answeredAsk, setAnsweredAsk] = useState<WorkItem | null>(null);
-  useEffect(() => { lastAsk.current = null; setEnded(null); setAnsweredAsk(null); }, [personId, threadId]);
+  // Tagged more than once before answering: every open tag is drawn, and one answer answers them all.
+  const rows = useContext(ItemsContext);
+  const openTags = ask?.ask?.kind === 'help' ? asksOnMe(rows, team?.me ?? null, personId, threadId) as WorkItem[] : [];
+  const [answeredTags, setAnsweredTags] = useState<WorkItem[]>([]);
+  useEffect(() => { lastAsk.current = null; setEnded(null); setAnsweredAsk(null); setAnsweredTags([]); }, [personId, threadId]);
   useEffect(() => {
     const was = lastAsk.current;
     lastAsk.current = ask;
@@ -240,10 +256,11 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
     if (!onHandBack) return false;
     handedBack.current = true;
     setAnsweredAsk(ask);
+    setAnsweredTags(openTags);
     const ok = await onHandBack(verdict, words);
-    if (!ok) { handedBack.current = false; setAnsweredAsk(null); }
+    if (!ok) { handedBack.current = false; setAnsweredAsk(null); setAnsweredTags([]); }
     return ok;
-  }, [onHandBack, ask]);
+  }, [onHandBack, ask, openTags.map((t) => t.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownAsk = ask ?? answeredAsk;
   // The command bar's answers (thread-commands.ts); changes need words, which the ask's own box takes.
   useEffect(() => {
@@ -322,8 +339,8 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
     // Pictures above it draw late and push it down, so it is landed on again until you scroll yourself.
     const grew = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(land);
     if (pane.firstElementChild) grew?.observe(pane.firstElementChild);
-    const stop = () => { grew?.disconnect(); for (const k of ['wheel', 'keydown', 'pointerdown', 'touchstart']) pane.removeEventListener(k, stop); };
-    for (const k of ['wheel', 'keydown', 'pointerdown', 'touchstart']) pane.addEventListener(k, stop, { passive: true });
+    const stop = () => { grew?.disconnect(); for (const k of ['wheel', 'keydown', 'pointerdown', 'touchstart', KEYS_SCROLLED]) pane.removeEventListener(k, stop); };
+    for (const k of ['wheel', 'keydown', 'pointerdown', 'touchstart', KEYS_SCROLLED]) pane.addEventListener(k, stop, { passive: true });
     const done = setTimeout(stop, 6000);
     return () => { clearTimeout(done); stop(); };
   }, [ask?.id, !!work, threadId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -336,9 +353,36 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const held = reviewing && ask ? notesWithYourReply(marks.notes, versionNames, team?.me ?? null, ask.createdAt ?? 0) : null;
   const [sentBack, setSentBack] = useState<{ at: number; text: string; shown: string } | null>(null);
   useEffect(() => { setSentBack(null); }, [personId, threadId]);
-  const send = async (said?: string) => {
+  // Tagged onto their thread, your box starts with their tag: a reply that keeps it goes back to them.
+  const replyTo = ask?.ask?.kind === 'help' && onHandBack && person ? { id: person.id, name: person.name || firstName(person) } : null;
+  const startedWith = useRef<string | null>(null);
+  useEffect(() => {
+    const startedFor = ask?.id ?? threadId;
+    if (!replyTo || startedWith.current === startedFor) return;
+    startedWith.current = startedFor;
+    if (!readDraft(draftAt).trim()) setDraftHere(tagWords(replyTo));
+  }, [threadId, ask?.id, !!replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The ask ended (taken back, or the thread handed over): the tag it started with is nobody's words.
+  useEffect(() => {
+    if (replyTo || !person) return;
+    if (draft.trim().toLowerCase() === `@${firstName(person)}`.toLowerCase()) setDraftHere('');
+  }, [!!replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const send = async (said?: string, toAgent = false) => {
     const text = (said ?? draft).trim();
     if ((!text && !held?.ids.length) || sending) return;
+    if (!toAgent && goesBackTo(text, replyTo)) {
+      setSending(true);
+      saveDraft(draftAt, ''); // forgotten now, or leaving mid-send brings it back to send twice
+      const at = Date.now();
+      const ok = await handBack('done', text);
+      setSending(false);
+      if (!ok) { saveDraft(draftAt, draft); return; }
+      setDraft('');
+      setBoxOpen(false);
+      const pathOf = (name: string) => copies.find((c) => shownName(c.file) === name)?.path ?? null;
+      setSentBack({ at, text, shown: handBackAsSent({ kind: 'help', words: text, approvals: marks.approvals, me: team?.me ?? '', since: ask?.createdAt ?? 0, pathOf }) });
+      return;
+    }
     if (reviewing && said === undefined) {
       setSending(true);
       const at = Date.now();
@@ -384,11 +428,14 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   // A teammate's words on the thread (a hand-back, a helper's message) are theirs, never the agent's newest answer.
   const lastIt = !built.outcome ? [...said].reverse().find((e) => e.who === 'it' && !e.fromId) ?? null : null;
   const newest = built.outcome ? { at: built.outcome.at, text: built.outcome.text } : lastIt ? { at: lastIt.at, text: lastIt.text } : null;
-  const { before, after } = aroundTheAnswer(events, lastIt, newest?.at ?? null);
+  const { before: everyBefore, after } = aroundTheAnswer(events, lastIt, newest?.at ?? null);
+  const before = withoutTitleEcho(everyBefore, card.title ?? '');
   // The ask is drawn where it came in, so what you said since it came sits under it.
-  const askAt = shownAsk && onHandBack ? shownAsk.createdAt ?? 0 : null;
+  const tagsShown = ask ? (openTags.length ? openTags : [ask]) : answeredTags.length ? answeredTags : shownAsk ? [shownAsk] : [];
+  const askAt = shownAsk && onHandBack ? Math.min(...tagsShown.map((t) => t.createdAt ?? 0)) : null;
   const underAnswer = askAt == null ? after : after.filter((e: AgentEvent) => e.at <= askAt);
-  const underAsk = askAt == null ? [] : after.filter((e: AgentEvent) => e.at > askAt);
+  // Under the asking message, an answer to it does not say again what was asked.
+  const underAsk = askAt == null ? [] : after.filter((e: AgentEvent) => e.at > askAt).map((e: AgentEvent): AgentEvent => (!e.kind && (e as AgentSaid).says === 'hand-back' ? { ...(e as AgentSaid), asked: undefined } : e));
   const [earlierOpen, setEarlierOpen] = useState(false);
   useEffect(() => { setEarlierOpen(false); }, [personId, threadId]);
   const earlierCount = before.filter((e: AgentEvent) => !e.kind).length;
@@ -396,13 +443,17 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   // Once anyone has spoken after them, or you picked one, they are answered, as on a thread of your own.
   const [pickedFor, setPickedFor] = useState<number | null>(null);
   const answered = !newest || pickedFor === newest.at || said.some((e) => e.at > newest.at && e.who !== 'it');
-  const options = helping && newest && !answered ? parseOptions(newest.text) : [];
+  // His agent's choices are offered only while her box is for his agent, not while it answers him.
+  const toThem = !!replyTo && goesBackTo(draft, replyTo);
+  const options = helping && newest && !answered && !toThem ? parseOptions(newest.text) : [];
   const pick = (n: number) => {
     const o = options.find((x) => x.n === n);
     if (!o || !newest) return;
     setPickedFor(newest.at);
     const choice = o.text.replace(/\s*\(recommended\)\s*$/i, '');
-    void send(draft.trim() ? `${choice}\n\n${draft.trim()}` : choice);
+    // A pick answers the agent; the tag the box started with is not words of yours.
+    const extra = replyTo && draft.trim() === tagWords(replyTo).trim() ? '' : draft.trim();
+    void send(extra ? `${choice}\n\n${extra}` : choice, true);
   };
   // 1-9 pick, as the numbers on the rows say, unless a box has the keys.
   useEffect(() => {
@@ -421,11 +472,11 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
   const asked = !!(shownAsk && onHandBack);
   const pictures = files.filter((f) => PICTURE.test(f.name));
   const otherFiles = files.filter((f) => !PICTURE.test(f.name));
-  const handOff = shownAsk && onHandBack ? (
-    <AskBar key={`${shownAsk.product}/${shownAsk.id}`} task={shownAsk} className="handoff" answeredBelow={reviewing || !ask} owner={person} onHandBack={handBack} onOpenChange={(src) => onOpenDoc(shownAsk.product, src)}>
+  const handOff = shownAsk && onHandBack ? (shownAsk.ask?.kind === 'help'
+    ? <>{tagsShown.map((t) => <AskAsMessage key={t.id} name={owner} at={t.createdAt ?? 0} words={t.ask?.note ?? ''} />)}</>
+    : <AskBar key={`${shownAsk.product}/${shownAsk.id}`} task={shownAsk} className="handoff" answeredBelow={reviewing || helping || !ask} owner={person} onHandBack={handBack} onOpenChange={(src) => onOpenDoc(shownAsk.product, src)}>
       <HandOffWhat owner={owner} tried={doneSteps(card.progress)} pictures={pictures} files={otherFiles} roots={dir ? [dir] : []} />
-    </AskBar>
-  ) : null;
+    </AskBar>) : null;
   // The thread above the hand-off is there to scroll up through, not folded away, and stays so once it is answered.
   const wasAsked = useRef<string | null>(null);
   if (asked) wasAsked.current = threadId;
@@ -525,7 +576,7 @@ export function TeammateThread({ card, person, now, syncedAt, openAt, onOpenDoc,
               onOptionEnter={() => {}} onAskEnter={() => {}} setPeek={() => {}} setAskPeek={() => {}} />
           </div>}
           {/* Asked to help, the box to write to the agent stays open. */}
-          <CommentBox owner={owner} helping={helping} notes={held?.ids.length ?? 0} draft={draft} setDraft={setDraft} sending={sending} onSend={() => void send()}
+          <CommentBox owner={owner} helping={helping} replyTo={replyTo} notes={held?.ids.length ?? 0} draft={draft} setDraft={setDraft} sending={sending} onSend={() => void send()}
             open={boxOpen || helping} onOpen={() => setBoxOpen(true)} onFold={() => setBoxOpen(false)} />
         </div>
       </div>

@@ -72,6 +72,6 @@ describe('words over any sky', () => {
 describe('the Inbox sky itself', () => {
   it('is the one approved', () => {
     expect(app).toContain('{skyOnInbox && sky && <InboxSky art={sky.art} />}');
-    expect(app).toMatch(/const inboxPageUp = [^;]*?!filesShown && !connectionsShown && !chatsPlaceShown && !evPick;\n  const skyOnInbox = wearsInboxSky\(sky\) && !homeShown && inboxPageUp;/);
+    expect(app).toMatch(/const inboxPageUp = [^;]*?!filesShown && !chatsPlaceShown && !evPick;\n  const skyOnInbox = wearsInboxSky\(sky\) && !homeShown && inboxPageUp;/);
   });
 });

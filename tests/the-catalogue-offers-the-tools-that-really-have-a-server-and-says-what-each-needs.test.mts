@@ -9,7 +9,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACCESS, catalogFor, GROUPS, OWN_CLIENT_REDIRECT } from '../shared/connections-catalog.mts';
 import { oneLineRead } from '../main/connections/talk.mts';
-import { tilesFound, toolWords } from '../renderer/src/connections/connections-shown';
 
 const real = catalogFor({ env: {}, packaged: true });
 const entry = (id) => real.find((e) => e.id === id);
@@ -111,17 +110,7 @@ describe('the policy stays a written list', () => {
   });
 });
 
-describe('what a person reads about a tool', () => {
-  it('says each kind of tool name as words, whatever way the vendor spells it', () => {
-    expect(toolWords('get_issue')).toBe('Read an issue');
-    expect(toolWords('notion-get-users')).toBe('Read users');
-    expect(toolWords('notion-create-pages')).toBe('Create pages');
-    expect(toolWords('notion-get-self')).toBe('See who is signed in');
-    expect(toolWords('notion-fetch')).toBe('Read a page');
-    expect(toolWords('getJiraIssue')).toBe('Read a jira issue');
-    expect(toolWords('slack_read_channel')).toBe('Read channel');
-  });
-
+describe('what an agent reads about a tool', () => {
   it('says a real id beside a title, and leaves a database\'s long id out', () => {
     const line = (row) => oneLineRead({ content: [{ type: 'text', text: JSON.stringify({ results: [row] }) }] });
     expect(line({ id: '1f2a9c3e-7b10-4a55-9d21-6c1f0e7a4b11', title: 'Launch plan' })).toBe('Launch plan');
@@ -131,15 +120,6 @@ describe('what a person reads about a tool', () => {
     const whole = (v) => oneLineRead({ content: [{ type: 'text', text: JSON.stringify(v) }] });
     expect(whole({ user: { id: 'U1', display_name: 'Maya' } })).toBe('Maya');
     expect(whole({ login: 'lumen-dev' })).toBe('lumen-dev');
-  });
-
-  it('finds a tool by name or by its group, and not otherwise', () => {
-    const groups = [{ id: 'talk', name: 'Messages and calendar' }];
-    const tiles = [{ name: 'Slack', group: 'talk' }, { name: 'Notion', group: 'docs' }];
-    expect(tilesFound(tiles, 'sla', groups).map((t) => t.name)).toEqual(['Slack']);
-    expect(tilesFound(tiles, 'calendar', groups).map((t) => t.name)).toEqual(['Slack']);
-    expect(tilesFound(tiles, 'zzz', groups)).toEqual([]);
-    expect(tilesFound(tiles, '', groups)).toHaveLength(2);
   });
 });
 

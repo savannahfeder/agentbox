@@ -1,16 +1,17 @@
 // The app: the agent inbox. Electron shell around a keyboard-first renderer, a
 // file-derived store, and a supervisor of headless sessions.
 
-import { app, BrowserWindow, Menu, Notification, clipboard, crashReporter, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, screen as electronScreen, shell, session, safeStorage, systemPreferences } from 'electron';
+import { app, BrowserWindow, Menu, Notification, clipboard, crashReporter, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, screen as electronScreen, shell, session, safeStorage, systemPreferences } from 'electron';
 import './no-default-menu.mts';
 import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from 'electron';
+import { WEBSITE_PARTITION } from '../shared/websites.mts';
+import { isAppWindow, onlyTheAppsOwnPagesAsk, websitesAskForLittle } from './page-permissions.mts';
 import * as workItemsDisk from './store/work-items.mts';
 import { createTeamService, teamStateFile } from './team/index.mts';
 import type { TeamSession } from './team/index.mts';
-import { startConnections } from './connections/start.mts';
 import { roomsSetup } from './team/room-setup.mts';
 import { matesForTheTeam } from './teammate-reach.mts';
-import { alphaFeatures } from './settings.mts';
+import { alphaFeatures, multiplayerWasOff } from './settings.mts';
 import { loadCloudConfig, supabaseSession } from './team/session.mts';
 import { liveAddress } from './team/live-room.mts';
 // MY WORKSPACE IS NOT A TEAM FEATURE ANY MORE (w-f8d123be62), even though it
@@ -29,6 +30,7 @@ import { Store } from './store.mts';
 import { carryMovedStoreMachinery, storeRootEnv } from './store/home.mts';
 import { keepAnswerModesIn } from './answer-modes.mts';
 import { Supervisor } from './supervisor.mts';
+import { SHIP_SETTINGS_ENV, shipSettingsFile } from './ship-queue.mts';
 import { gitHubPushSignIn } from './github-push-sign-in.mts';
 import { runHostWorksOn } from './run-host.mts';
 import { startCodexWatch } from './codex-watch.mts';
@@ -60,7 +62,6 @@ import { dataFolderName, isNewUserBuild } from '../shared/side-build.mts';
 import { runningAsAFreshUser } from '../shared/fresh-user-home.mts';
 import { runningAsADemo } from '../shared/demo-world.mts';
 import { newUserTitle, newUserWindow } from './new-user-window.mts';
-import { applyGlass, glassTone, glassWindow, loadWindowGlass } from './window-glass.mts';
 import { tintWindowButtons, windowFrame } from './window-buttons.mts';
 import { openFreshUser } from './fresh-user.mts';
 import { installCrashReports, report as reportCrash, reportFromRenderer, pending as pendingCrashes, setTransport } from './crash-report.mts';
@@ -384,6 +385,9 @@ async function createWindow() {
   // Written under every name this app has had, because a store server or a
   // script from before a rename is still out there reading the old one.
   Object.assign(process.env, storeRootEnv(config.storeRoot));
+  // Named to every agent this app starts, so `npm run ship` in a task folder
+  // the app ships says to add the label (scripts/lib/ship-rules.mjs).
+  process.env[SHIP_SETTINGS_ENV] = shipSettingsFile(userDir);
   carryMovedStoreMachinery(config.storeRoot);
   // What a reply may do is kept in her own folder, not that home, which every
   // worker is granted (main/answer-modes.mts).
@@ -568,6 +572,7 @@ async function createWindow() {
     wontStart: () => supervisor.status(),
     ownMates: () => matesForTheTeam(store, config),
     sharing: () => alphaFeatures(config).multiplayer,
+    sharedFromNow: () => multiplayerWasOff(config),
     tellThread: (slug, id, o) => supervisor.tellThread(slug, id, o),
     // HER PHONE WITH THE MAC SHUT (main/phone-inbox.mts). What it left is done
     // through the window's own handlers, filed below once the window exists.
@@ -611,8 +616,9 @@ async function createWindow() {
       takenBack: (c) => supervisor.takenBack(c),
       carriedFinished: (commands) => supervisor.carriedFinished(commands),
     },
-    // ROOMS, while switched on in Alpha features (docs/team/ROOMS-PLAN.md).
+    // ROOMS, for anyone on a team (docs/team/ROOMS-PLAN.md).
     rooms: roomsSetup({ config, store, supervisor, userDir }),
+    memories: { configDirs: () => appSessionFolders({ config, supervisor }).dirs, stateFile: path.join(config.storeRoot, '.agent-memories.json') },
   }) : null;
   if (team) {
     store.teammates?.bindTeam(team);
@@ -835,8 +841,6 @@ async function createWindow() {
     });
   });
 
-  const liquidGlass = loadWindowGlass();
-  const { additionalArguments, ...glass } = glassWindow(process.platform, alphaFeatures(config).glass, !!liquidGlass);
   const opening = openingSize(electronScreen.getPrimaryDisplay(), config.zoomByScreen);
   window = new BrowserWindow({
     width: opening.width,
@@ -853,18 +857,15 @@ async function createWindow() {
       width: opening.width,
       height: opening.height,
     }),
-    ...glass,
+    backgroundColor: '#1a1a1c',
     ...windowFrame(process.platform),
     webPreferences: {
       preload: path.join(appDir, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       webviewTag: true, // the inbox-zero browser
-      additionalArguments,
     },
   });
-
-  if (alphaFeatures(config).glass) applyGlass(window, process.platform, true, liquidGlass);
 
   // Electron hands the window's title to the page's the moment one loads, and
   // renderer/index.html carries the app's name, so a throwaway copy went back
@@ -939,6 +940,10 @@ async function createWindow() {
   // browser a human drives, not automation.
   const junk = session.fromPartition('persist:junk');
   junk.setUserAgent(junk.getUserAgent().replace(/\s?(zero|Electron)\/\S+/gi, ''));
+  // Electron gives a page every permission it asks for unless told otherwise.
+  websitesAskForLittle(junk);
+  websitesAskForLittle(session.fromPartition(WEBSITE_PARTITION));
+  onlyTheAppsOwnPagesAsk(session.defaultSession, isAppWindow);
 
   // THE APP KEEPS ITSELF CURRENT (main/updater.mts). It checks a few seconds
   // from now, downloads anything newer in the background, and then waits: the
@@ -984,30 +989,16 @@ async function createWindow() {
       ? getMic({ systemPreferences, openExternal: (url) => shell.openExternal(url) })
       : 'granted'),
   };
-  // Like the team's sign-in, a connection's is sealed by the keychain only on
-  // a copy with a team cloud; without one the vault keeps nothing.
-  const connectionsKeychain = cloudConfig ? {
+  const gitHubKeychain = cloudConfig ? {
     encrypt: (text: string) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text) : null),
     decrypt: (buf: Buffer) => (safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : null),
+    decryptAsync: async (buf: Buffer) => ((await safeStorage.isAsyncEncryptionAvailable()) ? (await safeStorage.decryptStringAsync(buf)).result : null),
   } : null;
-  // The GitHub sign-in a ship pushes with is sealed by the same keychain.
-  supervisor.gitHubSignIn = gitHubPushSignIn({ file: path.join(userDir, 'github-sign-in.sealed'), cipher: connectionsKeychain });
-  const connected = startConnections({
-    config, supervisor, appDir, userDir,
-    cipher: connectionsKeychain,
-    openExternal: (url: string) => shell.openExternal(url),
-    packaged: app.isPackaged,
-    onChange: () => { try { pushUpdate(); } catch { /* no window yet */ } },
-    onWhoChanged: () => { void team?.publishConnections?.(); },
-  });
-  quitStep(app, 'before-quit', 'connections.stop', () => connected.stop());
+  supervisor.gitHubSignIn = gitHubPushSignIn({ file: path.join(userDir, 'github-sign-in.sealed'), cipher: gitHubKeychain });
   const ipc = registerIpc({
     store, supervisor, config, window, analytics, docGrants, updater, froze,
-    glass: (on) => applyGlass(window, process.platform, on, liquidGlass),
     host: filingHost,
     team,
-    connections: connected.connections,
-    copies: connected.copies,
     liveAt: liveAddress(cloudConfig),
   });
   // The Agents menu's Allow/Deny, bound to the real door now that there is one.
@@ -1245,7 +1236,6 @@ async function createWindow() {
   // Asked for once by the renderer as it mounts, rather than pushed on
   // did-finish-load, which races the first effects and would drop the very
   // message it exists to deliver.
-  ipcMain.handle('zero:glass-tone', (_e, payload) => { nativeTheme.themeSource = glassTone(payload?.tone); });
   ipcMain.handle('zero:window-buttons', (_e, payload) => { tintWindowButtons(window, process.platform, payload?.dark); });
   ipcMain.handle('zero:boot-info', () => {
     const info = {

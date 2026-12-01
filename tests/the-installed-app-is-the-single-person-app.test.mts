@@ -18,7 +18,7 @@
 // checkout (npm run app) still finds the Mac's key, so the team version can
 // still be run from source. Since 2026-10-23 a build carries its own cloud for
 // the phone, and the team version is an alpha switch
-// (tests/multiplayer-is-an-alpha-feature-in-the-installed-app).
+// (tests/the-installed-app-carries-the-team-cloud-and-multiplayer-is-on).
 //
 // Connections (2ad7fc93) sealed their sign-ins with safeStorage on every copy,
 // team or not. Their keychain is now made only where there is a team cloud,
@@ -85,10 +85,10 @@ describe('the keychain', () => {
     expect(uses.length).toBeGreaterThan(0);
     const branches = [...main.matchAll(/const \w+ = cloudConfig \? /g)]
       .map((m) => [m.index, main.indexOf(' : null;', m.index)]);
-    expect(branches.map(([at]) => main.slice(at, main.indexOf('=', at)).trim())).toEqual(['const team', 'const connectionsKeychain']);
+    expect(branches.map(([at]) => main.slice(at, main.indexOf('=', at)).trim())).toEqual(['const team', 'const gitHubKeychain']);
     for (const at of uses) {
       expect(branches.some(([from, to]) => at > from && at < to), `safeStorage used outside a team branch at ${at}`).toBe(true);
     }
-    expect(main).toMatch(/startConnections\(\{\s*config, supervisor, appDir, userDir,\s*cipher: connectionsKeychain,/);
+    expect(main).toMatch(/gitHubPushSignIn\(\{[^}]*cipher: gitHubKeychain \}\)/);
   });
 });

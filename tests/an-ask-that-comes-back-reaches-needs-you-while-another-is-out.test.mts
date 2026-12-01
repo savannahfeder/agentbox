@@ -13,8 +13,9 @@ import { heldForHer } from '../shared/answers.mts';
 
 const app = fs.readFileSync(new URL('../renderer/src/App.tsx', import.meta.url), 'utf8');
 
+// An ask made after the hand-back is the exception (tagging-someone-again-sends-the-thread-back-out).
 it('leaves a thread holding a hand-back for you out of the asked-out set', () => {
-  expect(app).toContain('return a && askIsOpen(r) && !(thread && heldForHer(thread)) ? [a.thread] : [];');
+  expect(app).toContain('return a && askIsOpen(r) && !(thread && heldSinceBefore(thread, r.wrote?.ask?.ts ?? r.createdAt ?? 0)) ? [a.thread] : [];');
 });
 
 it('a hand-back carried onto the thread is held for her, and her reply releases it', () => {

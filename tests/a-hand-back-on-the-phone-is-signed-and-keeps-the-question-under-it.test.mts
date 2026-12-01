@@ -10,7 +10,8 @@ const src = fs.readFileSync(new URL('../mobile/src/app/thread/[product]/[id].tsx
 
 describe('a hand-back on the phone', () => {
   it('is signed by who handed it back, as the desktop signs it, before the thread agent name', () => {
-    expect(src).toContain("{yours ? 'You' : e.from ?? name ?? 'The agent'}");
+    // Your own words are an unsigned bubble on the right (the 2026-11 redesign).
+    expect(src).toMatch(/\{!yours && <T [^>]*>\{e\.from \?\? name \?\? 'The agent'\}<\/T>\}/);
   });
 
   it('draws what you had asked under it, in the dim ink the desktop uses', () => {

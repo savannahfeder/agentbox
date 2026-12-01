@@ -29,7 +29,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { racedWithAnotherPush, notReadyToShip, runsEveryTest, startedWhenBusy } from './lib/ship-rules.mjs';
+import { racedWithAnotherPush, notReadyToShip, runsEveryTest, shipsThroughTheApp, startedWhenBusy } from './lib/ship-rules.mjs';
 import { deployAfterShip } from './lib/web-app-deploy.mjs';
 import { signedGit } from './lib/push-sign-in.mjs';
 import { pushPrivateFolder } from './lib/private-folder.mjs';
@@ -87,6 +87,11 @@ const gitDir = git('rev-parse', '--absolute-git-dir');
 const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir');
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
 
+const readSettings = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+const byLabel = process.env.AGENTBOX_SHIP_SETTINGS
+  && shipsThroughTheApp({ root, commonDir, settings: readSettings(process.env.AGENTBOX_SHIP_SETTINGS) });
+if (byLabel) await stop(byLabel);
+
 fetchPublic();
 
 const why = notReadyToShip({
@@ -99,6 +104,7 @@ if (why) await stop(why);
 
 const privately = pushPrivateFolder(root, { message: `Changes from ${branch}`, signIn: signed, trusted: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..') });
 if (privately.pushed) say(`pushed ${privately.commits} commit(s) in ${privately.path} to its own repository.`);
+else if (privately.caughtUp) say(`brought ${privately.path} up to its repository (${privately.caughtUp} newer commit(s)), so the hook runs its current tests.`);
 else if (privately.why) say(`${privately.why}. Push it from there by hand.`);
 
 async function mergeWhatMoved() {

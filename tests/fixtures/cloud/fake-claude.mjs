@@ -26,6 +26,7 @@
 // away waits for the thing itself rather than racing a fixed wait.
 // "HELPER:<path>" makes it start a background helper and end its turn waiting
 // on it; the helper finishes, and the agent answers, once that path exists.
+// "REMEMBER" makes it save a memory where Claude Code would, beside its transcript.
 // "DOCS:<folder>" makes it read and write the project's documents folder:
 // it reports what it found there, draws a picture in its own designs folder
 // and waits a moment, then edits the notes just before its result.
@@ -139,6 +140,11 @@ async function turn(text) {
   const dir = path.join(at(process.env.CLAUDE_CONFIG_DIR), 'projects', process.cwd().slice(root.length).replace(/[^a-zA-Z0-9]/g, '-'));
   fs.mkdirSync(dir, { recursive: true });
   fs.appendFileSync(path.join(dir, `${sessionId}.jsonl`), JSON.stringify({ type: 'user', text }) + '\n');
+  if (text.includes('REMEMBER')) {
+    fs.mkdirSync(path.join(dir, 'memory'), { recursive: true });
+    fs.appendFileSync(path.join(dir, 'memory', 'MEMORY.md'), '- [Learned in the cloud](cloud-learned.md)\n');
+    fs.writeFileSync(path.join(dir, 'memory', 'cloud-learned.md'), 'what the agent learned in the cloud\n');
+  }
   const helper = (text.match(/HELPER:(\S+)/) || [])[1];
   if (helper) {
     const task = { task_id: 'h1', task_type: 'local_agent', description: 'Make design stills' };

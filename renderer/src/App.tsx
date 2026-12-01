@@ -2,7 +2,6 @@ import { previewFocus } from './preview-focus';
 import { picturesNamedIn, warmPictures } from './components/FittedImg';
 import { PhoneStatus } from './components/PhoneStatus';
 import { pressKeepOpen, sidebarFolded, useSidebarShrinks } from './sidebar-shrinks';
-import { GlassBand } from './components/GlassBand';
 import { cloudChord, cloudOffAsks, cloudToggleNote, cloudToggleTarget, threadPlace } from './cloud-menu';
 import { usePhoneBack, onCloudPhone, onPhone } from './phone-screen';
 import { holdsReplies, writeHeldWhenHidden } from './phone-holds';
@@ -39,7 +38,8 @@ import { isTroubleRow, troubleRow } from './trouble-row';
 import { importAnswer, isImportRow, isNotImportedRow, justImported, type ImportChoice } from './import-row';
 import { lookedAtNow, needsYouLit } from './needs-you';
 import { arrivedAt, isUnread, readMoves, seenElsewhere, waitingSince } from './unread';
-import { readWhenTheySeeIt } from './read-what-you-saw';
+import { readWhenTheySeeIt, threadPane } from './read-what-you-saw';
+import { aControlHasTheKeys, scrollTheThread } from './thread-scroll-keys';
 import { Focus } from './components/Focus';
 import { TicketItems } from './components/TicketReference';
 import type { PendingSaid } from './item-thread';
@@ -60,9 +60,11 @@ import { carriedForFile, continueStart } from './threads/continue-thread';
 import { OpenTeammateThread } from './threads/ContinuedFrom';
 import { handOffStart, joinNames, laterHint, replyWaitsUntil, taskHandOff, tabAfterSending, writingMovesToTheDialog, projectsOffered, projectOnScreen, teammates } from './threads/composer-rules';
 import { keyOnAnOpenThread, keyOnTheList, rowKey as actsOnARow, replyingTo, screenJustChanged, aWordFollows, HELD_AFTER_A_CHANGE, NOWHERE_TO_TYPE, STILL_TYPING_MS, WORD_FOLLOWS_MS } from './reply-keys';
+import { boardColumnStart, goesToTab, goToKey, GO_WAITS_MS, type GoPage } from './go-to-keys';
 import { chosenNames, whoSees } from './threads/summary-rules';
 import { shownToPeople } from '../../shared/thread-cards.mts';
 import { SEEN_SENT } from '../../shared/phone-settings.mts';
+import { takenBack } from '../../shared/work-items.mts';
 import { choose, copyText, openTo, seenNow, sentWords, sharedThreadOfDoc, threadLink, type ShareActs } from './threads/share-rules';
 
 const SHARE_LAST = 'agentbox:share-last';
@@ -70,7 +72,7 @@ import { changePathFor } from './code-artifact';
 import { teamRouteChoices } from './team/TeamFocus';
 import { AskSentLine, AsksChip, UnderTheAsk } from './team/AsksLine';
 import { AskBar } from './team/AskBar';
-import { askIGave, askIsOpen, askOf, askOnMe, asksOnThread, handedBackBy, newestAskPerThread, sentAwayByMe, withoutAskLead } from '../../shared/thread-asks.mts';
+import { askIGave, askIsOpen, askOf, askOnMe, asksOnThread, handBackWaits, handedBackBy, newestAskPerThread, sentAwayByMe, withoutAskLead } from '../../shared/thread-asks.mts';
 import { ASK_PERSON_EVENT, HAND_BACK_EVENT, SEE_SAID, askAnswers, byWorkHere, giveRows, threadCommands, type GiveTo, type ThreadCommand } from './thread-commands';
 import { NewProject } from './components/NewProject';
 import { shortFolder } from './project-folder';
@@ -85,6 +87,8 @@ import { Standing, STANDING } from './components/Standing';
 import { Settings } from './components/Settings';
 import { Snooze } from './components/Snooze';
 import { LATER_KEYWORDS, LATER_OLD_NAMES, REOPEN_KEYWORDS, threadResult } from './palette-rows';
+import { settingRows } from './palette-settings';
+import { pagesOn } from './settings-search';
 import { aBigViewIsOpen } from './over-a-big-view';
 /* The line, the toast and the dot on the cog were the other three drawn for that round and
  are gone; their copy is in decisions.md and their photographs on
@@ -108,8 +112,8 @@ import { approvalAnswered, approvalAsker, approvalView, KEY_CARD_TOOL } from './
 import { sentLine, sendingLine } from './compose-says';
 import { wearJustMade, type JustMade } from './just-made';
 import { newToDraw, useKeptSet, type Drawn } from './shown-snapshot';
-import { agentOnOrComing, askPutOff, asideBesides, belongsInInbox, belongsInProgress, belongsOnTheRail, byRunningOrder, clipToSentence, commentsWaitOnYou, deferredUntil,heldRowStarts, hiddenUntil, inProgressTab, isProposal, notStarted, parkedByAgent, putOffInLater, waitCameBack, replyClearsSchedule, replyKeyWorksIn, rowTitle, statusForReply, stillAsksYou, stoppable, threadsOwedAnAnswer, waitsInLater, waitsThatCanEnd, withdrawReply } from './list-rules';
-import { filedByThePerson, heldForHer, laterHerWordLifts, wordWaits } from '../../shared/answers.mts';
+import { agentOnOrComing, askPutOff, asideBesides, belongsInInbox, belongsInProgress, belongsOnTheRail, byRunningOrder, clipToSentence, closedByThem, commentsWaitOnYou, deferredUntil,heldRowStarts, hiddenUntil, inLaterByThem, inProgressTab, isProposal, notStarted, parkedByAgent, putOffInLater, waitCameBack, replyClearsSchedule, replyKeyWorksIn, rowTitle, statusForReply, stillAsksYou, stoppable, threadsOwedAnAnswer, waitsInLater, waitsThatCanEnd, withdrawReply } from './list-rules';
+import { filedByThePerson, heldSinceBefore, laterHerWordLifts, wordWaits } from '../../shared/answers.mts';
 import { agentKey, agentLayout, agentRow, agentRowId, asksSomething, byRecency, choicesArePressed, listed as agentIsListed, onTheRail, putAway, railLine, reachesInbox, progressAfterReply, replyIsSwallowed, replyReaches, whereItRuns } from '../../shared/agents.mts';
 import { focusAtEnd, focusTheReplyBox } from './focus-at-end';
 import { strayLetters } from './stray-letters';
@@ -147,7 +151,6 @@ import { useRooms } from './team/rooms/useRooms';
 import { useTeammates } from './teammates/useTeammates';
 import { ThreadQuestions } from './teammates/TeammatesPage';
 import { FilesPlace, useFilesList } from './files/FilesPlace';
-import { ConnectionsPlace } from './connections/ConnectionsPlace';
 import { TeammatesContext } from './teammates/row-lead';
 import { ChatsContext, ChatsFrame, LAST_CHAT_KEY, type ChatsValue } from './teammates/ChatsColumn';
 import { queuedTeammateRun, threadsItOpened } from './teammates/chat-lines';
@@ -225,6 +228,7 @@ import { signInAsk, shareSignInStartsOn, SIGN_IN_SKIPPED } from './sign-in-ask';
 import { isNew } from '../../shared/notify-rules.mts';
 import { closedByTheOther, closedOverWords, inMyInbox, isGivenTask, isShared, isTaskRow, heldByAPerson, runnerOf, iSpokeLast } from '../../shared/team-rules.mts';
 import { Face, TeamContext, firstName, teamView } from './team/people';
+import { sendToWords } from './team/reply-tags';
 import { StartTeam } from './team/StartTeam';
 import { sharingNeedsPro } from './team/multiplayer-words';
 import { inboxBadge } from './needs-count';
@@ -253,7 +257,7 @@ import { shippedAtOf, shownToTeam } from '../../shared/thread-cards.mts';
 import { setByPerson, waitChoices as waitChoicesOf, waitWords } from '../../shared/thread-waits.mts';
 import { blockChoices, blockedWords, dayDeadline, dueSaid, lateForMe } from '../../shared/team-tasks.mts';
 import type { ArtifactOpen } from './components/ArtifactView';
-import { fileNewsFor, newestOfFamily, shownName, stillWaiting } from '../../shared/artifact-marks.mts';
+import { callsForYou, fileNewsFor, newestOfFamily, shownName, stillWaiting } from '../../shared/artifact-marks.mts';
 import { commentsToHand, withComments, type HandedComment } from './threads/comments-to-hand';
 import { notesOnThread } from './threads/thread-notes';
 import { helpedWhen, isTheAskOn, teammateThreadsFound } from './threads/teammate-thread';
@@ -276,7 +280,7 @@ import { mentionRows } from './team/rooms/room-rules';
 import { notMarkedDone, useChatsMarkedDone } from './team/rooms/chats-marked-done';
 import { SAYS_UNDO, handedToWhom, othersIn, sendingTo, sentToWhom, toastTitle, oIsTheToasts, oWaitsFor, oWaitsForTheSend, opensTheLastToast, opensTheToast, saysWhereItWent, toastOpens, toastParts, type LastToast, type OWaits, type ToastGoes } from './toast-parts';
 import { SentLine } from './components/SentLine';
-import { BROUGHT_IN, OUTSIDE_SAID } from './outside-agents';
+import { BROUGHT_IN, OUTSIDE_SAID, canMoveIn } from './outside-agents';
 import { movedLabel, movedSessions } from '../../shared/bring-in.mts';
 import { TickedBar } from './components/TickedBar';
 import { AgentSending } from './team/AgentSending';
@@ -1847,7 +1851,7 @@ export default function App() {
   const askedOut = useMemo(() => new Set(items.flatMap((r) => {
     const a = askIGave(r, team?.me ?? null);
     const thread = a ? byId.get(a.thread) : null;
-    return a && askIsOpen(r) && !(thread && heldForHer(thread)) ? [a.thread] : [];
+    return a && askIsOpen(r) && !(thread && heldSinceBefore(thread, r.wrote?.ask?.ts ?? r.createdAt ?? 0)) ? [a.thread] : [];
   })), [items, team?.me, byId]);
   // Threads you handed over that the other person still has: in progress, not done.
   const handedOut = useMemo(() => new Set(items.flatMap((r) => {
@@ -1858,12 +1862,20 @@ export default function App() {
 
   // A comment that asks you by name is news to you (fileNewsFor).
   const myName = team?.byId.get(team.me ?? '')?.name ?? null;
+  // Tagged several times on one thread before answering, it is one row: the newest tag (shared/thread-asks.mts).
+  const olderTags = useMemo(() => {
+    const newest = new Set(newestAskPerThread(items).map((r) => r.id));
+    return new Set(items.filter((r) => askOf(r) && !newest.has(r.id)).map((r) => r.id));
+  }, [items]);
   const inboxCandidates = useMemo(() => items.filter((i) => {
     if (pendingIds.has(i.id)) return false; // action held in the grace window: already sent, as far as the inbox is concerned
-    if (askedOut.has(i.id) && !asking(i)) return false;
+    if (olderTags.has(i.id)) return false;
+    if (askedOut.has(i.id) && !asking(i) && !callsForYou(fileNewsFor(i, team?.me ?? null, { myName }))) return false;
     if (commentsWaitOnYou(i, seenAt[i.id] ?? unreadSince)) return true;
     if (i.linkComments?.length) return true;
     if (fileNewsFor(i, team?.me ?? null, { myName }).length) return true;
+    // A teammate's hand-back waits for you while the run is still open, as in the rule.
+    if (i.status !== 'done' && handBackWaits(i)) return true;
     // An agent is working on it right now: In progress, whatever it says
     // (`live` in list-rules, w-bc976fd247). Ahead of every branch here,
     // the team ones included, because none of them can see a session.
@@ -1899,7 +1911,7 @@ export default function App() {
     if (asking(i)) return !askPutOff(i, true, listNow);
     if (shared === true) return i.status !== 'done' && !(hiddenAt(i) > listNow) && !isProposal(i) && !waitsInLater(i, waitingOn(i));
     return belongsInInbox(i, { deliveredThrough, hiddenUntil: hiddenAt(i), now: listNow, asking: asking(i), waitingOn: waitingOn(i), stopped: stalledIds.has(i.id), seen: seenAt[i.id] ?? unreadSince });
-  }), [items, hiddenAt, listNow, pendingIds, teamInbox, liveIds, shippingIds, stalledIds, asking, waitingOn, team, seenAt, myName, askedOut]);
+  }), [items, hiddenAt, listNow, pendingIds, teamInbox, liveIds, shippingIds, stalledIds, asking, waitingOn, team, seenAt, myName, askedOut, olderTags]);
   // A task asked for in a chat answers in that chat: Needs you lists the chat
   // instead (team/answers-in-the-chat.ts), and closing the chat closes them.
   const liftedBy = useRef(new Map<string, WorkItem[]>());
@@ -2038,10 +2050,11 @@ export default function App() {
   const progress = useMemo(() => [
     ...items.filter((i) => {
       if (sentAwayByMe(i, team?.me ?? null)) return false;
-      if (askedOut.has(i.id) && i.status !== 'done') return true;
+      if (olderTags.has(i.id)) return false;
+      if (askedOut.has(i.id) && i.status !== 'done') return !callsForYou(fileNewsFor(i, team?.me ?? null, { myName }));
       if (handedOut.has(i.id)) return true;
       const deferredUntil = dueAt(i);
-      if (hiddenAt(i) > listNow && !liveIds.has(i.id)) return false;
+      if (hiddenAt(i) > listNow && (!liveIds.has(i.id) || inLaterByThem(i, hiddenAt(i), listNow))) return false;
       // The grace window: the write waits for Z, the signal must not, because a
       // sent thing still sitting in the inbox reads as not sent. A deferred row
       // is the exception, and it has somewhere to be: Scheduled.
@@ -2074,7 +2087,7 @@ export default function App() {
     // threads/page-rules.ts): a queued row is told by its Status cell, and
     // what you just sent is on top.
   ].sort(byRunningOrder(score)),
-  [items, agentList, agentMode, startingIds, dueAt, hiddenAt, score, listNow, team, teamProgress, liveIds, shippingIds, stalledIds, askedOut, handedOut, asking]);
+  [items, agentList, agentMode, startingIds, dueAt, hiddenAt, score, listNow, team, teamProgress, liveIds, shippingIds, stalledIds, askedOut, handedOut, asking, olderTags]);
 
   // AND THE TAB COUNTS EACH THREAD ONCE: the list, less what Needs you holds,
   // the way `tabState` below has it for the board and `done` for the archive.
@@ -2122,7 +2135,7 @@ export default function App() {
   // In progress until it does (w-bc976fd247).
   const done = useMemo(() => {
     const needsYou = new Set(inbox.map((i) => i.id));
-    return newestAskPerThread(items.filter((i) => !needsYou.has(i.id) && !liveIds.has(i.id) && !shippingIds.has(i.id) && i.status === 'done' && !sentAwayByMe(i, team?.me ?? null) && !handedOut.has(i.id)), items)
+    return newestAskPerThread(items.filter((i) => !needsYou.has(i.id) && (!liveIds.has(i.id) || closedByThem(i)) && !shippingIds.has(i.id) && i.status === 'done' && !sentAwayByMe(i, team?.me ?? null) && !handedOut.has(i.id)), items)
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }, [items, inbox, liveIds, shippingIds, team?.me, handedOut]);
 
@@ -2461,15 +2474,6 @@ export default function App() {
     if (sky?.dark) root.dataset.skyDark = ''; else delete root.dataset.skyDark;
     if (sky?.frame) { root.dataset.skyFrame = sky.id; root.style.setProperty('--sky-frame', sky.frame); }
     else { delete root.dataset.skyFrame; root.style.removeProperty('--sky-frame'); }  }, [sky]);
-  // GLASS (Alpha features): only a window main/window-glass.mts can blur behind goes see-through.
-  const glassOn = !!snap?.alpha?.glass && !onPhone();
-  useEffect(() => {
-    const root = document.documentElement;
-    if (glassOn && 'glassAble' in root.dataset) root.dataset.glass = '';
-    else delete root.dataset.glass;
-    window.zero?.glassTone?.({ tone: glassOn && 'glassAble' in document.documentElement.dataset && theme !== 'match' ? theme : 'system' });
-  }, [glassOn, theme]);
-  const [connectionsPage, setConnectionsPage] = useState<{ focus: string | null } | null>(null);
   const sharedFileNews = snap?.team?.sharedFileNews ?? [];
   const theirRows = useMemo(
     () => (withOthers ? teammateRows(cards, { tab: view, picked, me: team?.me ?? null, display: inboxDisplay, products: snap?.products ?? [], now }) : []),
@@ -2814,10 +2818,10 @@ export default function App() {
     return () => window.removeEventListener('storage', heard);
   }, []);
   const toggleNotes = () => setNotesOpen((was) => { rememberNotesSidebar(localStorage, !was); return !was; });
-  const [cellComment, setCellComment] = useState<{ text: string; cell: TableCell } | null>(null);
-  // Notes are only drawn full screen, so a Comment from a table beside the thread goes full screen first.
-  const commentOnTable = (text: string, cell: TableCell) => {
-    setCellComment({ text, cell });
+  const [fileComment, setFileComment] = useState<{ text: string; cell?: TableCell } | null>(null);
+  // Notes are only drawn full screen, so a Comment from a file beside the thread goes full screen first.
+  const commentOnFile = (text: string, cell?: TableCell) => {
+    setFileComment(cell ? { text, cell } : { text });
     rememberNotesSidebar(localStorage, true); setNotesOpen(true);
     if (artifactMode !== 'focus') { setArtifactReturnBeside(artifactMode === 'beside'); setArtifactMode('focus'); }
   };
@@ -3756,15 +3760,16 @@ export default function App() {
     showToast(pin ? 'Pinned to the top of your list' : 'Unpinned');
   };
   // The thread a session was just brought in as, opened the moment it is in the list.
-  const [movedIn, setMovedIn] = useState<{ product: string; id: string; reply: boolean } | null>(null);
+  const [movedIn, setMovedIn] = useState<{ product: string; id: string; reply: boolean; send?: string } | null>(null);
   // R on one of those sessions is its Continue in Agentbox, and lands in the reply box.
-  const bringIn = useCallback(async (item: WorkItem, { reply = false } = {}) => {
+  // `send`: a command typed to the session, which its terminal cannot run, sent once it is here.
+  const bringIn = useCallback(async (item: WorkItem, { reply = false, send }: { reply?: boolean; send?: string } = {}) => {
     const agent = item.agent;
     if (!agent) return;
     const r = await api.bringInSession({ pid: agent.pid, engine: agent.engine, sessionId: agent.sessionId });
-    if (!r.ok) { showToast(r.reason); return; }
+    if (!r.ok) { showToast(send ? `${r.reason} Your message was not sent.` : r.reason); return; }
     showToast(BROUGHT_IN);
-    setMovedIn({ product: r.product, id: r.id, reply });
+    setMovedIn({ product: r.product, id: r.id, reply, send });
   }, [showToast]);
   useEffect(() => {
     if (!movedIn) return;
@@ -3773,7 +3778,8 @@ export default function App() {
     setMovedIn(null);
     setFocused(it);
     markSeen(it);
-    if (movedIn.reply) setModal('reply');
+    if (movedIn.send) void answerWithRef.current?.(it, movedIn.send);
+    else if (movedIn.reply) setModal('reply');
   }, [snap, movedIn, markSeen]);
   // From one of those sessions' ⋯, the inbox's View and filters, or ⌘K. The
   // filters menu shows the list change under it, so it raises no toast.
@@ -3998,8 +4004,7 @@ export default function App() {
   const teammatesById = useMemo(() => new Map((snap?.teammates?.list ?? []).map((t) => [t.id, t])), [snap?.teammates?.list]);
   const teammatesShown = !!teammatesUi.open && !roomShown && !settingsOpen && !teamShown && !focused && !focusedRepeat && search === null;
   const filesShown = !!filesPage && !teammatesShown && !roomShown && !settingsOpen && !teamShown && !focused && !focusedRepeat && search === null;
-  const connectionsShown = !!connectionsPage && !filesShown && !teammatesShown && !roomShown && !settingsOpen && !teamShown && !focused && !focusedRepeat && search === null;
-  const chatsPlaceShown = !!chatsPlace && homeLayout === 'chats' && !connectionsShown && !filesShown && !teammatesShown && !roomShown && !settingsOpen && !teamShown && !focused && !focusedRepeat && search === null;
+  const chatsPlaceShown = !!chatsPlace && homeLayout === 'chats' && !filesShown && !teammatesShown && !roomShown && !settingsOpen && !teamShown && !focused && !focusedRepeat && search === null;
   const listCovered = somethingCoversTheList({ homeOn, homeOpen, threadOpen: !!focused || !!focusedRepeat, searching: search !== null, settingsOpen, teamShown, placeShown: chatsPlaceShown, fileOverTheList: fullScreenDoc });
   // The row the row keys act on: the pointer's when it is on one, else the keyboard's (the hint is printed on the pointer's).
   const pointed: WorkItem | undefined = (hoveredId && !multiSel.size ? list.find((i) => !listCovered && i.id === hoveredId) : undefined)
@@ -4009,22 +4014,11 @@ export default function App() {
   const nothingToActOn = !focused && !pointed && (listCovered || (!multiSel.size && !keyLead && !stops.length));
   // A teammate's thread opened from a page in Team is still in Team.
   const cardFromPlace = homeLayout === 'chats' && !!chatsPlace && !!openCard;
-  useEffect(() => { if (roomsUi.openId || teammatesUi.open) { setFilesPage(null); setConnectionsPage(null); } }, [roomsUi.openId, teammatesUi.open]);
+  useEffect(() => { if (roomsUi.openId || teammatesUi.open) setFilesPage(null); }, [roomsUi.openId, teammatesUi.open]);
   const openFiles = (project: string | null) => {
     roomsUi.leave(); teammatesUi.leave(); setChatsPlace(null); setTeamOpen(false); setSettingsOpen(false); setSettingsPane(null);
-    closeSearch(); setFocused(null); setFocusedRepeat(null); setConnectionsPage(null); setFilesPage({ project });
+    closeSearch(); setFocused(null); setFocusedRepeat(null); setFilesPage({ project });
   };
-  const openConnectionsPage = (focus: string | null) => {
-    roomsUi.leave(); teammatesUi.leave(); setChatsPlace(null); setTeamOpen(false); setSettingsOpen(false); setSettingsPane(null);
-    closeSearch(); setFocused(null); setFocusedRepeat(null); setFilesPage(null); setConnectionsPage({ focus });
-  };
-  const openConnectionsRef = useRef(openConnectionsPage);
-  openConnectionsRef.current = openConnectionsPage;
-  useEffect(() => {
-    const open = (e: Event) => openConnectionsRef.current((e as CustomEvent<{ id: string | null }>).detail?.id ?? null);
-    window.addEventListener('agentbox:open-connections', open);
-    return () => window.removeEventListener('agentbox:open-connections', open);
-  }, []);
   // Command K names each project's page, so it reads the list only once it is open.
   const filesForPalette = useFilesList(modal === 'palette');
   // Today lists approvals as decisions.
@@ -4035,7 +4029,7 @@ export default function App() {
   // With teammates on, Groups is Chats: your AI teammates, people and groups
   // in one list, and the sidebar's row opens the chat you had open last.
   const openChatsPlace = (key: string) => {
-    roomsUi.leave(); teammatesUi.leave(); setChatsDirect(null); setFilesPage(null); setConnectionsPage(null); setTeamOpen(false);
+    roomsUi.leave(); teammatesUi.leave(); setChatsDirect(null); setFilesPage(null); setTeamOpen(false);
     setSettingsOpen(false); setSettingsPane(null); closeSearch(); setFocused(null); setFocusedRepeat(null); setEvPick(null);
     if (key.startsWith('person:')) {
       const direct = personDirect(key.slice('person:'.length));
@@ -4385,7 +4379,7 @@ export default function App() {
   useEffect(() => {
     const token = joinWaiting.current;
     if (!token || !snap) return;
-    if (!roomsUi.live) { if (snap.alpha?.rooms === false || !snap.team?.signedIn) { joinWaiting.current = null; showToast('Turn on Rooms in Settings, Alpha features, to join a room'); } return; }
+    if (!roomsUi.live) { if (snap.alpha?.rooms === false || !snap.team?.signedIn) { joinWaiting.current = null; showToast(snap.team?.signedIn ? 'Join a team to open this room' : 'Sign in to join this room'); } return; }
     joinWaiting.current = null;
     void roomsUi.join(token);
   }, [joinTick, roomsUi.live, snap, showToast]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -4837,7 +4831,7 @@ export default function App() {
     // Claimed is deliberately left alone: a worker is on it right now, and it
     // reads her reply when it exits (deliverMidflightReply). Reopening would
     // put a second worker on the same item.
-    const status = statusForReply(item.status);
+    const status = statusForReply(item.status, takenBack(item));
     // A REPLY SET FOR LATER (w-54cdf7c768) is written now with the row set for
     // its time, so nothing hands it to an agent before then.
     const later = (runAt ?? 0) > Date.now();
@@ -5297,7 +5291,7 @@ export default function App() {
     // which meant a pick was only ever offered on a row still open. Options
     // now come off the result too (format.ts), so a finished row can offer one,
     // and this is the half of the reply path it was missing.
-    const status = statusForReply(item.status);
+    const status = statusForReply(item.status, takenBack(item));
     // The option in the words the thread drew it with when it was picked.
     const undid = [{ product: item.product, id: item.id, words: 'Undid picking', choice: option.text.replace(/\s*\(recommended\)\s*$/i, '').trim() }];
     // On the thread at once, as a typed reply is (w-388be0a968).
@@ -5940,6 +5934,26 @@ export default function App() {
     if (w.key.toLowerCase() === 'e') void markDoneNow.current(item);
     else openSnoozeNow.current(item);
   };
+  // A G waiting for the letter that names a page (go-to-keys.ts).
+  const goWaits = useRef<{ at: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const goToPage = (page: GoPage): void => {
+    if (modal === 'reply') setModal(null);
+    setSettingsOpen(false); setSettingsPane(null);
+    // A sidebar button Tab had reached would otherwise take the next Enter.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    const tab = goesToTab(page, { team: !!teamTabs });
+    if (tab) {
+      const card = boardCols ? boardColumnStart(boardCols, page) : null;
+      openView(tab);
+      if (card !== null) setSelected(card);
+    }
+    else if (page === 'home') { if (homeOn) goHome(); }
+    else if (page === 'groups') { if (roomsUi.live) roomsUi.openTab(); }
+    else if (page === 'files') openFiles(null);
+    else if (page === 'teammates') { if (teammatesUi.live) teammatesUi.go('team'); }
+  };
+  const goToPageNow = useRef(goToPage);
+  goToPageNow.current = goToPage;
   const markDoneNow = useRef(markDone);
   markDoneNow.current = markDone;
   const openSnoozeNow = useRef(openSnooze);
@@ -5979,6 +5993,37 @@ export default function App() {
       // the shift key cancelling the thing it was helping her type.
       if (!HOLDS_A_KEY.has(e.key) && e.key !== 'z' && e.key !== 'Z') undoAskRef.current = null;
       if (!HOLDS_A_KEY.has(e.key) && e.key !== 'o' && e.key !== 'O') oWaits.current = null;
+      // A DOCUMENT IS A TEXT FIELD TOO. The pane's markdown is a
+      // contenteditable, so without this every letter she types into a file is
+      // also a shortcut: E closes the task, S schedules it.
+      const target = e.target as HTMLElement;
+      const inInput = target?.tagName === 'TEXTAREA' || target?.tagName === 'INPUT' || !!target?.isContentEditable;
+      // G THEN A LETTER GOES TO A PAGE, from every page, Settings included. Not
+      // while words are still arriving: a fast typist's letters can land
+      // before the box they are meant for has the keyboard. An open reply box
+      // with the caret out of it is not typing.
+      const goMeans = goToKey({
+        armedAt: goWaits.current?.at ?? null, key: e.key, now: Date.now(), repeat: e.repeat,
+        free: !inInput && (!modal || modal === 'reply') && !newProject && !roomsUi.dialogOpen && !e.metaKey && !e.ctrlKey && !e.altKey
+          && !waitingKey.current && !chatWaiting.current
+          && Date.now() - typedIntoBoxAt.current >= STILL_TYPING_MS && Date.now() - nowhereAt.current >= STILL_TYPING_MS,
+      });
+      if (goMeans !== 'pass') { clearTimeout(goWaits.current?.timer); goWaits.current = null; }
+      if (goMeans === 'arm') {
+        e.preventDefault();
+        // G on its own still does what it did here, once no letter followed.
+        const box = teammatesShown ? document.querySelector<HTMLInputElement>('.cx-search input') : null;
+        const alone = box ? () => box.focus() : settingsOpen || filesShown ? null : roomsUi.findGroup;
+        const screen = screenWas.current;
+        const w: { at: number; timer: ReturnType<typeof setTimeout> } = { at: Date.now(), timer: setTimeout(() => {
+          if (goWaits.current !== w) return;
+          goWaits.current = null;
+          if (screenWas.current === screen) alone?.();
+        }, GO_WAITS_MS) };
+        goWaits.current = w;
+        return;
+      }
+      if (typeof goMeans === 'object') { e.preventDefault(); goToPageNow.current(goMeans.go); return; }
       // Settings is a SCREEN, not a modal over the list, so every key that acts
       // on the list behind it would act on something she cannot see. It owns
       // the keyboard while it is up; esc (handled inside it) is the way out.
@@ -5989,11 +6034,6 @@ export default function App() {
         if (e.key === 'Escape') { e.preventDefault(); setNewProject(false); }
         return;
       }
-      // A DOCUMENT IS A TEXT FIELD TOO. The pane's markdown is a
-      // contenteditable, so without this every letter she types into a file is
-      // also a shortcut: E closes the task, S schedules it.
-      const target = e.target as HTMLElement;
-      const inInput = target?.tagName === 'TEXTAREA' || target?.tagName === 'INPUT' || !!target?.isContentEditable;
       // Not under the walk's own screens: they are opaque and cover the
       // window, so the palette this opened was drawn where nobody could see it,
       // and the Escape after it closed that rather than anything visible. The
@@ -6045,11 +6085,9 @@ export default function App() {
           else if (k === 'l') { e.preventDefault(); chatKeys.current?.later(); }
           else if (k === 'r') { e.preventDefault(); document.querySelector<HTMLElement>('.rm-compose-input .ProseMirror')?.focus(); }
           else if (k === 'z') { e.preventDefault(); undo(); }
-          else if (k === 'g' && roomsUi.findGroup) { e.preventDefault(); roomsUi.findGroup(); }
           return;
         }
         if (e.key === 'Escape') { e.preventDefault(); roomsUi.close(); }
-        if ((e.key === 'g' || e.key === 'G') && roomsUi.findGroup) { e.preventDefault(); roomsUi.findGroup(); return; }
         // A key with no box under it goes to this chat's box. Not prevented, so
         // the letter lands there; R only asks for the box, as it does on a thread.
         if (e.key.length === 1 && e.key !== ' ') {
@@ -6066,13 +6104,6 @@ export default function App() {
         if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); return; }
         if (e.key === 'Escape' && openDoc) { e.preventDefault(); closeArtifact(); return; }
         if (e.key === 'Escape') { e.preventDefault(); teammatesUi.back(); }
-        if (e.key === 'g' || e.key === 'G') { const box = document.querySelector<HTMLInputElement>('.cx-search input'); if (box) { e.preventDefault(); box.focus(); } }
-        return;
-      }
-      if (connectionsShown && e.key !== 'n' && e.key !== 'N' && !toastsO) {
-        if (modal || inInput || e.metaKey || e.ctrlKey || e.altKey) return;
-        if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); return; }
-        if (e.key === 'Escape') { e.preventDefault(); setConnectionsPage(null); }
         return;
       }
       if (filesShown && e.key !== 'n' && e.key !== 'N' && !toastsO) {
@@ -6084,11 +6115,6 @@ export default function App() {
       }
       // A person's space, or a teammate's Agents, under the cards: Escape goes back to yours.
       if (evPick && e.key === 'Escape' && !focused && !roomShown && !modal && !inInput) { e.preventDefault(); setEvPick(null); setEvTab('messages'); return; }
-      // G FINDS A GROUP from any page, as ⌘K finds a command.
-      if ((e.key === 'g' || e.key === 'G') && roomsUi.findGroup && !roomsUi.dialogOpen && !modal && !inInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault(); roomsUi.findGroup();
-        return;
-      }
       // ⌘J SHOWS AND HIDES THIS TASK'S TERMINAL.It is the chord VS Code,
       // Cursor and Zed all use for the same panel, so there is nothing new to
       // learn.
@@ -6332,6 +6358,7 @@ export default function App() {
             return i <= 0 ? null : opts[i - 1].n; // above the first → nothing selected
           });
         }
+        else if (!fullScreenDoc && scrollTheThread(document.querySelector<HTMLElement>(threadPane(focused.id)), { key: e.key, shift: e.shiftKey, hasOptions: opts.length > 0, onAControl: aControlHasTheKeys(e.target), repeat: e.repeat })) e.preventDefault();
         else if (e.key === 'Enter') { e.preventDefault(); if (optionSel !== null) pickOption(focused, optionSel); }
         // J/K walk the inbox from inside a task (Superhuman): read one, jump
         // to the next, leave the arrows to scroll the document and options.
@@ -6397,6 +6424,7 @@ export default function App() {
         // The guard above leaves L alone here, since the list behind counts as covered.
         else if ((e.key === 'l' || e.key === 'L') && asked) { e.preventDefault(); openSnooze(asked); }
         else if ((e.key === 'e' || e.key === 'E') && asked) { e.preventDefault(); void markDone(asked); }
+        else if (!fullScreenDoc && scrollTheThread(document.querySelector<HTMLElement>(threadPane(openCard.threadId)), { key: e.key, shift: e.shiftKey, onAControl: aControlHasTheKeys(e.target), repeat: e.repeat })) e.preventDefault();
         return;
       }
       // On the page J and K move the keyboard and open nothing: onto a
@@ -6530,7 +6558,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [modal, newProject, focused, focusedRepeat, inFullScreen, current, pointed, list, view, markDone, openSnooze, pickOption, offerNow, undo, markSeen, optionSel, snoozed, unsnooze, items, selectable, batchDone, selected, showToast, snap, multiSel, refresh, settingsOpen, search, openSearch, closeSearch, openDoc, artifactMode, artifactReturnBeside, teamShown, openCard, inboxDisplay, setInboxDisplay, stateTabOrder, roomShown, roomsUi, teammatesShown, teammatesUi, filesShown, connectionsShown, boardCols, stops, pageStops, keyLead, keyCard, walkPlace, goToStop, openTeammateCard, closeAskOn, closeAskWhy, waitingFiled, answerCloseAsk, keepThreadOpen, toast, openToastRow, urgentShownRow, openUrgentReady, clearSlot, teamMode, evPick, evView, onBoard, pickMember, goNeedsYou, keyTab, team, bringIn, revealAgent]);
+  }, [modal, newProject, focused, focusedRepeat, inFullScreen, current, pointed, list, view, markDone, openSnooze, pickOption, offerNow, undo, markSeen, optionSel, snoozed, unsnooze, items, selectable, batchDone, selected, showToast, snap, multiSel, refresh, settingsOpen, search, openSearch, closeSearch, openDoc, artifactMode, artifactReturnBeside, teamShown, openCard, inboxDisplay, setInboxDisplay, stateTabOrder, roomShown, roomsUi, teammatesShown, teammatesUi, filesShown, boardCols, stops, pageStops, keyLead, keyCard, walkPlace, goToStop, openTeammateCard, closeAskOn, closeAskWhy, waitingFiled, answerCloseAsk, keepThreadOpen, toast, openToastRow, urgentShownRow, openUrgentReady, clearSlot, teamMode, evPick, evView, onBoard, pickMember, goNeedsYou, keyTab, team, bringIn, revealAgent]);
 
   // WHO HOLDS THE KEYBOARD WHILE SEARCHING. The field is in the top bar and
   // stays mounted while a result is open, so without this the J and K that walk
@@ -6589,7 +6617,6 @@ export default function App() {
     if (current) place.row = current.id;
     if (homeOn) place.home = homeOpen;
     if (filesPage) place.files = { project: filesPage.project };
-    if (connectionsPage) place.connections = true;
     if (teamOpen) place.team = true;
     if (chatsPlace) place.chats = chatsPlace;
     // 'groups' is what Groups says when it has no group to open, not a group.
@@ -6604,7 +6631,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloaded, restored, view, focused?.id, focused?.product, focusedRepeat?.id,
     openDoc?.src, openDoc?.product, settingsOpen, settingsAt, search, current?.id,
-    homeOpen, filesPage?.project, !!filesPage, !!connectionsPage, teamOpen, chatsPlace, roomsUi.openId, roomsUi.inInbox, teammatesUi.open, todayOn]);
+    homeOpen, filesPage?.project, !!filesPage, teamOpen, chatsPlace, roomsUi.openId, roomsUi.inInbox, teammatesUi.open, todayOn]);
 
   // READING IT BACK, once, on a page that is coming back and never on a fresh
   // launch. Opening Agentbox in the morning still opens on the inbox: that is
@@ -6634,7 +6661,6 @@ export default function App() {
     // A note from before Home was kept: any tab but the inbox was off Home.
     if (homeOn) setHomeOpen(place.home ?? place.view === 'inbox');
     if (place.files) setFilesPage({ project: place.files.project });
-    if (place.connections) setConnectionsPage({ focus: null });
     if (place.team) setTeamOpen(true);
     if (place.chats) setChatsPlace(place.chats);
     if (place.today) setTodayOn(true);
@@ -6794,7 +6820,6 @@ export default function App() {
   // A teammate's opened thread puts its crumb and buttons where an opened thread of your own does.
   const [teamHeader, setTeamHeader] = useState<HTMLDivElement | null>(null);
   const [teamCorner, setTeamCorner] = useState<HTMLSpanElement | null>(null);
-  const [connectionsCorner, setConnectionsCorner] = useState<HTMLSpanElement | null>(null);
 
   // A schedule set on a thread. On one RUN of a repeating task it moves that
   // task's rule rather than making a second one; on ordinary work it makes that
@@ -7019,10 +7044,10 @@ export default function App() {
 
   // Leaving Chats forgets which conversation was open there, or the same row
   // opened from Needs you lands back on the Chats screen with another reply box.
-  const openView = (next: View) => { roomsUi.leave(); setChatsDirect(null); teammatesUi.leave(); setFilesPage(null); setConnectionsPage(null); setTeamOpen(false); setOpenCard(null); setSettingsOpen(false); setSettingsPane(null); closeSearch(); setView(next); setFocused(null); setFocusedRepeat(null); setSelected(0); setMultiSel(new Set()); setEvPick(null); setTodayOn(false); setChatsPlace(null); setHomeOpen(false); };
+  const openView = (next: View) => { roomsUi.leave(); setChatsDirect(null); teammatesUi.leave(); setFilesPage(null); setTeamOpen(false); setOpenCard(null); setSettingsOpen(false); setSettingsPane(null); closeSearch(); setView(next); setFocused(null); setFocusedRepeat(null); setSelected(0); setMultiSel(new Set()); setEvPick(null); setTodayOn(false); setChatsPlace(null); setHomeOpen(false); };
 
   // THE WALKTHROUGH'S WAY BACK, from a page it has no tip on to where its last tip stood.
-  const walkElsewhere = settingsOpen || teamShown || filesShown || connectionsShown || teammatesShown || roomShown || chatsPlaceShown || search !== null;
+  const walkElsewhere = settingsOpen || teamShown || filesShown || teammatesShown || roomShown || chatsPlaceShown || search !== null;
   const walkAway = awayFromWalk(tour, { elsewhere: walkElsewhere, home: homeOpen && !focused && !walkElsewhere, thread: !!focused, practiceThread: !!focused && focused.id === tourPractice?.item });
   const walkSpot = useRef<{ view: View; home: boolean; item: WorkItem | null } | null>(null);
   // Only when the tip changes: a change of page reaches here before its tip has gone.
@@ -7041,7 +7066,7 @@ export default function App() {
   // hook; `homeShown` is worked out again here for the same reason.
   const backForwardOn = !onPhone();
   const homeHere = homeOn && homeOpen && search === null && !settingsOpen && !teamShown && !focusedRepeat && !focused
-    && !teammatesShown && !roomShown && !filesShown && !connectionsShown && !chatsPlaceShown;
+    && !teammatesShown && !roomShown && !filesShown && !chatsPlaceShown;
   // A teammate's direct record is one of your groups, so Groups is the page it is on.
   const directOpen = !!focused && !isTaskRow(focused) && isDirect(snap?.products.find((p) => p.slug === focused.product));
   const inChats = !!focused && directOpen && !!chatsValue && focused.id === chatsDirect;
@@ -7056,7 +7081,7 @@ export default function App() {
     thread: focused && !settingsOpen && !inChats && !teamOpen && !(directOpen && roomsUi.openId) ? { product: focused.product, id: focused.id } : null,
     card: openCard && onTeammateThread && !roomsUi.roomName ? { person: openCard.personId, thread: openCard.threadId } : null,
     group: groupInInbox,
-    list: !focused && !settingsOpen && !teamShown && !homeHere && !filesShown && !connectionsShown && !roomShown && !teammatesShown && !chatsPlaceShown ? view : null,
+    list: !focused && !settingsOpen && !teamShown && !homeHere && !filesShown && !roomShown && !teammatesShown && !chatsPlaceShown ? view : null,
   };
   const cardOf = (s: { person: string; thread: string }) => cards.find((c) => c.personId === s.person && c.threadId === s.thread);
   const trail = useBackAndForward({
@@ -7264,10 +7289,22 @@ export default function App() {
     showToast(out.ok ? `Asked ${first} to ${kind === 'help' ? 'help' : 'review it'}. It waits in In progress until ${first} hands it back.` : out.error ?? 'That did not work.');
     if (out.ok) await refresh();
   };
+  // "@Margaret can you check this?" in a reply: the words go to each person tagged, as the ask Share makes for help.
+  const tagOnThread = async (item: WorkItem, to: readonly GiveTo[], words: string): Promise<boolean> => {
+    const paused = sharingNeedsPro(team?.state);
+    if (paused) { showToast(paused); return false; }
+    const outs = [];
+    for (const p of to) outs.push(await api.teamAsk({ product: item.product, id: item.id, to: p.id, kind: 'help', ...(words ? { note: words } : {}) }));
+    const failed = outs.find((o) => !o.ok);
+    showToast(failed ? failed.error ?? 'That did not work.' : sendToWords(to).replace(/^Send/, 'Sent'));
+    if (outs.some((o) => o.ok)) await refresh();
+    return !failed;
+  };
   const handAskBack = async (task: WorkItem, verdict: 'done' | 'yes' | 'changes', words: string) => {
     const out = await api.teamHandBack({ product: task.product, id: task.id, verdict, ...(words ? { words } : {}) });
     const first = firstName(team?.byId.get(task.ask?.owner ?? '') ?? null) || 'them';
-    showToast(out.ok ? `Handed back to ${first}.` : out.error ?? 'That did not work.');
+    // Answering a tag is a reply to them, and nothing about whose the thread is changes.
+    showToast(out.ok ? (task.ask?.kind === 'help' ? `Sent to ${first}.` : `Handed back to ${first}.`) : out.error ?? 'That did not work.');
     if (out.ok) await refresh();
     return !!out.ok;
   };
@@ -7456,7 +7493,7 @@ export default function App() {
     : null;
   // Everything else is the cards and the picked card's work; a chat is on the Chats page.
   const evKey = teamMode ? evPick ?? 'me' : null;
-  const evOn = teamMode && search === null && !settingsOpen && !teamShown && !focusedRepeat && !focused && !teammatesShown && !roomShown && !filesShown && !connectionsShown
+  const evOn = teamMode && search === null && !settingsOpen && !teamShown && !focusedRepeat && !focused && !teammatesShown && !roomShown && !filesShown
     && (view !== 'inbox' || !!evPick);
   const evMember = evOn ? members.find((m) => m.key === evKey) ?? null : null;
   // WHO IS WAITING ON WHOM: each member's count of what of theirs is in Needs you.
@@ -7503,7 +7540,7 @@ export default function App() {
       right={<AgentsLine n={evMember.agents} starting={evMember.starting}
         still={evMember.kind === 'person' ? `${evMember.inProgress ?? 0} in progress` : undefined} />} />;
   const needsYouCount = { inbox: (mineShown ? shownCount(inbox) : 0) + theirCount('inbox') + leadCount + sharedFileNews.length + followingNews.length };
-  const todayShown = teamMode && todayOn && !!snap && view === 'inbox' && search === null && !settingsOpen && !teamShown && !focusedRepeat && !focused && !teammatesShown && !roomShown && !filesShown && !connectionsShown;
+  const todayShown = teamMode && todayOn && !!snap && view === 'inbox' && search === null && !settingsOpen && !teamShown && !focusedRepeat && !focused && !teammatesShown && !roomShown && !filesShown;
   const teamDayFor = (range: TodayRange, window?: { from: number; to: number }) => teamToday({
     range, ...(window ? { window } : {}), now, me: team?.me ?? null, items: theDaysThreads(items, teammatesUi.live), products: snap?.products ?? [], cards: weekCards,
     decisions: Object.values(snap?.team?.rooms?.decisions ?? {}).flat(),
@@ -7525,11 +7562,9 @@ export default function App() {
     faces={new Map(members.map((m) => [m.key, m]))} dayFor={(w) => teamDayFor('today', w)} onOpen={openTodayLine} matesOn={teammatesUi.live} /> : null;
   const todayEl = todayShown ? todayPage() : null;
   const homeShown = homeOn && homeOpen && !!snap && search === null && !settingsOpen && !teamShown && !focusedRepeat && !focused
-    && !teammatesShown && !roomShown && !filesShown && !connectionsShown && !chatsPlaceShown;
+    && !teammatesShown && !roomShown && !filesShown && !chatsPlaceShown;
   const goHome = () => { openView('inbox'); setHomeOpen(true); };
   const inboxCount = inboxBadge({ rows: shownCount(inbox), leads: leadCount, fileNews: sharedFileNews.length, follows: followingNews.length });
-  const inboxHere = !homeShown && view === 'inbox' && search === null && !settingsOpen && !teamShown && !focused && !focusedRepeat
-    && !teammatesShown && !roomShown && !filesShown && !connectionsShown && !chatsPlaceShown;
   const engineFacts = { running: snap?.supervisor?.running, engines: snap?.engines };
   // The sidebar's Recent, which a phone has no sidebar to draw in. A chat with
   // a person is named for them and opens as their chat; a chat this window
@@ -7565,7 +7600,7 @@ export default function App() {
       const project = directSlugs.has(i.product) ? '' : i.productName;
       // A closed ask says how it ended ("Sam took it back"), not what it asked.
       const ended = from && i.ask && i.status === 'done' && team ? taskWords(i, team.products.get(i.product), team.me, (id) => firstName(team.byId.get(id) ?? null), true)?.word ?? null : null;
-      const asks = from && i.ask && i.assignee === team?.me && !ended ? (i.ask.kind === 'help' ? ' asks for help' : ' asks for a review') : '';
+      const asks = from && i.ask && i.assignee === team?.me && !ended ? (i.ask.kind === 'help' ? ' wrote to you' : ' asks for a review') : '';
       const photo = sent && !sent.agent ? team?.byId.get(sent.from)?.avatarUrl : null;
       return { key: `${i.product}/${i.id}`, ...(mate ? { face: faceSeed(mate) } : {}), ...(!from && !mate ? { agent: true, engine: rowEngine(i, engineFacts) } : {}), ...(photo ? { photo } : {}), letter: sent ? initialsOf(team?.byId.get(sent.from)?.name || from || '?') : from ? from.slice(0, 1).toUpperCase() : engineLetter(rowEngine(i, engineFacts)), title: rowTitle(i), from: ended ?? (from ? `${from}${asks}` : null), priority: rowPriorityId(shownPriority(i)), project, at: sentAtOf(i), unread: isUnread(i, seenAt, unreadSince, team?.me ?? null), ...(i.pinned && i.status !== 'done' ? { pinned: true } : {}) };
     },
@@ -7610,7 +7645,7 @@ export default function App() {
     });
   };
   const inboxPageUp = (['inbox', 'progress', 'snoozed', 'done'] as string[]).includes(view) && !onPhone() && search === null && !settingsOpen && !teamShown && !focusedRepeat && !focused
-    && !teammatesShown && !roomShown && !filesShown && !connectionsShown && !chatsPlaceShown && !evPick;
+    && !teammatesShown && !roomShown && !filesShown && !chatsPlaceShown && !evPick;
   const skyOnInbox = wearsInboxSky(sky) && !homeShown && inboxPageUp;
   // The light mountains have no strip over the list, so only the empty page wears them.
   const mountainsOnEmpty = !!sky?.art.mountains && !skyOnInbox && !homeShown && inboxPageUp;
@@ -7883,7 +7918,7 @@ export default function App() {
         onAccount={() => { setTeamOpen(false); setOpenCard(null); closeSearch(); setFocused(null); setInviteFocus(false); setSettingsPane('team'); setSettingsVisit((n) => n + 1); setSettingsOpen(true); }}
         onSignOut={() => { void api.teamSignOut().then(() => refresh()); }}
         onTeam={() => { setSettingsOpen(false); setSettingsPane(null); closeSearch(); setFocused(null); setOpenCard(null); setTeamOpen(true); }} onSettings={() => { setTeamOpen(false); setSettingsPane(null); setSettingsVisit((n) => n + 1); setSettingsOpen(true); }} inboxCount={inboxCount} scheduledCount={scheduledCount} view={view} collapsed={sideFolded} onSearch={openSearch} onCompose={() => setModal('compose')} onView={openView}
-        onHome={homeOn ? goHome : undefined} homePage={homeShown} onTeammatesPage={teammatesShown} onFiles={() => openFiles(null)} filesPage={filesShown} onConnections={() => openConnectionsPage(null)} connectionsPage={connectionsShown} rail={narrowSidebar} onHover={setRailOpen} onGroupsPage={roomOnTeam || directOpen || chatsPlaceShown || cardFromPlace}
+        onHome={homeOn ? goHome : undefined} homePage={homeShown} onTeammatesPage={teammatesShown} onFiles={() => openFiles(null)} filesPage={filesShown} rail={narrowSidebar} onHover={setRailOpen} onGroupsPage={roomOnTeam || directOpen || chatsPlaceShown || cardFromPlace}
         /* Without Groups the one row under Threads is Chats, and only while there are teammates. */
         groups={roomsUi.live ? roomsUi.sidebarGroups(roomOnTeam || directOpen || teammatesShown || chatsPlaceShown || cardFromPlace, teammatesUi.live || homeLayout === 'chats' ? openChats : undefined, homeLayout === 'chats' ? 'Team' : undefined) : teammatesUi.rail(teammatesShown)} />
       {/* THE REACH (w-5dcff78971). The corner is transparent and it is the
@@ -7893,8 +7928,6 @@ export default function App() {
       {fullScreenDoc && (
         <div className="chrome-reach" style={{ width: CHROME_REACH.width, height: CHROME_REACH.height }} aria-hidden="true" />
       )}
-      {glassOn && <GlassBand homeHere={homeShown} inboxHere={inboxHere} inboxCount={inboxCount}
-        onHome={homeOn ? goHome : undefined} onInbox={() => openView('inbox')} onSearch={openSearch} onCompose={() => setModal('compose')} />}
       <header className="topbar">
         {backForward}
         {/* THE TAB KEY IS THE ONE SHORTCUT THE APP NEVER TOLD ANYONE ABOUT
@@ -7959,7 +7992,7 @@ export default function App() {
               <CrossIcon />
             </button>
           </nav>
-        ) : (settingsOpen ? <div className="workspace-page-heading"><button className="workspace-back" aria-label="Back to previous page" title="Back to previous page (Esc)" onClick={() => { setSettingsOpen(false); setSettingsPane(null); }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><h1 className="workspace-title">{settingsPage === 'projects' ? 'Projects' : settingsPage === 'team' ? 'Team' : 'Settings'}</h1></div> : focused ? (inChats ? <><div className="gc-head"><div className="gc-head-col"><span className="workspace-title gc-col-title">{homeLayout === 'chats' ? 'Team' : 'Chats'}</span></div><div className="workspace-task-header cx-task-header" ref={setTaskHeader} /></div><div className="workspace-artifact-header" ref={setArtifactHeader} /></> : <><div className="workspace-task-header" ref={setTaskHeader} /><div className="workspace-artifact-header" ref={setArtifactHeader} /></>) : (filesShown ? <h1 className="workspace-title">Files</h1> : connectionsShown ? <h1 className="workspace-title">Connections</h1> : chatsPlaceShown ? <h1 className="workspace-title">Team</h1> : teamShown ? (openCard && snap?.team?.signedIn && snap.team.team ? <div className="workspace-task-header" ref={setTeamHeader} /> : <h1 className="workspace-title">{openCard ? (cardFromPlace ? 'Team' : 'Inbox') : 'Team'}</h1>) : evOn ? <h1 className="workspace-title">Inbox</h1> : teammatesShown ? teammatesUi.title : roomsUi.live && !roomShown ? <h1 className="workspace-title">Inbox</h1> : roomShown && roomsUi.heading ? roomsUi.heading.title : <h1 className="workspace-title">Inbox</h1>))}
+        ) : (settingsOpen ? <div className="workspace-page-heading"><button className="workspace-back" aria-label="Back to previous page" title="Back to previous page (Esc)" onClick={() => { setSettingsOpen(false); setSettingsPane(null); }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><h1 className="workspace-title">{settingsPage === 'projects' ? 'Projects' : settingsPage === 'team' ? 'Team' : 'Settings'}</h1></div> : focused ? (inChats ? <><div className="gc-head"><div className="gc-head-col"><span className="workspace-title gc-col-title">{homeLayout === 'chats' ? 'Team' : 'Chats'}</span></div><div className="workspace-task-header cx-task-header" ref={setTaskHeader} /></div><div className="workspace-artifact-header" ref={setArtifactHeader} /></> : <><div className="workspace-task-header" ref={setTaskHeader} /><div className="workspace-artifact-header" ref={setArtifactHeader} /></>) : (filesShown ? <h1 className="workspace-title">Files</h1> : chatsPlaceShown ? <h1 className="workspace-title">Team</h1> : teamShown ? (openCard && snap?.team?.signedIn && snap.team.team ? <div className="workspace-task-header" ref={setTeamHeader} /> : <h1 className="workspace-title">{openCard ? (cardFromPlace ? 'Team' : 'Inbox') : 'Team'}</h1>) : evOn ? <h1 className="workspace-title">Inbox</h1> : teammatesShown ? teammatesUi.title : roomsUi.live && !roomShown ? <h1 className="workspace-title">Inbox</h1> : roomShown && roomsUi.heading ? roomsUi.heading.title : <h1 className="workspace-title">Inbox</h1>))}
         {/* THE PLUS, THE COMMAND MARK AND THE COG STEP OFF WHILE SHE IS
             SEARCHING, and that is the half of the chosen design that is not the
             cross. It is forced, not chosen: .topbar and .body carry the same 22px
@@ -8008,7 +8041,6 @@ export default function App() {
               state and Summary button were left standing in their header. */}
           {focused && !settingsOpen && !teamShown && <span style={{display:'contents'}} ref={setCornerHeaderTarget}/>}
           {!focused && teamShown && openCard && <span style={{display:'contents'}} ref={setTeamCorner}/>}
-          {connectionsShown && <span style={{display:'contents'}} ref={setConnectionsCorner}/>}
           {/* SEARCH, NEW THREAD AND DISPLAY (approved 2026-10-01): the whole of
               the right end on the Inbox, which is the one page of threads now
               (w-05ff3d1438). Display holds the view, the sort and the filters.
@@ -8017,7 +8049,7 @@ export default function App() {
               (w-3c51d02de5) until an iPhone clipped it out of sight there,
               because that row scrolls sideways (w-33511040d7). */}
           {filesShown && !focused && <div className="th-right" id="fp-head-slot" />}
-          {!focused && !settingsOpen && !teamShown && !filesShown && !connectionsShown && (teammatesShown && !evOn ? teammatesUi.right : chatBar ? chatBar : roomShown && roomsUi.heading?.right !== undefined ? roomsUi.heading.right : (
+          {!focused && !settingsOpen && !teamShown && !filesShown && (teammatesShown && !evOn ? teammatesUi.right : chatBar ? chatBar : roomShown && roomsUi.heading?.right !== undefined ? roomsUi.heading.right : (
             <HeaderActions
               page="inbox"
               display={headerDisplay}
@@ -8152,9 +8184,7 @@ export default function App() {
                   onDoor={(d) => { if (d === 'inbox') openView('inbox'); else if (d === 'progress') { openView('inbox'); if (teamMode) goMine('progress'); else openView('progress'); } else openChatsPlace('team'); }}
                   onOpen={homeOpenRow} onMember={(key) => openChatsPlace(key)} onTeam={() => openChatsPlace('team')} />
               ) : chatsPlaceShown ? <ChatsFrame current={chatsListKey}>{chatsPlace === 'team' ? <div className="team-page">{standupPage(homeLayout === 'chats' ? (key) => openChatsPlace(key) : undefined)}</div> : placeEl}</ChatsFrame>
-              : connectionsShown ? (
-                <ConnectionsPlace now={now} focus={connectionsPage!.focus} onNotice={showToast} corner={connectionsCorner} cloudKeys={savedCloudKeyList} />
-              ) : filesShown ? (
+              : filesShown ? (
                 <FilesPlace project={filesPage!.project} onProject={(project) => setFilesPage({ project })} now={now} onNotice={showToast} onUndoable={pushUndo}
                   onSettings={(pane) => { setTeamOpen(false); setSettingsPane(pane); setSettingsVisit((n) => n + 1); setSettingsOpen(true); }}
                   onPlace={(p) => {
@@ -8220,6 +8250,7 @@ export default function App() {
                   giveTo={giveToFor(focused)}
                   onGive={(to, note) => { void giveThread(focused, to, note); }}
                   onAsk={team ? (to, kind, note, step) => { void askOnThread(focused, to, kind, note, step); } : undefined}
+                  onTag={team && !focused.ask ? (to, words) => tagOnThread(focused, to, words) : undefined}
                   asksCorner={team && !focused.ask ? <AsksChip item={focused} items={items} now={now} onTakeBack={(task) => { void takeAskBack(task); }} onMessage={(personId) => messageAbout(personId, rowTitle(focused))} /> : null}
                   shippedMark={shippedFor(focused)}
                   onShipped={(on) => { void markShipped(focused, on); }}
@@ -8349,7 +8380,12 @@ export default function App() {
                     // row there is no ledger to answer; the text is handed to
                     // the running session itself, and the toast says what came
                     // back rather than assuming it landed.
-                    if (focused.agent) { replyToAgent(focused, text); return; }
+                    if (focused.agent) {
+                      // A reply to a Claude Code terminal session moves it in and runs here.
+                      if (canMoveIn(focused.agent)) void bringIn(focused, { send: text });
+                      else replyToAgent(focused, text);
+                      return;
+                    }
                     // A schedule set on a reply, by the control or by the
                     // words. Applying the rule instead of delivering them would
                     // be the system swallowing something the user wrote, which is the
@@ -8574,8 +8610,8 @@ export default function App() {
                 onClose={closeArtifact}
                 onNotice={showToast}
                 aside={notesShown && focused ? <NotesSidebar key={`${focused.id}\n${openDoc.src}`} item={focused} src={openDoc.src}
-                  asked={cellComment} onAsked={() => setCellComment(null)} /> : undefined}
-                onComment={cellsTakeNotes ? commentOnTable : undefined}
+                  asked={fileComment} onAsked={() => setFileComment(null)} /> : undefined}
+                onComment={cellsTakeNotes ? commentOnFile : undefined}
                 firstMark={<>
                   {focused && focused.product === openDoc.product && canShareFile(openDoc.src) && <ShareLink icon product={openDoc.product} thread={focused.id} src={openDoc.src} signedIn={!!snap?.team?.signedIn} />}
                   {notesHere && focused && <NotesToggle open={notesOpen} waiting={(focused.artifacts?.notes ?? []).filter((n) => !n.resolved && stillWaiting(n)).length} onToggle={toggleNotes} />}
@@ -8836,6 +8872,11 @@ export default function App() {
         keyHints={keyHints}
         onSetKeyHints={(v) => { setModal(null); setHints(v); }}
         findThreads={findThreads}
+        findSettings={(q) => settingRows(q, pagesOn({ team: !!snap?.team?.configured, cloud: !!(snap.cloud?.managed || snap.cloud?.offered), rooms: !!roomsUi.settingsPane }).map((p) => p.id), (hit) => {
+          setModal(null); setTeamOpen(false);
+          setSettingsPane(hit.anchor ? `${hit.page}#${hit.anchor}` : hit.page);
+          setSettingsVisit((n) => n + 1); setSettingsOpen(true);
+        })}
         findChats={findChats}
         findInside={insideForPalette}
         findByDescription={askAiToFind ? findByDescription : undefined}
@@ -9104,7 +9145,6 @@ export default function App() {
           { id: 'all', title: 'Go to Files', hint: 'every file you can see', run: () => { setModal(null); openFiles(null); } },
           ...(filesForPalette?.projects ?? []).map((p) => ({ id: `project-${p}`, title: `Files in ${p}`, run: () => { setModal(null); openFiles(p); } })),
         ]}
-        onConnections={() => { setModal(null); openConnectionsPage(null); }}
         onHome={homeOn ? () => { setModal(null); goHome(); } : undefined}
         teammates={teammatesUi.live ? snap?.teammates?.list ?? [] : null}
         onTeammates={(which) => { setModal(null); teammatesUi.go(which); }}
@@ -9464,7 +9504,7 @@ export default function App() {
           AND IT NAMES THE TASK: the row's own title is the card's first line,
           and the sentence ("Started in Agentbox Team") the quiet one under it,
           picked out of fourteen drawings over four rounds. */}
-      {multiSel.size > 0 && !toast && !focused && !modal && !settingsOpen && !filesShown && !connectionsShown && (
+      {multiSel.size > 0 && !toast && !focused && !modal && !settingsOpen && !filesShown && (
         <TickedBar count={multiSel.size} view={view} onKey={(does) => {
           const sel = selectable.filter((i) => multiSel.has(i.id));
           if (does === 'clear') setMultiSel(new Set());

@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
+import { isThePublicRepository, nextVersion, serverConfig, whatIsLive, withVersion } from '../scripts/lib/deploy-rules.mjs';
 
 const scriptUrl = new URL('../scripts/deploy.mjs', import.meta.url);
 const source = fs.readFileSync(scriptUrl, 'utf8')
@@ -26,7 +26,7 @@ function deploy({ signedIn = false, expireDuringBuild = false, buildOk = true,
   const failed = { status: 1, stdout: '', stderr: 'failed' };
   let exitCode = 0;
   const context = {
-    path, os, fileURLToPath, nextVersion, serverConfig, whatIsLive, withVersion,
+    path, os, fileURLToPath, isThePublicRepository, nextVersion, serverConfig, whatIsLive, withVersion,
     RELEASE_REPO: 'example/releases',
     fs: {
       existsSync: () => true,
@@ -41,6 +41,7 @@ function deploy({ signedIn = false, expireDuringBuild = false, buildOk = true,
     execFileSync: () => JSON.stringify({ version: '1.0.0' }),
     spawnSync(command, args, options) {
       calls.push({ command, args, options });
+      if (command === 'git' && args[0] === 'remote') return ok('https://github.com/savannahfeder/agentbox.git');
       if (command === 'git' && args[0] === 'rev-parse') return ok('a'.repeat(40));
       if (command === 'npm' && args[0] === 'view') return ok(args[2] === 'versions' ? '[]' : published ? '1.0.0' : '0.9.0');
       if (command === 'npm' && args[0] === 'whoami') return signedIn ? ok('publisher') : failed;
@@ -110,13 +111,13 @@ describe('npm authentication during deployment', () => {
     expect(run.count('npm', 'publish')).toBe(0);
   });
 
-  it('puts out the download, the cloud machine and the cloud server before it asks npm for anything', () => {
+  it('puts out the download before it asks npm for anything, and leaves the cloud it shares with Dream alone', () => {
     const run = deploy();
     const npmFirst = Math.min(run.at('npm', 'login'), run.at('npm', 'publish'));
-    for (const step of ['scripts/publish-download.mjs', 'scripts/cloud-setup.mjs', 'scripts/cloud-gateway-setup.mjs']) {
-      expect(run.at('node', step), step).toBeGreaterThan(-1);
-      expect(run.at('node', step), step).toBeLessThan(npmFirst);
-    }
+    expect(run.at('node', 'scripts/publish-download.mjs')).toBeGreaterThan(-1);
+    expect(run.at('node', 'scripts/publish-download.mjs')).toBeLessThan(npmFirst);
+    expect(run.count('node', 'scripts/cloud-setup.mjs')).toBe(0);
+    expect(run.count('node', 'scripts/cloud-gateway-setup.mjs')).toBe(0);
   });
 
   it.each([{ loginOk: false }, { loginWorks: false }])('still puts out everything else when npm login fails or leaves npm signed out (%j)', (options) => {
@@ -124,8 +125,6 @@ describe('npm authentication during deployment', () => {
     expect(run.count('npm', 'login')).toBe(1);
     expect(run.count('npm', 'publish')).toBe(0);
     expect(run.count('node', 'scripts/publish-download.mjs')).toBe(1);
-    expect(run.count('node', 'scripts/cloud-setup.mjs')).toBe(1);
-    expect(run.count('node', 'scripts/cloud-gateway-setup.mjs')).toBe(1);
     // Not finished, and it says npm is the part left and the command that puts it there.
     expect(run.exitCode).toBe(1);
     expect(run.messages.some((l) => /✗ npm/.test(l) && l.includes('0.9.0'))).toBe(true);
@@ -137,7 +136,6 @@ describe('npm authentication during deployment', () => {
     const run = deploy({ signedIn: true, publishOk: false });
     expect(run.count('npm', 'publish')).toBe(1);
     expect(run.count('node', 'scripts/publish-download.mjs')).toBe(1);
-    expect(run.count('node', 'scripts/cloud-gateway-setup.mjs')).toBe(1);
     expect(run.exitCode).toBe(1);
     expect(run.messages.some((l) => /✗ npm/.test(l))).toBe(true);
   });

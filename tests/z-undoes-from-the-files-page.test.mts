@@ -23,7 +23,7 @@ const branch = (start: string) => {
 };
 
 describe('a page that keeps the keyboard still lets Z undo', () => {
-  for (const page of ['filesShown', 'connectionsShown', 'teammatesShown']) {
+  for (const page of ['filesShown', 'teammatesShown']) {
     it(`${page}: Z and z run the undo`, () => {
       const body = branch(`if (${page} &&`);
       expect(body).toContain("if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); undo(); return; }");

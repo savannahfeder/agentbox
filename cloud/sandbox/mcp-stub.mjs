@@ -18,19 +18,31 @@ if (!server || !sockPath) {
   process.exit(2);
 }
 
-const sock = net.connect(sockPath);
-sock.on('error', (err) => {
-  process.stderr.write(`mcp-stub: bridge unavailable: ${err.message}\n`);
-  process.exit(1);
-});
-sock.on('connect', () => {
-  sock.write(JSON.stringify({ server }) + '\n');
-  process.stdin.pipe(sock, { end: false });
-  process.stdin.on('end', () => sock.end());
-});
-// Lines from the Mac arrive as written: whole lines, in order, each ending in
-// a newline, so they can go straight to stdout.
-sock.pipe(process.stdout);
-// Once the Mac's side closes, everything it sent is written out before this
-// goes: a large last reply must not be cut off by the exit.
-sock.on('close', () => process.stdout.write('', () => process.exit(0)));
+// A bridge not listening yet (or not yet opened to this user) is waited for,
+// up to a deadline, so a stub started a moment early still gets its tools.
+const waitMs = Number(process.env.AGENTBOX_BRIDGE_WAIT_MS) || 60_000;
+const giveUpAt = Date.now() + waitMs;
+const NOT_YET = new Set(['ENOENT', 'ECONNREFUSED', 'EACCES']);
+
+function connect() {
+  const sock = net.connect(sockPath);
+  let open = false;
+  sock.on('error', (err) => {
+    if (!open && NOT_YET.has(err.code) && Date.now() < giveUpAt) { setTimeout(connect, 200); return; }
+    process.stderr.write(`mcp-stub: bridge unavailable: ${err.message}\n`);
+    process.exit(1);
+  });
+  sock.on('connect', () => {
+    open = true;
+    sock.write(JSON.stringify({ server }) + '\n');
+    process.stdin.pipe(sock, { end: false });
+    process.stdin.on('end', () => sock.end());
+    // Lines from the Mac arrive as written: whole lines, in order, each ending
+    // in a newline, so they can go straight to stdout.
+    sock.pipe(process.stdout);
+    // Once the Mac's side closes, everything it sent is written out before
+    // this goes: a large last reply must not be cut off by the exit.
+    sock.on('close', () => process.stdout.write('', () => process.exit(0)));
+  });
+}
+connect();

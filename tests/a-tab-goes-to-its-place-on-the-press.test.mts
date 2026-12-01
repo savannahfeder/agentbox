@@ -76,7 +76,7 @@ const pages = readFileSync(new URL('../renderer/src/threads/Pages.tsx', import.m
 describe('the tabs that move you between places', () => {
   it('every sidebar place acts on the press', () => {
     const tabs = [...nav.matchAll(/<button data-tab="(\w+)"[^\n]*/g)];
-    expect(tabs.map((t) => t[1]).sort()).toEqual(['connections', 'files', 'home', 'inbox', 'team']);
+    expect(tabs.map((t) => t[1]).sort()).toEqual(['files', 'home', 'inbox', 'team']);
     for (const [tag] of tabs) {
       expect(tag).toMatch(/\{\.\.\.actsOnPress\(/);
       expect(tag).not.toMatch(/onClick=/);

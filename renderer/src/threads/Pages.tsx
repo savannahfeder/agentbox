@@ -8,6 +8,7 @@
 import { laterTabShown } from '../later-tab';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { LiveMark } from '../components/LiveMark';
+import { ItemsContext } from '../items-context';
 import { createPortal } from 'react-dom';
 import { scrollerOf, useRowDrag } from './row-drag';
 import { chord } from '../this-keyboard';
@@ -150,8 +151,7 @@ export function RunningMark({ cloud = false }: { cloud?: boolean }) {
 /** How many tasks each thread filed are waiting for a yes, by `product/id`
  *  (App.tsx provides it, off `waitingCounts` in ../threads-made). */
 export const WaitingContext = createContext<Map<string, number>>(new Map());
-/** Your rows, so a row that waits on another can name it. */
-export const ItemsContext = createContext<readonly WorkItem[]>([]);
+export { ItemsContext };
 /** Every project, so a cause row can name the ones its threads are in. */
 export const ProductsContext = createContext<readonly Product[]>([]);
 
@@ -812,7 +812,8 @@ export function ThreadCells({ item, product, now, person, tab }: {
   const toldBy = inNeedsYou ? handedBackBy(item as Parameters<typeof handedBackBy>[0], lastAsk) : null;
   const backFrom = toldBy && team?.byId.has(toldBy) ? backWord(nameFirst(toldBy), asksHere.find((a) => !a.open && a.to === toldBy)?.verdict ?? null) : null;
   // Out with someone you asked: say who, not that nothing is running.
-  const askedOut = team && !cell.live && !backFrom ? askedOutWord(allItems ?? [], team.me, item.id, (id) => team.byId.get(id)?.name ?? '', askSeen(team.state.seen)) : null;
+  // In Needs you something needs you (their comment, the agent's answer), and saying who has the ask hid it.
+  const askedOut = team && !cell.live && !backFrom && !inNeedsYou ? askedOutWord(allItems ?? [], team.me, item.id, (id) => team.byId.get(id)?.name ?? '', askSeen(team.state.seen)) : null;
   // Handed on, it did not finish: it says who has it now.
   const handedWord = handedOnWord(item, team ? allItems ?? [] : null, team?.me ?? null);
   const shownWord = wants ?? backFrom ?? askedOut ?? handedWord ?? cellUnderTab(worded.word, tab, { fromPeople: !!waits || peopleWaitOnYou, asks: asksForYourWords(item) });
@@ -897,7 +898,7 @@ export function ThreadCells({ item, product, now, person, tab }: {
   // And a thread behind one says what it waits on, and that it comes back when that is fixed.
   const stuckOn = tab === 'snoozed' ? causeOf(item, allItems ?? []) : null;
   if (stuckOn) {
-    return <RowCells status={{ ...(status ?? cell), word: CAUSE_WAIT_WORD }} who={from} title={rowTitle(item)} aside={stuckOn.title} line={line} where={product?.name ?? ''} person={person}
+    return <RowCells status={{ ...(status ?? cell), word: CAUSE_WAIT_WORD }} who={from} title={rowTitle(item)} aside={rowTitle(stuckOn)} line={line} where={product?.name ?? ''} person={person}
       priority={shownPriority(item)} updatedAt={when} when={CAUSE_BACK_WORDS} now={now} />;
   }
   return <RowCells status={status} retry={askedOut ? undefined : retry} who={from} title={rowTitle(item)} line={line} aside={asideBesides(rowTitle(item), commented ?? (toApproveWords(waiting.get(`${item.product}/${item.id}`)) || null)) ?? undefined} shared={seen === 'people'} chosen={chosen} lock={lock} held={notStarted(item)} pinned={!!item.pinned && item.status !== 'done'} where={product?.name ?? ''} person={person}
@@ -1200,7 +1201,7 @@ export function InboxBoard({ items, products, display, now, onOpenItem, stateOf,
           const cardWaits = e.card && e.card.state !== 'done' ? linkWords(e.card.blockedBy, team?.byId) : null;
           const stuckOn = e.item ? causeOf(e.item, allItems ?? []) : null;
           const waitWord = e.item
-            ? (team ? askedOutWord(allItems ?? [], team.me, e.item.id, (id: string) => team.byId.get(id)?.name ?? '', askSeen(team.state.seen)) : null) ?? handedOnWord(e.item, team ? allItems ?? [] : null, team?.me ?? null) ?? waitWords(e.item, { items: allItems, cards: team?.state.cards ?? [], nameOf: (id: string) => team?.byId.get(id)?.name ?? 'Someone' })?.word ?? (stuckOn ? `Waits on ${stuckOn.title}` : undefined)
+            ? (team ? askedOutWord(allItems ?? [], team.me, e.item.id, (id: string) => team.byId.get(id)?.name ?? '', askSeen(team.state.seen)) : null) ?? handedOnWord(e.item, team ? allItems ?? [] : null, team?.me ?? null) ?? waitWords(e.item, { items: allItems, cards: team?.state.cards ?? [], nameOf: (id: string) => team?.byId.get(id)?.name ?? 'Someone' })?.word ?? (stuckOn ? `Waits on ${rowTitle(stuckOn)}` : undefined)
             : cardWaits && `Waits on ${cardWaits}`;
           const messageProduct = e.message && e.item ? products.find((p) => p.slug === e.item!.product) : null;
           const onThem = messageProduct && iSpokeLast(e.item!, messageProduct, team?.me ?? null)

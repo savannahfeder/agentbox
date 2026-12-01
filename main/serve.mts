@@ -50,14 +50,13 @@ import type { AnalyticsConfig } from './analytics.mts';
 import * as workItemsDisk from './store/work-items.mts';
 import { createTeamService, teamStateFile } from './team/index.mts';
 import type { TeamSession } from './team/index.mts';
-import { startConnections } from './connections/start.mts';
 import { ensurePersonalProject } from './team/projects.mts';
 import { loadCloudConfig, supabaseSession, headlessSessionFile, sessionFileOutsideStore } from './team/session.mts';
 import { gitHubPushSignIn } from './github-push-sign-in.mts';
 import { liveAddress } from './team/live-room.mts';
 import { roomsSetup } from './team/room-setup.mts';
 import { matesForTheTeam } from './teammate-reach.mts';
-import { alphaFeatures } from './settings.mts';
+import { alphaFeatures, multiplayerWasOff } from './settings.mts';
 import { appHome, carryMisplacedMachinery, carryMovedStoreMachinery, storeRootEnv } from './store/home.mts';
 import { keepAnswerModesIn } from './answer-modes.mts';
 
@@ -232,7 +231,6 @@ export function answerWhatOnlyTheWindowAnswered(ipcMain: CollectingIpcMain) {
   ipcMain.handle('zero:take-shared-file', () => null);
   ipcMain.handle('zero:crash', (_e, payload) => { reportFromRenderer(payload ?? {}); return null; });
   ipcMain.handle('zero:blank-check', () => null);
-  ipcMain.handle('zero:glass-tone', () => null);
   ipcMain.handle('zero:window-buttons', () => null);
   // The phone door belongs to the desktop app (main/phone-link.mts); a tab is told there is none.
   ipcMain.handle('zero:phone-link', () => null);
@@ -307,6 +305,7 @@ export async function bootHeadless({ dataDir = repoRoot, appDir = repoRoot, user
     shareSite: cloudConfig.phoneSite ?? null,
     ownMates: () => matesForTheTeam(store, config),
     sharing: () => alphaFeatures(config).multiplayer,
+    sharedFromNow: () => multiplayerWasOff(config),
     tellThread: (slug, id, o) => supervisor.tellThread(slug, id, o),
     rooms: roomsSetup({ config, store, supervisor, userDir }),
   }) : null;
@@ -328,9 +327,7 @@ export async function bootHeadless({ dataDir = repoRoot, appDir = repoRoot, user
   }
   supervisor.count = (name, props) => analytics.track(name, props);
   host.app.on('before-quit', () => analytics.track('app_quit', { seconds: Math.round(process.uptime()) }));
-  const connected = startConnections({ config, supervisor, appDir, userDir, openExternal: host.shell.openExternal, onChange: () => ipc?.push?.() });
-  host.app.on('before-quit', () => { void connected.stop(); });
-  ipc = registerIpc({ store, supervisor, config, window, analytics, host, team, connections: connected.connections, copies: connected.copies, onCount: () => usedToday(now()), liveAt: liveAddress(cloudConfig) });
+  ipc = registerIpc({ store, supervisor, config, window, analytics, host, team, onCount: () => usedToday(now()), liveAt: liveAddress(cloudConfig) });
   answerWhatOnlyTheWindowAnswered(host.ipcMain);
   return { config, store, supervisor, window, host, ipc, team, analytics, channels: host.ipcMain.handlers };
 }

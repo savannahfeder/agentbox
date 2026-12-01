@@ -205,7 +205,7 @@ describe('the short line, with Workspace folded', () => {
   it('still marks a folded heading as folded, which is what the rule reads', () => {
     const html = (folded) => {
       globalThis.localStorage = { getItem: (k) => (k === 'agentbox.sidebarFolds' && folded ? '["workspace"]' : null), setItem() {} };
-      try { return renderToStaticMarkup(createElement(WorkspaceNavigation, { view: 'inbox', collapsed: true, rail: true, onView() {}, onSearch() {}, onCompose() {}, onFiles() {}, onConnections() {} })); }
+      try { return renderToStaticMarkup(createElement(WorkspaceNavigation, { view: 'inbox', collapsed: true, rail: true, onView() {}, onSearch() {}, onCompose() {}, onFiles() {} })); }
       finally { delete globalThis.localStorage; }
     };
     expect(html(true)).toMatch(/class="ws-sec" aria-expanded="false"/);

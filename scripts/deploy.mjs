@@ -29,20 +29,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { leftFromARelease, nextVersion, serverConfig, whatIsLive, withVersion } from './lib/deploy-rules.mjs';
+import { isThePublicRepository, leftFromARelease, nextVersion, whatIsLive, withVersion } from './lib/deploy-rules.mjs';
 import { RELEASE_REPO } from './lib/live-download.mjs';
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const checkOnly = process.argv.includes('--check');
 const npmOnly = process.argv.includes('--npm');
-const startedAt = Date.now();
 const NOTARY_PROFILE = 'agentbox-notary';
 // notarytool's default store is closed while the screen is locked, and the
 // build reads it about ten minutes in. The login keychain file stays open.
 const NOTARY_KEYCHAIN = path.join(os.homedir(), 'Library', 'Keychains', 'login.keychain-db');
 const PACKAGE = 'agentbox-app';
-const SERVER = 'agentbox-gateway';
-const REGION = 'us-east-1';
+const SHARED_CLOUD = "the cloud machine and the cloud server are left as they are: Agentbox shares them with Dream, and Dream's folder releases them (npm run deploy there)";
 const NPM_LOGIN_MS = 15 * 60_000;
 
 const pkgPath = path.join(repo, 'package.json');
@@ -82,6 +80,14 @@ function live(cmd, args, env = {}, timeout = undefined, cwd = repo) {
 // ---------------------------------------------------------------------------
 // 1. THIS FOLDER, AT THE TIP OF MAIN.
 say('bringing this folder to the tip of main');
+const origin = quiet('git', ['remote', 'get-url', 'origin']).out;
+if (!isThePublicRepository(origin)) {
+  stop(`This folder's code comes from ${origin || 'no repository'}, not Agentbox's public one,`,
+    'so a release from here would put that code on agentbox.ac and into every Agentbox\'s updates.',
+    '',
+    'To update only the cloud machines from here, run: node scripts/run.mjs scripts/cloud-setup.mjs',
+    'Agentbox itself releases from ~/Desktop/dev/agentbox-team.');
+}
 let dirty = quiet('git', ['status', '--porcelain', '--untracked-files=no']).out;
 const changed = dirty ? dirty.split('\n').map((l) => l.trim().split(/\s+/).pop()) : [];
 if (changed.length === 1 && changed[0] === 'package.json'
@@ -279,12 +285,6 @@ const home = path.join(os.homedir(), '.agentbox');
 if (![path.join(repo, 'cloud', 'team.config.json'), path.join(home, 'team.config.json')].some((f) => fs.existsSync(f))) {
   missing.push('No team.config.json in cloud/ or ~/.agentbox, which the build and the cloud server both need.');
 }
-const configs = {};
-for (const name of ['cloud.json', 'cloud.own-aws.json']) {
-  try { configs[path.join(home, name)] = JSON.parse(fs.readFileSync(path.join(home, name), 'utf8')); } catch {}
-}
-const serverFile = serverConfig(configs);
-if (!serverFile) missing.push('No file in ~/.agentbox names the cloud server\'s AWS bucket (cloud.json or cloud.own-aws.json). Copy it from the Mac that set the cloud up.');
 if (!fs.existsSync(path.join(repo, 'build', 'icon.icns'))) missing.push('build/icon.icns is missing from this folder.');
 if (missing.length) stop(...missing.flatMap((m) => [`- ${m}`]));
 console.log('  certificate, analytics key, team and cloud settings: all here');
@@ -295,11 +295,6 @@ const signIns = [
     name: 'GitHub, to upload the download',
     ok: () => quiet('gh', ['api', `repos/${RELEASE_REPO}`, '--jq', '.permissions.push']).out === 'true',
     fix: () => live('gh', ['auth', 'login', '--web']),
-  },
-  {
-    name: 'AWS, to update the cloud server',
-    ok: () => quiet('aws', ['sts', 'get-caller-identity', '--cli-connect-timeout', '10', '--cli-read-timeout', '20']).ok,
-    fix: () => live('aws', ['login', '--region', REGION]),
   },
   {
     name: 'Apple, to notarise the app',
@@ -405,15 +400,7 @@ if (!live('node', ['scripts/publish-download.mjs', `release/Agentbox-${version}-
     `To finish, run: node scripts/publish-download.mjs release/Agentbox-${version}-universal.dmg --publish`);
 }
 
-// ---------------------------------------------------------------------------
-// 6. THE CLOUD MACHINE'S IMAGE, which every cloud run starts from. Built only
-// when cloud/sandbox/ or this Mac's Claude Code or Codex version changed.
-say('updating the cloud machine (a few minutes when it changed)');
-const imageOk = live('node', ['scripts/cloud-setup.mjs'], { AGENTBOX_CLOUD_CONFIG: serverFile });
-
-// The cloud server, from the same commit.
-say('updating the cloud server');
-const serverOk = live('node', ['scripts/cloud-gateway-setup.mjs'], { AGENTBOX_CLOUD_CONFIG: serverFile });
+say(SHARED_CLOUD);
 
 // ---------------------------------------------------------------------------
 // 7. NPM. The checks before-publish.mjs makes were made at step 1, against
@@ -437,26 +424,19 @@ say('reading back what is live');
 const npmNow = npmVersionNow(npmPublished ? version : null);
 const tagNow = quiet('gh', ['release', 'view', '--repo', RELEASE_REPO, '--json', 'tagName', '--jq', '.tagName']);
 const feedNow = quiet('curl', ['-sL', '-m', '20', `https://github.com/${RELEASE_REPO}/releases/latest/download/latest-mac.yml`]);
-const serverNow = quiet('aws', ['lambda', 'get-function-configuration', '--region', REGION, '--function-name', SERVER,
-  '--query', 'LastModified', '--output', 'text', '--cli-connect-timeout', '10', '--cli-read-timeout', '20']);
 const lines = whatIsLive({
   version,
-  startedAt,
   npm: npmNow.ok ? npmNow.out : null,
   download: tagNow.ok ? tagNow.out : null,
   feed: feedNow.ok ? (feedNow.out.match(/^version:\s*(.+)$/m)?.[1]?.trim() ?? null) : null,
-  server: serverOk && serverNow.ok ? serverNow.out : null,
 });
 console.log('');
 for (const l of lines) console.log(`  ${l.ok ? '✓' : '✗'} ${l.part.padEnd(17)} ${l.ok ? version : `still ${l.saw}`}`);
-console.log(`  ${imageOk ? '✓' : '✗'} ${'cloud machine'.padEnd(17)} ${imageOk ? 'up to date' : 'not rebuilt'}`);
-if (lines.every((l) => l.ok) && imageOk) {
+if (lines.every((l) => l.ok)) {
   console.log(`\nAgentbox ${version} is out everywhere. Restart Agentbox to run it yourself.`);
   callBack(`Agentbox ${version} is out everywhere.`);
   console.log('');
 } else {
   stop('Not every place has the new version yet; the ✗ lines above say which.',
-    lines.find((l) => l.part === 'npm' && !l.ok) ? `To put ${version} on npm, run: npm run deploy -- --npm` : '',
-    imageOk ? '' : `For the cloud machine, run: AGENTBOX_CLOUD_CONFIG=${serverFile} node scripts/cloud-setup.mjs`,
-    lines.find((l) => l.part === 'cloud server' && !l.ok) ? `For the cloud server, run: AGENTBOX_CLOUD_CONFIG=${serverFile} node scripts/cloud-gateway-setup.mjs` : '');
+    lines.find((l) => l.part === 'npm' && !l.ok) ? `To put ${version} on npm, run: npm run deploy -- --npm` : '');
 }

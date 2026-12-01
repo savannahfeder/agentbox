@@ -154,13 +154,15 @@ function workLine(at: number, name: string, hint: string): AgentWork {
   // shape it was not taught, and the line is then the command it always was:
   // a guessed verb cannot be checked against anything on the screen.
   const plain = name === 'Bash' ? commandWork(hint) : null;
+  // A command with no plain words says so, and the command stays one press behind it.
+  const unread = name === 'Bash' && !plain && !!plainCommand(hint);
   const subject = plain ? plain.subject
     : ROW_ID.test(hint.trim()) ? ''
-      : name === 'Bash' ? plainCommand(hint) : shortPath(hint);
+      : unread ? '' : shortPath(hint);
   return {
     kind: 'work',
     at,
-    verb: plain ? plain.verb : workVerb(name),
+    verb: plain ? plain.verb : unread ? 'ran a command' : workVerb(name),
     subject,
     // THE FILE IT CHANGED, whole, which is what the thread turns into a chip
     // into the code. The trace writes one argument per line and for an edit
@@ -172,7 +174,7 @@ function workLine(at: number, name: string, hint: string): AgentWork {
     // A LINE PUT IN WORDS ALWAYS CARRIES IT, even when the words name nothing
     // ("Checked what changed"), because the words are the only thing left on
     // screen and the command has to stay one press behind them.
-    ...(plain || (subject && subject !== hint.trim()) ? { full: hint.trim() } : {}),
+    ...(plain || unread || (subject && subject !== hint.trim()) ? { full: hint.trim() } : {}),
     output: '',
     lines: 0,
     failed: false,
@@ -462,7 +464,8 @@ function collapseRepeats(placed: Placed[]): Placed[] {
     // here rules out nothing at runtime; it is how the compiler knows that.
     const before = prev >= 0 ? placed[prev] : null;
     const last = before && placedIsSaid(before) ? before : null;
-    if (!last || last.node.who !== 'it' || here.node.who !== 'it') { prev = i; continue; }
+    // A teammate's words are a person's, never an agent repeating itself.
+    if (!last || last.node.who !== 'it' || here.node.who !== 'it' || here.node.fromId || last.node.fromId) { prev = i; continue; }
 
     const a = flat(last.node.text ?? '');
     const b = flat(here.node.text ?? '');
@@ -629,7 +632,7 @@ export function itemThread(
         event.words = rest;
       }
       placed.push({
-        node: { at: event.at, who: event.who === 'you' ? 'you' : 'it', text: event.words, ...(event.by ? { by: event.by } : {}), ...(event.from ? { from: event.from } : {}), ...(event.fromId ? { fromId: event.fromId } : {}), ...(event.voice ? { voice: event.voice } : {}), ...(event.uid ? { uid: event.uid } : {}), ...(event.inReplyTo ? { inReplyTo: event.inReplyTo } : {}), ...(event.ran ? { ran: event.ran } : {}), ...(event.edited ? { edited: event.edited } : {}), ...(event.deleted ? { deleted: true } : {}), ...(event.fileMark ? { fileMark: event.fileMark } : {}), ...(event.says ? { says: event.says } : {}), ...(event.asked ? { asked: event.asked } : {}), ...(event.sendsAt ? { sendsAt: event.sendsAt } : {}) },
+        node: { at: event.at, who: event.who === 'you' ? 'you' : 'it', text: event.words, ...(event.by ? { by: event.by } : {}), ...(event.from ? { from: event.from } : {}), ...(event.fromId ? { fromId: event.fromId } : {}), ...(event.voice ? { voice: event.voice } : {}), ...(event.uid ? { uid: event.uid } : {}), ...(event.inReplyTo ? { inReplyTo: event.inReplyTo } : {}), ...(event.ran ? { ran: event.ran } : {}), ...(event.edited ? { edited: event.edited } : {}), ...(event.deleted ? { deleted: true } : {}), ...(event.fileMark ? { fileMark: event.fileMark } : {}), ...(event.says ? { says: event.says } : {}), ...(event.asked ? { asked: event.asked } : {}), ...(event.askKind ? { askKind: event.askKind } : {}), ...(event.sendsAt ? { sendsAt: event.sendsAt } : {}) },
         run: null,
         answer: isAnswer ? { at: event.at, text: event.words, field: event.field as 'result' | 'note', ...(event.ran ? { ran: event.ran } : {}), app: event.says === 'app' } : null,
       });

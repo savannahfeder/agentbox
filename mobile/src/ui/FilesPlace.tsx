@@ -60,7 +60,7 @@ function FileRow({ file, first, now, open, hold }: { file: PhoneFile; first: boo
       <View style={{ flex: 1, minWidth: 0 }}>
         <T numberOfLines={1} style={{ fontSize: 16, lineHeight: 21.6, letterSpacing: -0.16, color: file.big ? color.dim : color.text }}>{file.name}</T>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 8 }}>
-          <T numberOfLines={1} style={{ fontFamily: font.mono, fontSize: 11, lineHeight: 20, letterSpacing: 0.55, textTransform: 'uppercase', color: color.dim, flexShrink: 0, maxWidth: '40%' }}>{file.projectName}</T>
+          <T numberOfLines={1} style={{ fontFamily: font.medium, fontSize: 13, lineHeight: 20, color: color.dim, flexShrink: 0, maxWidth: '40%' }}>{file.projectName}</T>
           <T style={small}>·</T>
           {file.big
             ? <T numberOfLines={1} style={{ ...small, flexShrink: 1 }}>{`${sizeWords(file.bytes)}, too big for your phone`}</T>
@@ -122,7 +122,7 @@ export function FilesPlace({ tabs }: { tabs: ReactNode }) {
       <TopBar title="Files" right={<IconButton label="Settings" onPress={() => router.push('/settings')}><Gear /></IconButton>} below={tabs} />
       {files.length > 0 && (
         <View style={{ paddingTop: 12, paddingBottom: 6, gap: 10 }}>
-          <View style={{ marginHorizontal: size.inset, height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderWidth: 1, borderRadius: corner.small, borderColor: color.line, backgroundColor: color.field }}>
+          <View style={{ marginHorizontal: size.inset, height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderRadius: corner.small, backgroundColor: color.field }}>
             <Magnifier size={15} tint={color.faint} />
             <TextInput value={query} onChangeText={setQuery} placeholder="Search files" placeholderTextColor={color.faint} accessibilityLabel="Search files"
               autoCorrect={false} autoCapitalize="none" returnKeyType="search" clearButtonMode="while-editing"

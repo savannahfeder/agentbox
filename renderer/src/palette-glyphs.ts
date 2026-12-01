@@ -107,7 +107,6 @@ const BY_ID: Record<string, IconName> = {
   'view-done': 'done',
   'view-groups': 'hash',
   'view-teammates': 'team',
-  'view-connections': 'link',
   'new-teammate': 'add-person',
   update: 'download',
   'update-move': 'move',
@@ -166,6 +165,7 @@ const BY_ID: Record<string, IconName> = {
 const BY_PREFIX: [string, IconName][] = [
   ['outside-', 'inbox'],
   ['teammate-pause-', 'pause'],
+  ['setting:', 'settings'],
   ['teammate-', 'person'],
   ['chat-person-', 'person'],
   ['chat-', 'hash'],

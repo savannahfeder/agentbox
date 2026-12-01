@@ -112,7 +112,7 @@ export interface Shortcut {
   /**
    * The word set between two caps. Absent means they simply sit side by side,
    *  which is what ↑ ↓ means: both of them, either way. */
-  join?: 'or' | 'to';
+  join?: 'or' | 'to' | 'then';
   /** What it does, in plain English. ONE sentence, under seventy characters. */
   what: string;
 }
@@ -171,6 +171,10 @@ export const SHORTCUTS: ShortcutGroup[] = [
     // not an answer; the heading says when the keys work, which is the scheme.
     label: 'In a task you have opened',
     keys: [
+      // focused branch and the teammate card: scrollTheThread (thread-scroll-keys.ts).
+      // The arrows also scroll when no options are offered; left unlisted, as
+      // their row says what they do when there are.
+      { keys: ['Space', '⇧Space'], join: 'or', what: 'Scroll the thread down or up a screen.' },
       // focused branch: 'r' → setModal('reply'); list switch: 'r' in the inbox
       { keys: ['R'], what: 'Write back to the agent.' },
       // Compose.tsx onKeyDown: (meta||ctrl) && Enter → send; Focus.tsx the same
@@ -236,6 +240,20 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: ['⌘/'], what: 'Comment on the words you selected.' },
       // (meta||ctrl) && '\\' → toggleSidebarShrinks, the sidebar button's own press.
       { keys: ['⌘\\'], what: 'Keep the sidebar open, or shrink it to icons.' },
+    ],
+  },
+  {
+    // renderer/src/go-to-keys.ts, answered above every page's own keys in
+    // App.tsx. Only the pages everyone has: Groups (G then G) and Teammates
+    // (G then T) exist only on a team, and ⌘K draws them on their own rows.
+    label: 'Going to a page',
+    keys: [
+      { keys: ['G', 'H'], join: 'then', what: 'Go to Home.' },
+      { keys: ['G', 'I'], join: 'then', what: 'Go to Inbox.' },
+      { keys: ['G', 'P'], join: 'then', what: 'Go to In progress.' },
+      { keys: ['G', 'L'], join: 'then', what: 'Go to Later.' },
+      { keys: ['G', 'D'], join: 'then', what: 'Go to Done.' },
+      { keys: ['G', 'F'], join: 'then', what: 'Go to Files.' },
     ],
   },
 ];
