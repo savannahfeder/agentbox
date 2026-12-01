@@ -164,15 +164,18 @@ function signIn(s, { required = true } = {}) {
 }
 
 // npm's browser approval runs out when nobody is there (0.1.25: a 404 after
-// half an hour), so a failed publish waits for Enter and tries again.
+// half an hour), and for 0.1.35 and 0.1.36 it answered 404 at once. So a
+// failed publish waits for Enter and tries again with the code from the
+// authenticator app, which `--auth-type=legacy` makes npm ask for in Terminal.
 const NPM_TRIES = 3;
 function publishToNpm(v, cwd = repo) {
   callBack(`npm needs you to approve publishing ${v}.`);
   for (let attempt = 1; ; attempt++) {
-    if (live('npm', ['publish'], { AGENTBOX_PUBLISH_ANYWAY: '1' }, undefined, cwd)) return true;
+    const how = attempt === 1 ? [] : ['--auth-type=legacy'];
+    if (live('npm', ['publish', ...how], { AGENTBOX_PUBLISH_ANYWAY: '1' }, undefined, cwd)) return true;
     if (attempt === NPM_TRIES) return false;
-    callBack(`npm did not publish ${v}. Press Enter in Terminal to try again.`);
-    console.log(`\n  npm did not publish; the reason is just above. Press Enter to try again (${NPM_TRIES - attempt} left), or wait 15 minutes to leave npm for later.`);
+    callBack(`npm did not publish ${v}. Press Enter in Terminal to try again with your authenticator code.`);
+    console.log(`\n  npm did not publish; the reason is just above. Press Enter to try again with the 6-digit code from your authenticator app (${NPM_TRIES - attempt} left), or wait 15 minutes to leave npm for later.`);
     if (spawnSync('bash', ['-c', `read -r -t ${NPM_LOGIN_MS / 1000}`], { stdio: 'inherit' }).status !== 0) return false;
   }
 }

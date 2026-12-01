@@ -117,7 +117,7 @@ describe('the deploy script', () => {
   // has already put out everything else (a-deploy-waits-until-publishing-to-log-in-to-npm).
   it('runs the Mac build, the download and npm, in that order', () => {
     const at = (s) => deploy.indexOf(s);
-    for (const s of ["'scripts/release.mjs'", "['publish']", "'scripts/publish-download.mjs'"]) {
+    for (const s of ["'scripts/release.mjs'", "['publish', ...how]", "'scripts/publish-download.mjs'"]) {
       expect(at(s), s).toBeGreaterThan(-1);
     }
     expect(at("'scripts/release.mjs'")).toBeLessThan(at("'scripts/publish-download.mjs'"));
