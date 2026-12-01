@@ -103,7 +103,7 @@ describe('the rest of what you see', () => {
     // The toast names the thread and the key now
     // (tests/every-undo-you-can-press-z-for-says-so).
     expect(app).toContain('`Later: ${moved}. Back ${label.toLowerCase()}${SAYS_UNDO}`');
-    expect(app).toContain("pushUndo({ label: 'Back in your inbox', undoes: 'undo moving it to Later'");
+    expect(app).toContain("return { label: 'Back in your inbox', undoes: 'undo moving it to Later'");
     expect(app).toContain("words: 'Undid moving it to Later'");
     expect(app).toContain('`Could not move it to Later: ');
   });

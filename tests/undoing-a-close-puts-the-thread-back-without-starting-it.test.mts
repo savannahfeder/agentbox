@@ -128,7 +128,7 @@ describe('the store puts each kind of row back as it was', () => {
 describe('every close Z undoes in the window says what the thread was', () => {
   const app = fs.readFileSync(new URL('../renderer/src/App.tsx', import.meta.url), 'utf8');
   it('passes reopenAs on each reopen', () => {
-    const reopens = app.match(/pushUndo\(\{ label: `Reopened:[\s\S]*?\} \}\);/g) ?? [];
+    const reopens = app.match(/return \{ label: `Reopened:[\s\S]*?\} \};/g) ?? [];
     expect(reopens.length).toBe(3);
     for (const r of reopens) {
       for (const call of r.match(/api\.answer\(\{[^}]*status: 'open'[^}]*\}\)/g) ?? []) {

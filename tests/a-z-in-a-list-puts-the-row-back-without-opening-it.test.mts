@@ -65,7 +65,7 @@ describe('a Z while you are reading a list', () => {
 
 describe('the app asks the rule on both of the paths that answer Z', () => {
   it('past the grace window, with whether a task is open', () => {
-    const from = app.indexOf('const { take: last, rest, instant } = nextUndo(undoStack, now);');
+    const from = app.indexOf('const { take: last, instant } = nextUndo(newest ? [newest] : [], now);');
     const late = app.slice(from, app.indexOf('/* ------------------------------- keyboard', from));
     expect(late).toContain('shownAfterUndo(restored, last.brings, { onATask: !!focused })');
     expect(late).toContain('setFocused(shown.open); markSeen(shown.open);');

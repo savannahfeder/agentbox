@@ -74,7 +74,7 @@ describe('a Z whose undo fails', () => {
 
   it('puts the entry back on the pile, so the next Z does not reach past it', () => {
     const caught = undo.slice(undo.indexOf('} catch (err) {'));
-    expect(caught).toMatch(/setUndoStack\(\(u\) => \[\.\.\.u, last\]\)/);
+    expect(caught).toMatch(/undoPlaces\.putBack\(last\)/);
   });
 
   it('says out loud that it could not be undone', () => {

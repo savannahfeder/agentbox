@@ -34,6 +34,6 @@ describe('the wiring', () => {
     expect(app).toMatch(/onReopenDone=\{\(\) => reopenDone\(focused\)\}/);
     const fn = app.slice(app.indexOf('const reopenDone = useCallback'), app.indexOf('const reopenDone = useCallback') + 900);
     expect(fn).toMatch(/status: 'open'/);
-    expect(fn).toMatch(/pushUndo/);
+    expect(fn).toMatch(/undoPlaces\.holdFor/);
   });
 });

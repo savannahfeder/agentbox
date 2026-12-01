@@ -212,8 +212,8 @@ describe('in the app', () => {
     expect(branch).toMatch(/\breturn;\s*}\s*$/);
   });
   it('Done and Later on a chat are each pushed for Z', () => {
-    expect(app).toMatch(/const chatDone = async[\s\S]{0,700}pushUndo\(/);
-    expect(app).toMatch(/const putChatOff = async[\s\S]{0,700}pushUndo\(/);
+    expect(app).toMatch(/const chatDone = async[\s\S]{0,700}undoPlaces\.holdFor\(/);
+    expect(app).toMatch(/const putChatOff = async[\s\S]{0,700}undoPlaces\.holdFor\(/);
   });
   it('L on a chat row in Needs you opens its Later', () => {
     expect(app).toContain('else if (keyLead?.mention) openChatLaterRef.current(keyLead.mention.roomId, keyLead.mention.roomName);');

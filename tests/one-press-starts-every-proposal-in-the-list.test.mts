@@ -188,7 +188,7 @@ describe('where it is wired', () => {
 
   it('pushes one undo for the lot, so one Z takes all of them back', () => {
     expect(body).toMatch(/answerAllWrites\(kids, act\)/);
-    expect(body.match(/pushUndo\(/g)).toHaveLength(1);
+    expect(body.match(/undoPlaces\.holdFor\(/g)).toHaveLength(1);
   });
 
   it('stops whatever an approval already started when Z takes Start all back', () => {
