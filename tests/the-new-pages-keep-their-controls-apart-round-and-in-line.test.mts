@@ -25,7 +25,7 @@ describe('the new pages', () => {
 
   it('round the chips and buttons that were square', () => {
     const css = read('renderer/src/soft-corners.css');
-    for (const c of ['.cn-button', '.tq-chip', '.ev-msg']) expect(css).toContain(c);
+    for (const c of ['.tq-chip', '.ev-msg']) expect(css).toContain(c);
   });
 
   it('centre a person\'s name on their face when they have no status', () => {

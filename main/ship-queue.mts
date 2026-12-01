@@ -108,6 +108,7 @@ export interface ShipQueueOptions {
 }
 
 export const shipSettingsFile = (userDir: string) => path.join(userDir, 'ship.json');
+export const SHIP_SETTINGS_ENV = 'AGENTBOX_SHIP_SETTINGS';
 
 // WHICH "READY" EACH TASK HAS ALREADY BEEN SHIPPED FOR, by the moment its
 // label was written. Taking the label off is not enough: a label the person
@@ -403,6 +404,9 @@ export function stopShips() {
   for (const [pid, markQuit] of runningShips) { markQuit(); signalShip(pid, 'SIGTERM'); }
 }
 
+// The queue's own run must not be told to ship by label.
+const withoutShipSettings = (env: NodeJS.ProcessEnv) => { const { [SHIP_SETTINGS_ENV]: _named, ...rest } = env; return rest; };
+
 export async function runScript(script: string, cwd: string, { timeout = SHIP_MS, wholeSuiteTimeout = WHOLE_SUITE_SHIP_MS, env = process.env, gitConfig = [], graceMs = 5000, base = null, stdin }: { timeout?: number; wholeSuiteTimeout?: number; env?: NodeJS.ProcessEnv; gitConfig?: [string, string][]; graceMs?: number; base?: string | null; stdin?: string } = {}): Promise<ShipRun> {
   const node = env.npm_node_execpath && fs.existsSync(env.npm_node_execpath) ? env.npm_node_execpath : 'node';
   const gate = await baseHooksPath(cwd, base);
@@ -415,7 +419,7 @@ export async function runScript(script: string, cwd: string, { timeout = SHIP_MS
     try {
       // Its own process group, so a stop reaches the hook's test run and not
       // only this script.
-      child = spawn(node, [script], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0', ...baseGate }, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], detached: ownGroup, windowsHide: true });
+      child = spawn(node, [script], { cwd, env: { ...withoutShipSettings(env), GIT_TERMINAL_PROMPT: '0', ...baseGate }, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], detached: ownGroup, windowsHide: true });
       if (stdin !== undefined) { child.stdin!.on('error', () => {}); child.stdin!.end(stdin); }
     } catch (e) {
       resolve({ code: 1, out: String((e as Error)?.message ?? e) });

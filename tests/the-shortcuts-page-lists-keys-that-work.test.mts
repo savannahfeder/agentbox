@@ -170,7 +170,6 @@ const HANDLED = {
   'I': [[goKeys, "inbox: 'I'"], [goKeys, "inbox: 'inbox'"], [app, 'openView(tab);']],
   'P': [[goKeys, "progress: 'P'"], [goKeys, "progress: 'progress'"], [app, 'openView(tab);']],
   'F': [[goKeys, "files: 'F'"], [app, "else if (page === 'files') openFiles(null);"]],
-  'C': [[goKeys, "connections: 'C'"], [app, "else if (page === 'connections') openConnectionsPage(null);"]],
   // Later and Done, which are columns of In progress with a team on.
   'D': [[goKeys, "done: 'D'"], [goKeys, "later: 'snoozed', done: 'done'"], [app, 'const tab = goesToTab(page, { team: !!teamTabs });']],
 };

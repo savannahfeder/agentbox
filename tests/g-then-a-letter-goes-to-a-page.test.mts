@@ -168,7 +168,7 @@ describe('the app answers it', () => {
   // Both testers pressed G then I on Settings > Shortcuts, reading the keys, and stayed there.
   it('above every page that keeps its own keys, Settings and the sign-in page included', () => {
     expect(seq).toBeGreaterThan(app.indexOf('if (signInGateRef.current) return;', HANDLER));
-    for (const page of ['if (settingsOpen) return;', 'if (newProject) {', 'if (roomShown && e.key', 'if (teammatesShown && e.key', 'if (connectionsShown && e.key', 'if (filesShown && e.key', '      if (focused) {']) {
+    for (const page of ['if (settingsOpen) return;', 'if (newProject) {', 'if (roomShown && e.key', 'if (teammatesShown && e.key', 'if (filesShown && e.key', '      if (focused) {']) {
       expect(seq, page).toBeLessThan(app.indexOf(page, HANDLER));
     }
   });
@@ -187,7 +187,7 @@ describe('the app answers it', () => {
 
   it('goes the way ⌘K goes, and only to pages that are there', () => {
     const go = app.slice(app.indexOf('const goToPage = (page: GoPage)'), app.indexOf('const goToPageNow'));
-    for (const call of ["if (modal === 'reply') setModal(null);", 'setSettingsOpen(false); setSettingsPane(null);', 'const tab = goesToTab(page, { team: !!teamTabs });', 'openView(tab);', "if (homeOn) goHome();", 'if (roomsUi.live) roomsUi.openTab();', 'openFiles(null)', 'openConnectionsPage(null)', "if (teammatesUi.live) teammatesUi.go('team');"]) {
+    for (const call of ["if (modal === 'reply') setModal(null);", 'setSettingsOpen(false); setSettingsPane(null);', 'const tab = goesToTab(page, { team: !!teamTabs });', 'openView(tab);', "if (homeOn) goHome();", 'if (roomsUi.live) roomsUi.openTab();', 'openFiles(null)',"if (teammatesUi.live) teammatesUi.go('team');"]) {
       expect(go, call).toContain(call);
     }
   });
@@ -225,7 +225,7 @@ describe('⌘K shows the keys on its Go to rows', () => {
     onView: noop, onPause: noop, onResume: noop, onRankFirst: noop, onNewProject: noop, onNewThread: noop,
     onStanding: noop, onSettings: noop, onShortcuts: noop, keyHints: true, onSetKeyHints: noop,
     onFirstRun: noop, onTutorial: noop, onImportAgents: noop, onClose: noop, onCheckUpdate: noop, onFlipView: noop,
-    findThreads: () => [], onHome: noop, onConnections: noop, roomsOn: true, onGroups: noop,
+    findThreads: () => [], onHome: noop, roomsOn: true, onGroups: noop,
     teammates: [], onTeammates: noop, filePages: [{ id: 'all', title: 'Go to Files', run: noop }, { id: 'project-a', title: 'Files in A', run: noop }],
     typed: 'go to', ...props,
   }));
@@ -241,7 +241,7 @@ describe('⌘K shows the keys on its Go to rows', () => {
     expect(capsOf(html, 'Go to In progress')).toEqual(['G', 'P']);
     expect(capsOf(html, 'Go to Groups')).toEqual(['G', 'G']);
     expect(capsOf(html, 'Go to Files')).toEqual(['G', 'F']);
-    expect(capsOf(html, 'Go to Connections')).toEqual(['G', 'C']);
+    expect(html).not.toContain('Go to Connections');
     expect(capsOf(html, 'Go to Teammates')).toEqual(['G', 'T']);
     expect(html).toContain('class="palette-then">then<');
   });

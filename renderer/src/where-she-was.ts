@@ -109,7 +109,6 @@ export interface Place {
   home?: boolean;
   // The pages beside the inbox, each as the state App.tsx keeps for it.
   files?: { project: string | null };
-  connections?: boolean;
   team?: boolean;
   chats?: string;
   room?: string;
@@ -163,7 +162,7 @@ export function readPlace(storage: Pick<Storage, 'getItem'>): Place | null {
     const f = (p.files as Record<string, unknown>).project;
     if (f === null || (typeof f === 'string' && f)) place.files = { project: f };
   }
-  for (const key of ['connections', 'team', 'today', 'roomInInbox'] as const) if (p[key] === true) place[key] = true;
+  for (const key of ['team', 'today', 'roomInInbox'] as const) if (p[key] === true) place[key] = true;
   for (const key of ['chats', 'room', 'teammate'] as const) {
     const v = p[key];
     if (typeof v === 'string' && v) place[key] = v;
@@ -203,6 +202,6 @@ export function placeIsSomewhere(place: Place | null): place is Place {
   return place.view !== 'inbox'
     || !!place.item || !!place.repeat || !!place.settings
     || place.search !== undefined || !!place.row
-    || place.home === false || !!place.files || !!place.connections || !!place.team
+    || place.home === false || !!place.files || !!place.team
     || !!place.chats || !!place.room || !!place.teammate || !!place.today;
 }

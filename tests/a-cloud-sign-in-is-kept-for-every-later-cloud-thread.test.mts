@@ -83,8 +83,7 @@ describe('a cloud sign-in that worked', () => {
     expect(out.keep).toBeUndefined();
     expect(out.message).not.toMatch(/call sign_in/);
     expect(out.message).toMatch(/AGENTBOX-NEEDS: key/);
-    // A tool server's own sign-in has no key to ask for, so it goes to Connections, which every thread uses.
-    expect(out.message).toMatch(/agentbox:\/\/connections/);
+    expect(out.message).not.toMatch(/agentbox:\/\/connections/);
     expect((await signedIn('Supabase')).out.message).not.toMatch(/agentbox:\/\/connections/);
   });
 

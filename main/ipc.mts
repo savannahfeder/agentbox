@@ -2945,7 +2945,7 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
   });
   // A failing check still answers with a tile: its state is the answer.
   const toolsChanged = () => { void team?.publishConnections?.(); push(); };
-  team?.bindConnections?.(() => connections!.connectedIds());
+  if (connections) team?.bindConnections?.(() => connections.connectedIds());
   const noTools = { tiles: [], canEncrypt: false, projects: [], groups: [] };
   copies?.bindPlace(filesPlaceNow);
   const copyProjects = () => store.listProducts().filter((p) => !p.team?.direct).map((p) => {

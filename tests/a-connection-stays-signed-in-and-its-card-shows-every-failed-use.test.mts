@@ -17,7 +17,6 @@ import { createBroker } from '../main/connections/broker.mts';
 import { createConnections } from '../main/connections/index.mts';
 import { closeSignInRows } from '../main/connections/start.mts';
 import { catalogFor, connectionLine, STATES } from '../shared/connections-catalog.mts';
-import { failureLine, peopleOnCard, stateLine, whenLine } from '../renderer/src/connections/connections-shown';
 
 const key = crypto.randomBytes(32);
 const cipher = {
@@ -139,28 +138,24 @@ describe('a sign-in is kept alive where the tool allows', () => {
   });
 });
 
-describe('the card shows what really happened', () => {
+describe('every use is recorded', () => {
   it('moves when an agent uses the tool', async () => {
     await conn.connect(ID);
     clock += 20 * 60_000;
-    expect(stateLine(await tile(), clock)).toBe('Works 20 min ago');
     await call('list_issues');
     const t = await tile();
+    expect(t.state).toBe('works');
     expect(t.lastUsedAt).toBe(clock);
-    expect(stateLine(t, clock + 60_000)).toBe('Works, used 1 min ago');
   });
 
-  it('a failed read shows at once with its time, in place of Works', async () => {
+  it('a failed read is kept at once with its time', async () => {
     await conn.connect(ID);
     clock += 60_000;
     fx.switches.down = true;
     expect((await call('get_issue', { id: 'LUM-41' })).isError).toBe(true);
     const t = await tile();
     expect(t.failures[0]).toMatchObject({ tool: 'get_issue', wrote: false, at: clock });
-    expect(failureLine(t.failures[0], clock)).toMatch(/get_issue|Read an issue/);
-    // It reads as down here; a failure that does not change the state still takes Works' place.
-    expect(stateLine(t, clock)).toMatch(/^Down since/);
-    expect(stateLine({ ...t, state: 'works', word: 'Works', at: clock - 1000 }, clock)).toMatch(/read failed at/i);
+    expect(t.state).toBe('down');
   });
 
   it('a read the tool itself refused counts as failed, though the call came back', async () => {
@@ -184,17 +179,18 @@ describe('the card shows what really happened', () => {
     clock += 1000;
     await conn.check(ID);
     const t = await tile();
-    expect(stateLine(t, clock)).toMatch(/^Works/);
+    expect(t.state).toBe('works');
     expect(t.failures).toHaveLength(1);
   });
 
-  it('a lost sign-in says when, and a good one says nothing of the kind', async () => {
+  it('a lost sign-in keeps when it went', async () => {
     await conn.connect(ID);
-    expect(whenLine(await tile(), clock)).toBeNull();
     fx.switches.revoked = true;
     clock += 1000;
     await conn.check(ID);
-    expect(whenLine(await tile(), clock)).toMatch(/^It stopped working at \d/);
+    const t = await tile();
+    expect(t.state).toBe('not_signed_in');
+    expect(t.since ?? t.at).toBe(clock);
   });
 
   it('keeps a bounded list, newest first, and never what the call asked for', async () => {
@@ -207,20 +203,7 @@ describe('the card shows what really happened', () => {
   });
 });
 
-describe('initials mean it works', () => {
-  const me = { id: 'me' }; const dev = { id: 'dev', connections: [ID] };
-  const mine = { ...me, connections: [ID] };
-
-  it('my own initials go out with the sign-in', () => {
-    expect(peopleOnCard({ id: ID, state: 'not_signed_in' }, [mine, dev], 'me').map((p) => p.id)).toEqual(['dev']);
-    expect(peopleOnCard({ id: ID, state: 'not_allowed' }, [mine], 'me')).toEqual([]);
-  });
-
-  it('stay while it works or is only down, since a teammate can still ask me', () => {
-    expect(peopleOnCard({ id: ID, state: 'works' }, [mine, dev], 'me').map((p) => p.id)).toEqual(['me', 'dev']);
-    expect(peopleOnCard({ id: ID, state: 'down' }, [mine], 'me').map((p) => p.id)).toEqual(['me']);
-  });
-
+describe('the team is told who has it', () => {
   it('the team is told when a sign-in goes, and is no longer told I have it', async () => {
     await conn.connect(ID);
     expect(await conn.connectedIds()).toEqual([ID]);

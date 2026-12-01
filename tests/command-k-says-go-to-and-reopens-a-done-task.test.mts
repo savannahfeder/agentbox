@@ -60,8 +60,9 @@ describe('the page rows say Go to', () => {
   });
 
   it('says Go to on the other places the sidebar opens', () => {
-    const labels = rows(draw({ roomsOn: true, onGroups: noop, onConnections: noop, teammates: [], onTeammates: noop }));
-    for (const l of ['Go to Groups', 'Go to Connections', 'Go to Teammates']) expect(labels).toContain(l);
+    const labels = rows(draw({ roomsOn: true, onGroups: noop, teammates: [], onTeammates: noop }));
+    for (const l of ['Go to Groups', 'Go to Teammates']) expect(labels).toContain(l);
+    expect(labels).not.toContain('Go to Connections');
     expect(app).toContain("{ id: 'all', title: 'Go to Files'");
   });
 

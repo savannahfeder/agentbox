@@ -6550,7 +6550,9 @@ export class Supervisor {
   _accountMovedOn(item: WorkItem, account: string | null | undefined) {
     if (typeof account !== 'string' || account.startsWith('cloud:')) return false;
     const engine = this._engineFor(item);
-    return this._accountKey(engine, this._profilesFor(engine)[0] ?? 'default') !== account;
+    // A project's tie beats the app-wide pick, as it does when the run starts.
+    const runsOn = this._projectProfile(item.product, engine) ?? this._profilesFor(engine)[0] ?? 'default';
+    return this._accountKey(engine, runsOn) !== account;
   }
 
   // The work has moved off the account that refused this run, so the row runs

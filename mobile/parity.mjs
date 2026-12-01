@@ -44,7 +44,6 @@ export const PARITY = {
   'palette:cloud-*': { phone: SET, find: 'label="Use the cloud"' },
   'palette:view-home': { desktopOnly: 'the Home page is on the computer only' },
   'palette:view-groups': { phone: P, find: "id: 'chats'" },
-  'palette:view-connections': { missing: 'the computer sending which connections are signed in' },
   'palette:view-teammates': { phone: P, find: 'mate-${t.id}', still: 'one chat per teammate, no shared team chat' },
   'palette:new-teammate': { phone: P, find: "id: 'new-mate'" },
   'palette:update': { desktopOnly: MAC },
@@ -180,4 +179,4 @@ export const PARITY = {
 };
 
 // 26 from 25 once, on 2026-11-09: the skies reached the desktop on main before this check did.
-export const STILL_TO_DO = 25;
+export const STILL_TO_DO = 24;
