@@ -6550,7 +6550,9 @@ export class Supervisor {
   _accountMovedOn(item: WorkItem, account: string | null | undefined) {
     if (typeof account !== 'string' || account.startsWith('cloud:')) return false;
     const engine = this._engineFor(item);
-    return this._accountKey(engine, this._profilesFor(engine)[0] ?? 'default') !== account;
+    // A project's tie beats the app-wide pick, as it does when the run starts.
+    const runsOn = this._projectProfile(item.product, engine) ?? this._profilesFor(engine)[0] ?? 'default';
+    return this._accountKey(engine, runsOn) !== account;
   }
 
   // The work has moved off the account that refused this run, so the row runs
@@ -10889,7 +10891,7 @@ export class Supervisor {
     const review = continuation && harnessFor(engine).capabilities.nativeReview && providerCommand(item.answer, engine)?.name === 'review' ? providerCommand(item.answer, engine) : null;
     const command = continuation && harnessFor(engine).capabilities.nativeCommands ? commandPrompt(item.answer, this.nativeNamesFor(item.product, item.id) ?? []) : review ? item.answer!.trim() : null;
     if (command) prompt = command;
-    else prompt = withWorkerGitBrief(prompt, product.repoPath, engine);
+    else prompt = withWorkerGitBrief(prompt, product.repoPath, engine, this.effectiveCodexMode(product.slug));
     if (!command && resumeId) {
       // Native resumes can reuse an older system prompt, so refresh the task
       // boundaries in the new turn too, without depending on a newer CLI flag.
@@ -13892,7 +13894,7 @@ export class Supervisor {
     // to the briefs in Settings can use the same two tokens and follow a
     // rename too. Her saved copy keeps the tokens; only what a session reads
     // has the name in it.
-    return fillName(`${header}\n\n---\n\n${template}\n\n${workerGitBrief(product.repoPath, engine)}`);
+    return fillName(`${header}\n\n---\n\n${template}\n\n${workerGitBrief(product.repoPath, engine, this.effectiveCodexMode(product.slug))}`);
   }
 
   // What a spawned worker is allowed to do when the founder has not said.

@@ -62,7 +62,6 @@ describe('what you press or type in takes the small corner', () => {
     ['.tq-in', 'a field on a teammate'], ['.tq-quiet', 'Write your own'], ['.chat-chip', 'a chip in a chat'],
     ['.chat-act', 'a message action'], ['.chat-confirm-no, .chat-confirm-yes', 'Cancel and Delete'], ['.fmt-btn', 'a format button'],
     ['.av-btn', 'a viewer button'], ['.av-pin-tag', 'a pin\'s tag'], ['.av-reply-write textarea', 'a reply to a comment'],
-    ['.cn-button', 'a Connections button'], ['.cn-input', 'a Connections field'],
     ['.approval-actions button', 'Allow and Deny'], ['.rm-input', 'a group\'s field'], ['.rm-search', 'Find groups'],
     ['.gc-find', 'find in a chat'], ['.tm-seg', 'a team switch'], ['.rm-btn', 'a group button'], ['.tq-sent-line', 'a thread a teammate sent you'],
   ])('%s (%s)', (sel) => {
@@ -74,7 +73,7 @@ describe('what you press or type in takes the small corner', () => {
 describe('cards, sheets and menus take the artifact corner', () => {
   it.each([
     ['.tq-doc-card', 'the file a teammate sends in its chat'],
-    ['.approval-card', 'the permission card'], ['.modal', 'a sheet or dialog'], ['.cn-tile', 'a Connections card'], ['.cn-sheet', 'a Connections sheet'],
+    ['.approval-card', 'the permission card'], ['.modal', 'a sheet or dialog'],
     ['.av-note', 'a comment card in the viewer'], ['.av-write-box', 'the note box, like the reply box'],
     ['.th-menu', 'a thread menu'], ['.th-pop', 'the view and filters menu'], ['.tc-menu', 'the composer\'s menus'],
     ['.chat-menu', 'a message\'s menu'], ['.chat-confirm', 'a delete question'], ['.chat-emoji', 'the emoji picker'],
@@ -124,8 +123,8 @@ describe('no control is squared by hand', () => {
       .map(({ file, s }) => `${file}: ${s}`);
     expect(squared).toEqual([]);
   });
-  it('gives Connections and the viewer no loose corner of their own', () => {
-    for (const file of ['connections/connections.css', 'components/artifact-view.css']) {
+  it('gives the viewer no loose corner of its own', () => {
+    for (const file of ['components/artifact-view.css']) {
       const text = sheets.find((s) => s.file === file).text;
       const loose = [...text.matchAll(/border-radius:\s*([^;}]+)/g)].map((m) => m[1].trim())
         .filter((v) => !/^(var\(--[a-z-]+\)|50%|0|inherit)$/.test(v));

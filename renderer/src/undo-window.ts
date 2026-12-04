@@ -194,6 +194,9 @@ export function closesAgain(
 /** And what a Z says when there is nothing on the pile at all. */
 export const NOTHING_TO_UNDO = 'Nothing to undo yet.';
 
+/** Z on an action whose write has not come back after the pile's longest wait. */
+export const STILL_WRITING = 'Still saving that. Press Z again in a moment.';
+
 /**
  * THE KEYS THAT ARE NOT AN ANSWER. Every other key means no to the question
  * above, but a modifier on its own is not a key she pressed, it is one she is

@@ -54,7 +54,7 @@ export interface PaletteInside { sections: InsideSection[]; threads?: ReadonlyMa
 const NOTHING_INSIDE: PaletteInside = { sections: [] };
 const NONE_FOUND: Command[] = [];
 
-export function Palette({ products, supervisorPaused, itemCommands = [], batch = false, order = [], look, machine = 'dark', onSetLook, skyThemes = [], onSkyTheme, staleFiles = [], updateReady = null, onInstallUpdate, onCheckUpdate, moveToApplications = false, onMoveToApplications, filtering = false, onOpenFilter, onClearFilter, onView, teamLayout = false, onPause, onResume, onRankFirst, onOpenProjects, onNewProject, onNewThread, onStanding, onSettings, onUsage, onShortcuts, roomsOn = false, groups = [], onGroups, onPickGroup, teamLists, filePages, onConnections, onHome, teammates = null, onTeammates, onPauseTeammate, boardUp = false, onFlipView, keyHints, onSetKeyHints, findThreads, findChats, findInside, findByDescription, onSearchFor, onFirstRun, onTutorial, onEndTutorial, onImportAgents, onDemo, onClose, findSettings, cloud = null, onCloudMode, outside = null, onOutside, onBringIn = null, open = true, phone = false, typed = '' }: {
+export function Palette({ products, supervisorPaused, itemCommands = [], batch = false, order = [], look, machine = 'dark', onSetLook, skyThemes = [], onSkyTheme, staleFiles = [], updateReady = null, onInstallUpdate, onCheckUpdate, moveToApplications = false, onMoveToApplications, filtering = false, onOpenFilter, onClearFilter, onView, teamLayout = false, onPause, onResume, onRankFirst, onOpenProjects, onNewProject, onNewThread, onStanding, onSettings, onUsage, onShortcuts, roomsOn = false, groups = [], onGroups, onPickGroup, teamLists, filePages, onHome, teammates = null, onTeammates, onPauseTeammate, boardUp = false, onFlipView, keyHints, onSetKeyHints, findThreads, findChats, findInside, findByDescription, onSearchFor, onFirstRun, onTutorial, onEndTutorial, onImportAgents, onDemo, onClose, findSettings, cloud = null, onCloudMode, outside = null, onOutside, onBringIn = null, open = true, phone = false, typed = '' }: {
   products: Product[];
   supervisorPaused: boolean;
   itemCommands?: Command[];
@@ -116,7 +116,6 @@ export function Palette({ products, supervisorPaused, itemCommands = [], batch =
   teamLists?: readonly { id: string; title: string; hint?: string; run: () => void }[];
   /** The Files place: every file, then each project's page. */
   filePages?: readonly { id: string; title: string; hint?: string; run: () => void }[];
-  onConnections?: () => void;
   /** Absent where there is no Home page, as on a phone. */
   onHome?: () => void;
   /** Your teammates, or null where there are none to have. */
@@ -250,10 +249,6 @@ export function Palette({ products, supervisorPaused, itemCommands = [], batch =
       id: `files-${l.id}`, label: l.title, hint: l.hint, keyHint: l.id === 'all' ? goKeyHint('files') : undefined,
       keywords: `files file documents docs pictures images films videos decks slides pdfs designs shared ${l.title}`, run: l.run,
     })),
-    ...(onConnections ? [{
-      id: 'view-connections', label: 'Go to Connections', hint: 'tools your agents reach', keyHint: goKeyHint('connections'),
-      keywords: 'connections connect tools linear integrations sign in apps', run: onConnections,
-    }] : []),
     ...(teammates && onTeammates ? [
       { id: 'view-teammates', label: 'Go to Teammates', hint: 'the team chat', keywords: 'teammates team chat agents standing jobs', keyHint: goKeyHint('teammates'), run: () => onTeammates('team') },
       { id: 'new-teammate', label: 'New teammate', hint: 'asks what to do', keywords: 'teammate agent hire add make create start describe', run: () => onTeammates('new') },

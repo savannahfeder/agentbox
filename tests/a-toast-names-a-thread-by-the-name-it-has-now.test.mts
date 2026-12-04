@@ -28,7 +28,7 @@ describe('the words an undo says', () => {
   });
 
   it('are what Z shows, for the question and for what it did', () => {
-    const from = app.indexOf('const { take: last, rest, instant } = nextUndo(undoStack, now);');
+    const from = app.indexOf('const { take: last, instant } = nextUndo(newest ? [newest] : [], now);');
     const undo = app.slice(from, app.indexOf("return 'done' as const;", from));
     expect(undo).toMatch(/showToast\(undoAsk\(nowNamed\(last\.undoes\)\)\)/);
     expect(undo).toMatch(/const label = nowNamed\(last\.label\)/);

@@ -27,6 +27,14 @@ setAppHome(home);
 const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentbox-user-'));
 keepAnswerModesIn({ userDir, storeRoot: home });
 
+// AND A TEMP FOLDER OF ITS OWN, removed when the file ends, so what a test
+// makes with os.tmpdir() and forgets goes with it. Node reads TMPDIR on every
+// call, and child processes inherit it. The base is kept in the environment
+// because a worker can run several files and must not nest them.
+const tmpBase = (process.env.AGENTBOX_TEST_TMP_BASE ??= os.tmpdir());
+const fileTmp = fs.mkdtempSync(path.join(tmpBase, 'vt-'));
+process.env.TMPDIR = fileTmp;
+
 // ONE CLOCK ZONE FOR EVERY RUN. The tests that check a time in words ("7:21 PM
 // today") are written in Pacific time, and passed only on a Mac set to it: on
 // GitHub's runners, which are on UTC, they read "2:21 AM today" and main was
@@ -66,4 +74,6 @@ delete process.env.AGENTBOX_PERSON_ID;
 afterAll(() => {
   try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* best effort */ }
   try { fs.rmSync(userDir, { recursive: true, force: true }); } catch { /* best effort */ }
+  try { fs.rmSync(fileTmp, { recursive: true, force: true }); } catch { /* best effort */ }
+  process.env.TMPDIR = tmpBase;
 });

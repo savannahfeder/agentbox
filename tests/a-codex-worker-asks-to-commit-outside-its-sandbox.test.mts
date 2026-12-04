@@ -28,7 +28,7 @@ it('carries the Codex lines on a reply without doubling them', () => {
   const once = withWorkerGitBrief('Carry on.', '/a/repository', 'codex');
   expect(once).toContain('require_escalated');
   expect(withWorkerGitBrief(once, '/a/repository', 'codex')).toBe(once);
-  expect(fs.readFileSync(new URL('../main/supervisor.mts', import.meta.url), 'utf8')).toContain('withWorkerGitBrief(prompt, product.repoPath, engine)');
+  expect(fs.readFileSync(new URL('../main/supervisor.mts', import.meta.url), 'utf8')).toContain('withWorkerGitBrief(prompt, product.repoPath, engine, this.effectiveCodexMode(product.slug))');
 });
 
 it('puts the Codex lines in a fresh Codex brief and not in a Claude Code one', () => {

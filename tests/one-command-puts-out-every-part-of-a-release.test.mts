@@ -82,11 +82,7 @@ describe('which settings file the cloud server is deployed from', () => {
 });
 
 describe('what the deploy says is live at the end', () => {
-  const started = Date.parse('2026-10-26T20:00:00Z');
-  const all = {
-    version: '0.1.18', startedAt: started,
-    npm: '0.1.18', download: 'v0.1.18', feed: '0.1.18', server: '2026-10-26T20:20:00.000+0000',
-  };
+  const all = { version: '0.1.18', npm: '0.1.18', download: 'v0.1.18', feed: '0.1.18' };
 
   it('is every part, when every part says the new version', () => {
     expect(whatIsLive(all).every((l) => l.ok)).toBe(true);
@@ -97,9 +93,8 @@ describe('what the deploy says is live at the end', () => {
     expect(lines.filter((l) => !l.ok).map((l) => l.part)).toEqual(['update feed']);
   });
 
-  it('does not count a server last deployed before this run started', () => {
-    const lines = whatIsLive({ ...all, server: '2026-10-26T04:33:14.000+0000' });
-    expect(lines.find((l) => l.part === 'cloud server').ok).toBe(false);
+  it("names no cloud server, which Dream's folder releases", () => {
+    expect(whatIsLive(all).map((l) => l.part)).toEqual(['npm', 'website download', 'update feed']);
   });
 
   it('does not count a part it could not read', () => {
@@ -120,24 +115,13 @@ describe('the deploy script', () => {
   // done nothing public has changed, so a failure is fixed by running it again.
   // npm last: it is the sign-in most often forgotten, and a run that misses it
   // has already put out everything else (a-deploy-waits-until-publishing-to-log-in-to-npm).
-  it('runs the Mac build, the download, the cloud server and npm, in that order', () => {
+  it('runs the Mac build, the download and npm, in that order', () => {
     const at = (s) => deploy.indexOf(s);
-    for (const s of ["'scripts/release.mjs'", "['publish']", "'scripts/publish-download.mjs'", "'scripts/cloud-gateway-setup.mjs'"]) {
+    for (const s of ["'scripts/release.mjs'", "['publish', ...how]", "'scripts/publish-download.mjs'"]) {
       expect(at(s), s).toBeGreaterThan(-1);
     }
     expect(at("'scripts/release.mjs'")).toBeLessThan(at("'scripts/publish-download.mjs'"));
-    expect(at("'scripts/publish-download.mjs'")).toBeLessThan(at("'scripts/cloud-gateway-setup.mjs'"));
-    expect(at("'scripts/cloud-gateway-setup.mjs'")).toBeLessThan(at('publishToNpm(version)'));
-  });
-
-  // w-6771163ced: file delivery reached main on 2026-10-28 and no cloud run
-  // could use it, because the image those runs start from was last built on
-  // 2026-10-25 and nothing in a release rebuilt it.
-  it('rebuilds the cloud machine\'s image before the cloud server, against the same AWS settings', () => {
-    const at = (s) => deploy.indexOf(s);
-    expect(at("'scripts/cloud-setup.mjs'")).toBeGreaterThan(at("'scripts/publish-download.mjs'"));
-    expect(at("'scripts/cloud-setup.mjs'")).toBeLessThan(at("'scripts/cloud-gateway-setup.mjs'"));
-    expect(deploy).toMatch(/live\('node', \['scripts\/cloud-setup\.mjs'\], \{ AGENTBOX_CLOUD_CONFIG: serverFile \}\)/);
+    expect(at("'scripts/publish-download.mjs'")).toBeLessThan(at('publishToNpm(version)'));
   });
 
   it('never handles the Apple password: Apple\'s own tool keeps it in the Keychain', () => {

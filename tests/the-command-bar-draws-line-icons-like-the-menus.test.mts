@@ -30,7 +30,7 @@ const draw = (props = {}) => renderToStaticMarkup(createElement(Palette, {
   onView: noop, onPause: noop, onResume: noop, onRankFirst: noop, onNewProject: noop, onNewThread: noop,
   onStanding: noop, onSettings: noop, onShortcuts: noop, keyHints: false, onSetKeyHints: noop,
   onFirstRun: noop, onTutorial: noop, onImportAgents: noop, onClose: noop,
-  onOpenProjects: noop, onUsage: noop, onCheckUpdate: noop, onHome: noop, onConnections: noop,
+  onOpenProjects: noop, onUsage: noop, onCheckUpdate: noop, onHome: noop,
   filtering: true, staleFiles: ['main/a.mts'], moveToApplications: true, onMoveToApplications: noop,
   teammates: [{ id: 't1', name: 'Theo', role: null }], onTeammates: noop, onPauseTeammate: noop,
   roomsOn: true, groups: [{ key: 'g', name: 'Design' }], onGroups: noop, onPickGroup: noop,

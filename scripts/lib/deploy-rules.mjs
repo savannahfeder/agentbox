@@ -12,6 +12,17 @@ function compare(a, b) {
 }
 
 /**
+ * Whether a folder's origin is Agentbox's public repository, the only code a
+ * release may carry. A private copy of this repository has this same script,
+ * and every other check passes there because they compare the folder with its
+ * own origin.
+ */
+export function isThePublicRepository(originUrl) {
+  const m = /^(?:[a-z+]+:\/\/)?(?:[^@/\s]+@)?github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(String(originUrl ?? '').trim());
+  return Boolean(m) && m[1].toLowerCase() === 'savannahfeder' && m[2].toLowerCase() === 'agentbox';
+}
+
+/**
  * The version to put out: main's own number when it is newer than everything
  * already on npm or the download page, otherwise the patch after the newest.
  * Main's package.json can then lag behind what is out, and that is fine: the
@@ -90,12 +101,10 @@ export function onlyTheVersionMoved(before, after) {
 }
 
 /** One line per place people get Agentbox from, and whether it now has this version. */
-export function whatIsLive({ version, startedAt, npm, download, feed, server }) {
-  const deployed = Date.parse(String(server ?? '').replace(/\+0000$/, 'Z'));
+export function whatIsLive({ version, npm, download, feed }) {
   return [
     { part: 'npm', ok: npm === version, saw: npm ?? 'could not read it' },
     { part: 'website download', ok: download === `v${version}`, saw: download ?? 'could not read it' },
     { part: 'update feed', ok: feed === version, saw: feed ?? 'could not read it' },
-    { part: 'cloud server', ok: Number.isFinite(deployed) && deployed >= startedAt, saw: server ?? 'could not read it' },
   ];
 }

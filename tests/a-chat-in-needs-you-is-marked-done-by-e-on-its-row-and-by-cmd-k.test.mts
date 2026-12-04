@@ -240,7 +240,7 @@ describe('in the app', () => {
     const done = app.slice(app.indexOf('const chatRowDone = '), app.indexOf('const [chatLater, setChatLater]'));
     expect(done).toContain('const next = at >= 0 ? heldLeads.rows[at + 1] ?? null : null;');
     expect(done).toContain('if (next) setCardSel(`lead/${next.key}`);');
-    expect(done).toMatch(/const res = await roomsUi\.markDone\(row\.roomId\);[\s\S]*pushUndo\([\s\S]*roomsUi\.undoDone\(row\.roomId, was\)/);
+    expect(done).toMatch(/undoPlaces\.holdFor\([\s\S]*const res = await roomsUi\.markDone\(row\.roomId\);[\s\S]*return \{[\s\S]*roomsUi\.undoDone\(row\.roomId, was\)/);
     expect(done).toContain('showToast(`${DONE.verb}: ${row.roomName}${SAYS_UNDO}`);');
   });
 });

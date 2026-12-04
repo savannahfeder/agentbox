@@ -60,15 +60,15 @@ function OnItsOwn({ product, src, name }: { product: string; src: string; name?:
   return (
     <Wall style={wide ? { backgroundColor: '#000' } : undefined}>
       {film && <Stack.Screen options={{ orientation: 'default' }} />}
-      {!wide && <TopBar left={<IconButton label="Back" width={34} onPress={back}><Back /></IconButton>}
+      {!wide && <TopBar left={<IconButton label="Back" onPress={back}><Back /></IconButton>}
         title={<T numberOfLines={1} style={{ fontSize: 15, paddingLeft: 10, paddingRight: 6 }}>{fileTitleOf(src, name)}</T>} />}
       {body}
     </Wall>
   );
 }
 
-const PAGE = '#282625';
-const RAISED = '#2f2d2c';
+const PAGE = '#262626';
+const RAISED = '#2e2e2e';
 const Said = ({ words }: { words: string }) => <T style={{ padding: 28, textAlign: 'center', fontSize: 14, color: color.faint }}>{words}</T>;
 
 function Doc({ product, src, style }: { product: string; src: string; style: object }) {

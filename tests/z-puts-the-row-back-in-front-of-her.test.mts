@@ -71,7 +71,7 @@ describe('the app uses that rule on every row it puts back', () => {
   });
 
   it('opens what the rule says after a late Z, and drops a pending advance', () => {
-    const from = app.indexOf('const { take: last, rest, instant } = nextUndo(undoStack, now);');
+    const from = app.indexOf('const { take: last, instant } = nextUndo(newest ? [newest] : [], now);');
     const late = app.slice(from, app.indexOf('/* ------------------------------- keyboard', from));
     expect(late).toContain('shownAfterUndo(restored, last.brings, { onATask: !!focused })');
     expect(late).toContain('advanceRef.current = null;');

@@ -107,7 +107,6 @@ const BY_ID: Record<string, IconName> = {
   'view-done': 'done',
   'view-groups': 'hash',
   'view-teammates': 'team',
-  'view-connections': 'link',
   'new-teammate': 'add-person',
   update: 'download',
   'update-move': 'move',

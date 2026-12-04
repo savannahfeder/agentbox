@@ -159,6 +159,7 @@ export function installCrashReports({ app, appDir, dir, version, crashReporter }
     startedAt: Date.now(),
   };
   installId = readInstallId(ctx.dir);
+  windowErrorsSeen = new Set();
 
   // Native crashes (the renderer's own process dying, a GPU fault) leave a
   // minidump rather than a JS stack. `uploadToServer: false` is not a setting
@@ -201,11 +202,16 @@ export function installCrashReports({ app, appDir, dir, version, crashReporter }
 // The renderer's uncaught errors arrive here over IPC. They are the ones most
 // likely to carry a task title inside the message, which is why they go through
 // exactly the same scrub as everything else and get no shortcut of their own.
-export function reportFromRenderer(payload: { name?: unknown; message?: unknown; stack?: unknown } = {}) {
+// An error thrown in a render loop arrives every frame, so each one is reported
+// once a run, and a run reports only so many.
+const MAX_WINDOW_ERRORS = 20;
+let windowErrorsSeen = new Set<string>();
 
-  return report('renderer-error', {
-    name: typeof payload.name === 'string' ? payload.name : 'Error',
-    message: typeof payload.message === 'string' ? payload.message : 'renderer error',
-    stack: typeof payload.stack === 'string' ? payload.stack : '',
-  });
+export function reportFromRenderer(payload: { name?: unknown; message?: unknown; stack?: unknown } = {}) {
+  const name = typeof payload.name === 'string' ? payload.name : 'Error';
+  const message = typeof payload.message === 'string' ? payload.message : 'renderer error';
+  const key = `${name}\n${message}`;
+  if (windowErrorsSeen.has(key) || windowErrorsSeen.size >= MAX_WINDOW_ERRORS) return null;
+  windowErrorsSeen.add(key);
+  return report('renderer-error', { name, message, stack: typeof payload.stack === 'string' ? payload.stack : '' });
 }
