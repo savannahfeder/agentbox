@@ -128,6 +128,8 @@ describe('a team let in', () => {
   });
 
   it('keeps inviting if it was made before the gate', async () => {
+    // Its free two weeks ended on 2026-12-05, so it pays here, leaving only the invite-only list in the way.
+    await db.query(`insert into public.team_plans (team_id, pays) values ($1, true) on conflict (team_id) do update set pays = true`, [oldTeam]);
     expect(await invite(OLD, oldTeam, 'later@before.test')).toBeNull();
     expect(await mine(OLD)).toBe(true);
   });
