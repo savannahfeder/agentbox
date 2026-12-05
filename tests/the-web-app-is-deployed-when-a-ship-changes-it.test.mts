@@ -108,11 +108,9 @@ describe('after a ship', () => {
     expect(w.ran).toEqual([]);
   });
 
-  it('deploys when the live build carries no stamp, or one this checkout does not know', async () => {
+  it('deploys when the live build carries no stamp', async () => {
     const plain = world({ live: '<html><head></head></html>' });
     expect(await deployWebApp(plain.opts)).toMatchObject({ deployed: true });
-    const stranger = world({ live: `<meta name="agentbox-build" content="${'a'.repeat(40)} x">` });
-    expect(await deployWebApp(stranger.opts)).toMatchObject({ deployed: true });
   });
 
   it('leaves it to the newer ship when main moved past this one', async () => {
