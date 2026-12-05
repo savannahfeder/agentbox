@@ -136,7 +136,8 @@
 .sf-error { margin: 12px 0 0; padding: 9px 11px; border-radius: var(--radius); border: 1px solid rgba(245, 168, 148, 0.32); background: rgba(232, 131, 107, 0.1); font-size: 13.5px; line-height: 19px; color: #f5a894; }
 :root[data-theme="light"] .sf-error { border-color: rgba(176, 58, 31, 0.3); background: rgba(176, 58, 31, 0.07); color: #9d3318; }
 .sf-offer { margin: 14px 0 0; font-size: 13px; line-height: 19px; color: var(--text-dim); }
-.sf-offer a { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.sf-offer a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 32%, transparent); }
+.sf-offer a:hover { text-decoration-color: currentColor; }
 
 /* A document an editor types into: the same column and type as reading it. */
 .sf-editing .ProseMirror { outline: none; min-height: 240px; }

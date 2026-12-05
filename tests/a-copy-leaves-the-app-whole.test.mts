@@ -155,8 +155,8 @@ describe('what a copied message carries out of the app', () => {
 describe('a link in the options strip', () => {
   const css = read('renderer/src/styles.css');
 
-  it('is the app accent, like every other link, not Chromium default #0000EE', () => {
-    expect(css).toMatch(/\.opt-text a, \.opt-peek a \{ color: var\(--accent\); text-decoration: none; \}/);
+  it('is styled like every other link, not Chromium default #0000EE', () => {
+    expect(css).toMatch(/\.opt-text a, \.opt-peek a \{ color: inherit;/);
   });
 
   it('is words rather than a door, because the row it sits in sends an answer', () => {

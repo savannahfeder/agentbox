@@ -26,6 +26,7 @@ import { mergeText } from '../../../shared/text-merge.mts';
 import { theAppKeepsThisKey } from '../../../shared/artifact-keys.mts';
 import { api } from '../api';
 import { asksForANewTab } from '../link-click';
+import { isInPageLink, jumpToHeading } from './heading-links';
 import { fileBeside, pictureUrl } from '../picture';
 import { agoWords } from '../threads/summary-rules';
 import { DocOutline } from './DocOutline';
@@ -47,6 +48,7 @@ function normalizeHref(v: string): string {
   const s = v.trim();
   if (!s) return '';
   if (/^(https?:|mailto:)/i.test(s)) return s;
+  if (isInPageLink(s)) return s;
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return `mailto:${s}`;
   return `https://${s}`;
 }
@@ -318,7 +320,12 @@ export function DocText({ product, src, text, mtime, folder = null, onSaved, onN
   };
   const anchorAt = (e: React.MouseEvent) => (e.target as HTMLElement).closest?.('a') as HTMLAnchorElement | null;
 
+  const jumpTo = (href: string) => {
+    setLinkPop(null);
+    if (!jumpToHeading(column, href)) onNotice('That heading is not in this document.');
+  };
   const visitHref = (url: string) => {
+    if (isInPageLink(url)) { jumpTo(url); return; }
     api.openArtifactExternally({ product, src: url }).then((r) => {
       if (!r.ok) onNotice(r.error ?? 'That link could not be opened.');
     });
@@ -440,6 +447,7 @@ export function DocText({ product, src, text, mtime, folder = null, onSaved, onN
         if (!a) return;
         e.preventDefault();
         const href = a.getAttribute('href') || '';
+        if (isInPageLink(href)) { jumpTo(href); return; }
         if (asksForANewTab(e)) { setLinkPop(null); visitHref(href); return; }
         openFor(a, true);
       }}
