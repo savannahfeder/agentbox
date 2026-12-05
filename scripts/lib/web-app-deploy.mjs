@@ -30,7 +30,13 @@ export async function deployWebApp({ site, head, mainTip, fetchPage, changedSinc
   let live = null;
   try { live = liveBuildOf(await fetchPage(site)); } catch (err) { log(`could not read which build of the web app is live (${err?.message ?? err}).`); }
   if (live === now) return { deployed: false };
-  if (live && known(live) && !siteChanged(changedSince(live))) return { deployed: false };
+  // The ship fetched main, so a build it cannot find is not an older one of
+  // ours: another codebase (Dream) shares this address, and its site stays.
+  if (live && !known(live)) {
+    log(`the web app was left alone: ${site} runs ${live.slice(0, 7)}, which another codebase put up.`);
+    return { deployed: false };
+  }
+  if (live && !siteChanged(changedSince(live))) return { deployed: false };
   // Built and put up after a newer ship, this one would take the site back.
   if (mainTip() !== now) {
     log('the web app is left to the newer ship: main moved past this one.');
