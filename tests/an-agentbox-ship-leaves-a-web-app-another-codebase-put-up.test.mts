@@ -7,7 +7,11 @@
 // and title). The ship fetches main first, so a stamp it does not know is not
 // an older Agentbox build; it is another codebase's, and stays.
 import { describe, it, expect } from 'vitest';
-import { deployWebApp } from '../scripts/lib/web-app-deploy.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { deployWebApp, isOnMain } from '../scripts/lib/web-app-deploy.mjs';
 
 const HEAD = '0123456789abcdef0123456789abcdef01234567';
 const OURS = 'fedcba9876543210fedcba9876543210fedcba98';
@@ -49,5 +53,36 @@ describe('an Agentbox ship that changed the screens', () => {
   it('still puts it up where nothing stamped is live yet', async () => {
     const s = ship('<html><head></head></html>');
     expect(await deployWebApp(s.opts)).toMatchObject({ deployed: true });
+  });
+});
+
+// The ship that carried the check above still put Agentbox over Dream: the app
+// runs the app folder's ship script, from before the check. A commit this
+// checkout can read is not enough either, since another codebase's commits can
+// sit in the same object store, so "ours" means on this repository's main.
+describe('a build counts as this repository\'s only when it is on its main', () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ours-'));
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'commit', '-q', '--allow-empty', '-m', 'agentbox');
+  const ours = git(dir, 'rev-parse', 'HEAD');
+  git(dir, 'update-ref', 'refs/remotes/origin/main', ours);
+  git(dir, 'checkout', '-q', '--orphan', 'dream');
+  git(dir, 'commit', '-q', '--allow-empty', '-m', 'dream');
+  const theirs = git(dir, 'rev-parse', 'HEAD');
+
+  it('a commit on main is ours', () => {
+    expect(isOnMain(dir, ours)).toBe(true);
+  });
+  it('another codebase\'s commit in the same store is not', () => {
+    expect(git(dir, 'cat-file', '-t', theirs)).toBe('commit');
+    expect(isOnMain(dir, theirs)).toBe(false);
+  });
+  it('a commit that is nowhere here is not', () => {
+    expect(isOnMain(dir, 'a'.repeat(40))).toBe(false);
+  });
+  it('the ship asks it', () => {
+    const src = fs.readFileSync(new URL('../scripts/lib/web-app-deploy.mjs', import.meta.url), 'utf8');
+    expect(src).toMatch(/known: \(sha\) => isOnMain\(root, sha\)/);
   });
 });

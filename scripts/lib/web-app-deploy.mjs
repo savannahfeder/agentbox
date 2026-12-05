@@ -21,6 +21,10 @@ export function liveBuildOf(html) {
   return /<meta name="agentbox-build" content="([0-9a-f]{40})[\s"]/.exec(String(html ?? ''))?.[1] ?? null;
 }
 
+/** A commit on this repository's main. Being readable is not enough: Dream's commits can share the store. */
+export const isOnMain = (root, sha) =>
+  spawnSync('git', ['merge-base', '--is-ancestor', sha, 'refs/remotes/origin/main'], { cwd: root, timeout: 10_000 }).status === 0;
+
 export async function deployWebApp({ site, head, mainTip, fetchPage, changedSince, known, deploy, log }) {
   if (!site) {
     log('the web app was not updated: this computer has no phoneSite in team.config.json.');
@@ -108,7 +112,7 @@ export function deployAfterShip({ root, say, until, trusted, sandboxed = runSand
     mainTip: () => { git('fetch', 'origin', '--quiet'); return git('rev-parse', 'refs/remotes/origin/main'); },
     fetchPage: async (url) => (await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { 'user-agent': 'Mozilla/5.0' } })).text(),
     changedSince: (from) => git('diff', '--name-only', `${from}..HEAD`).split('\n').filter(Boolean),
-    known: (sha) => spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: root }).status === 0,
+    known: (sha) => isOnMain(root, sha),
     deploy: () => {
       if (until - Date.now() < DEPLOY_NEEDS_MS) return { ok: false, why: 'the ship ran long, so there was no time left to build it' };
       const into = fs.mkdtempSync(path.join(os.tmpdir(), 'agentbox-deploy-'));
