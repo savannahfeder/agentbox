@@ -46,7 +46,7 @@ export function keepAfterSignIn(service: string, { finishing = false }: { finish
   const svc = SERVICES.find((s) => s.id === n || plain(s.name) === n || n.startsWith(plain(s.name)));
   const when = finishing ? 'Once the login finishes, keep' : 'First, keep';
   const why = 'this sign-in for every later cloud thread: a cloud machine forgets its logins when the run ends.';
-  if (!svc) return { message: 'A cloud machine forgets its logins when the run ends. If later cloud runs need this one, ask for its key with an AGENTBOX-NEEDS: key line, which they answer on a card. A tool server\'s own sign-in (its authenticate tool, `codex mcp login`) has no key to ask for: if they will want that tool again, give them its link in Connections (agentbox://connections), which every thread can use.' };
+  if (!svc) return { message: 'A cloud machine forgets its logins when the run ends. If later cloud runs need this one, ask for its key with an AGENTBOX-NEEDS: key line, which they answer on a card. A tool server\'s own sign-in (its authenticate tool, `codex mcp login`) has no key to ask for and ends with this run.' };
   if (svc.keys.length !== 1) {
     return { message: `${when} ${why} Read the token its login saved and call sign_in with this ask and keep under ${svc.keys.map((k) => k.name).join(' and ')}, one call each.` };
   }

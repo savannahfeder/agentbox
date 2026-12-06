@@ -100,7 +100,7 @@ describe('each kind of file', () => {
   it('draws a document with the app\'s document look, and its HTML as words, never as HTML', () => {
     const html = renderToStaticMarkup(h(FileBody, { token: TOK, file: file('markdown', '## Plan\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[run](javascript:alert(1)) and [site](https://example.com)') }));
     expect(html).toContain('class="markdown doc-prose"');
-    expect(html).toContain('<h2>Plan</h2>');
+    expect(html).toContain('<h2 id="plan">Plan</h2>');
     expect(html).not.toMatch(/<script|<img|href="javascript/);
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).toContain('href="https://example.com" target="_blank" rel="noopener noreferrer"');

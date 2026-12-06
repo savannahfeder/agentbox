@@ -106,7 +106,7 @@ describe('the wiring, which is the half a pure test cannot see', () => {
 
   it('sending a task leaves a way back on the undo stack', () => {
     expect(composer).toMatch(/const made = await api\.compose\(/);
-    expect(app).toMatch(/if \(made\?\.id\) \{[\s\S]{0,900}?noteNewTask\(/);
+    expect(app).toMatch(/if \(!made\?\.id\) spot\.drop\(\);\s*else \{[\s\S]{0,900}?noteNewTask\(spot, /);
   });
 
   it('the words the undo puts back travel with the send', () => {
@@ -134,7 +134,7 @@ describe('the wiring, which is the half a pure test cannot see', () => {
     // that were asserted before: the words the toast carries, the phrase a late
     // Z asks with, and that the way back closes the row with `api.answer`.
     expect(app).toMatch(/`Withdrawn: \$\{clipToSentence\(made\.title, TOAST_TITLE\)\}`/);
-    expect(app).toMatch(/noteNewTask\([^\n]*'take back the task you just made', sent, async \(\) => \{[\s\S]{0,600}?await api\.answer\(\{ product: one\.product, id: one\.id, status: 'done' \}\)/);
+    expect(app).toMatch(/noteNewTask\(spot, [^\n]*'take back the task you just made', sent, async \(\) => \{[\s\S]{0,600}?await api\.answer\(\{ product: one\.product, id: one\.id, status: 'done' \}\)/);
     // And the row it closes is the thread the send returned.
     expect(app).toMatch(/const one = \{ product: made\.product, id: made\.id \};/);
   });

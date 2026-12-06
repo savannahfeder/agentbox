@@ -59,7 +59,7 @@ describe('App.tsx carries the ticks from the close to the Z', () => {
   const undo = app.slice(app.indexOf('const undo = useCallback'), app.indexOf('const openRepeatRef'));
 
   it('the ticked close names the rows it closed on its undo entry', () => {
-    expect(batch).toMatch(/pushUndo\(\{[^\n]*ticks: targets\.map\(\(i\) => i\.id\)/);
+    expect(batch).toMatch(/return \{[^\n]*ticks: targets\.map\(\(i\) => i\.id\)/);
   });
 
   it('the Z ticks them once they are back, and E over ticks is the ticked close', () => {

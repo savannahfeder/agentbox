@@ -9,6 +9,11 @@
 // up by its height. Measured in the demo copy at 1710x1107: Lena's chat lost
 // 191px at its foot, and a teammate's thread could scroll 191px past its end.
 //
+// It came back on 2026-11-29 for an opened email: the room went after every
+// pane not on a list of exceptions, so each new full-pane page was squeezed
+// again. The room is now opt-in, a `.card-room` the inbox list draws after
+// itself.
+//
 // Rendered here with the app's own styles: each page that fills its pane
 // keeps its reply box at the foot and cannot scroll with the card up, while the
 // inbox, and the Standup list that scrolls itself, still get room to bring
@@ -39,6 +44,9 @@ const PAGES: Record<string, string> = {
   'a group or a chat opened from the inbox': `<div class="body"><main class="list-pane rm-open">${fills}</main></div>`,
   "a person's page in Chats": `<div class="body"><main class="list-pane tq-open pl-open">${fills}</main></div>`,
   'an AI teammate': `<div class="body"><main class="list-pane tq-open">${fills}</main></div>`,
+  // The room was given to every pane not named above, so each new page that
+  // fills the pane was squeezed until someone added it to the list.
+  'a page nobody has drawn yet': `<div class="body"><main class="list-pane">${fills}</main></div>`,
 };
 
 let browser: Browser | undefined;
@@ -82,7 +90,7 @@ describe.skipIf(!browserAvailable)('a page that fills its pane, with an approval
 
 describe.skipIf(!browserAvailable)('a list, with an approval card up', () => {
   it('the inbox scrolls its last rows clear of the card', async () => {
-    const { without, withCard } = await measure(`<div class="body"><main class="list-pane">${rows}</main></div>`);
+    const { without, withCard } = await measure(`<div class="body"><main class="list-pane">${rows}<div class="card-room"></div></main></div>`);
     expect(withCard.paneScrolls - without.paneScrolls).toBe(ROOM + 16);
   });
 

@@ -2063,8 +2063,8 @@ body {
 .markdown p { margin: 8px 0; }
 .markdown ul, .markdown ol { margin: 8px 0 8px 22px; }
 .markdown li { margin: 3px 0; }
-.markdown a { color: var(--accent); text-decoration: none; }
-.markdown a:hover { text-decoration: underline; }
+.markdown a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 32%, transparent); }
+.markdown a:hover { text-decoration-color: currentColor; }
 .markdown code { font-family: var(--mono); font-size: 13px; background: var(--bg-raised); padding: 1px 5px; border-radius: var(--radius); }
 .markdown pre { background: var(--bg-raised); padding: 12px 14px; border-radius: var(--radius); overflow-x: auto; margin: 10px 0; }
 .markdown pre code { background: none; padding: 0; }
@@ -2317,7 +2317,8 @@ body {
 .option-rec { margin-left: auto; font-size: 12px; color: var(--text-dim); white-space: nowrap; }
 .option-text { flex: 1 1 auto; min-width: 0; }
 .option-text strong { font-weight: 650; }
-.option-text a { color: var(--accent); text-decoration: none; }
+.option-text a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 32%, transparent); }
+.option-text a:hover { text-decoration-color: currentColor; }
 
 /* THE BLOCK THAT USED TO BE AT THE TOP OF A RUNNING TASK IS GONE, and its ten
    rules went with it (.run-block, .run-head, .run-shut, .run-link, .run-lines,
@@ -2693,10 +2694,11 @@ body {
 /* One card in front, the queue as stacked edges peeking above it. The ghosts
    are pure chrome: depth without height, so ten pending asks occupy the same
    screen as one. */
-/* The card floats over everything, so scroll room goes only after a list that
-   scrolls. A thread, chat or page that fills its pane would be squeezed by the
-   room, or slide up by it. */
-.app.asking .body:not(.tm-body) > .list-pane:not(.pinned, .rm-open, .tq-open, .pl-open)::after,
+/* The card floats over everything, so scroll room goes only where a list asks
+   for it with a .card-room. A thread, chat or page that fills its pane would be
+   squeezed by the room, or slide up by it, so no pane gets it by default. */
+.card-room { display: none; }
+.app.asking .card-room,
 .app.asking .team-page::after {
   content: ''; display: block;
   height: calc(var(--approval-room, 149px) + 16px);
@@ -3257,7 +3259,8 @@ body {
    than widened, which is what `.option-text a` above already does for the other
    options list.
 */
-.opt-text a, .opt-peek a { color: var(--accent); text-decoration: none; }
+.opt-text a, .opt-peek a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 32%, transparent); }
+.opt-text a:hover, .opt-peek a:hover { text-decoration-color: currentColor; }
 
 /* AND A LINK IN A ROW IS WORDS, NOT A DOOR. The whole row is one button and a
    click anywhere on it sends that answer, so a live <a> inside it would send
@@ -4289,7 +4292,8 @@ body:has(.artifact-view, .picture-view, .file-sheet) .modal-backdrop.palette-bac
   color: var(--text-dim);
   border-bottom: 1px solid var(--line);
 }
-.artifact-embed-bar a { color: var(--accent); text-decoration: none; }
+.artifact-embed-bar a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, currentColor 32%, transparent); }
+.artifact-embed-bar a:hover { text-decoration-color: currentColor; }
 .artifact-embed-arriving { display: block; height: 480px; }
 .artifact-embed iframe {
   display: block;

@@ -1,11 +1,11 @@
 // PURE. G then a letter goes to a page, as in Superhuman, Linear and Gmail.
 import { HOLDS_A_KEY } from './undo-window';
 
-export type GoPage = 'home' | 'inbox' | 'progress' | 'later' | 'done' | 'groups' | 'files' | 'connections' | 'teammates';
+export type GoPage = 'home' | 'inbox' | 'progress' | 'later' | 'done' | 'groups' | 'files' | 'teammates';
 
 /** The letter after G for each page: the page's own first letter, except Done, whose E closes a thread. */
 export const GO_TO: Record<GoPage, string> = {
-  home: 'H', inbox: 'I', progress: 'P', later: 'L', done: 'D', groups: 'G', files: 'F', connections: 'C', teammates: 'T',
+  home: 'H', inbox: 'I', progress: 'P', later: 'L', done: 'D', groups: 'G', files: 'F', teammates: 'T',
 };
 
 // G on its own still finds a group, so it waits this long for a second letter.

@@ -254,7 +254,6 @@ export const SHORTCUTS: ShortcutGroup[] = [
       { keys: ['G', 'L'], join: 'then', what: 'Go to Later.' },
       { keys: ['G', 'D'], join: 'then', what: 'Go to Done.' },
       { keys: ['G', 'F'], join: 'then', what: 'Go to Files.' },
-      { keys: ['G', 'C'], join: 'then', what: 'Go to Connections.' },
     ],
   },
 ];

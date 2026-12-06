@@ -48,7 +48,7 @@ describe('a close inside the grace window of the last one', () => {
   it('still writes the held one first, so the writes keep their order', () => {
     const b = defer();
     expect(b).toMatch(/const flushed = flushPending\(\)/);
-    expect(b).toMatch(/const afterTheLast = async \(\) => \{ await flushed; await run\(\); \}/);
+    expect(b).toMatch(/const afterTheLast = async \(\) => \{\s*await flushed;\s*try \{ spot\.fill\(await run\(\)\); \}/);
     expect(b).toMatch(/run: afterTheLast/);
   });
 

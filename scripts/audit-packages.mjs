@@ -17,6 +17,13 @@ export const KNOWN = {
   'GHSA-85c8-ppgw-ccpr': 'tinypool (vitest): as above.',
   'GHSA-587h-7wmj-h5pm': 'vite: Windows only, dev server only. Goes with the vite upgrade.',
   'GHSA-mrhx-c7xc-m3w5': 'zod 3 in mobile: only Expo\'s command-line build tool uses it, which pins zod 3. Goes when Expo moves to zod 4.',
+  ...Object.fromEntries([
+    'GHSA-25mm-r35j-6hgm', 'GHSA-3wwj-8j6r-q339', 'GHSA-4pf9-5fpx-xmr6', 'GHSA-6wwr-g865-f46r',
+    'GHSA-72fp-85cc-g945', 'GHSA-7c32-79xj-j3jp', 'GHSA-98v3-7xjr-fg83', 'GHSA-9hmx-4f52-v64x',
+    'GHSA-ffhw-4r4q-5cwv', 'GHSA-gvrf-jx37-rjv5', 'GHSA-hqgx-p3r3-2cfg', 'GHSA-jmj2-9c5q-vw73',
+    'GHSA-mhqm-9wj8-w7r4', 'GHSA-mpg7-vg3p-wc3m', 'GHSA-qv2w-fc3h-pm27', 'GHSA-rgjp-p5j7-w36x',
+    'GHSA-wpwg-r92p-fjjh', 'GHSA-xm6h-2993-3ch9',
+  ].map((id) => [id, 'tar 7 (electron-builder, node-gyp): dev only, imported by no app code, and only unpacks the Electron and Node headers they download from their own hosts while a release is built. Fixed only in tar 8, which electron-builder 26.18 and node-gyp 13 do not accept yet. Goes when they do.'])),
 };
 
 const BLOCKS = new Set(['high', 'critical']);

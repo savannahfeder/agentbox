@@ -14,8 +14,8 @@
 //
 // The tail is a flag rather than copy: `toastParts` strips it and draws the
 // Undo cap, so the words never reach the screen. It is one exported sentence
-// now (`SAYS_UNDO`), and this test holds every pushUndo in App.tsx to raising a
-// toast that carries one.
+// now (`SAYS_UNDO`), and this test holds every action in App.tsx that puts an
+// entry on the pile to raising a toast that carries one.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,14 +27,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const app = fs.readFileSync(path.join(here, '..', 'renderer', 'src', 'App.tsx'), 'utf8');
 
 /**
- * Every `const name = useCallback(` body in App.tsx that pushes an undo entry,
- * as { name, body }. The body runs to the `}, [deps]);` that closes it.
+ * Every `const name = useCallback(` body in App.tsx that puts an undo entry on
+ * the pile, as { name, body }. The body runs to the `}, [deps]);` that closes it.
  */
+const PUTS_ON_THE_PILE = /undoPlaces\.holdFor\(|spot\.fill\(|deferCommit\(/;
 function callbacksThatPushUndo(src) {
   const lines = src.split('\n');
   const out = new Map();
   lines.forEach((line, i) => {
-    if (!line.includes('pushUndo(')) return;
+    if (!PUTS_ON_THE_PILE.test(line)) return;
     let top = i;
     while (top >= 0 && !/^ {2}const (\w+) = useCallback/.test(lines[top])) top -= 1;
     if (top < 0) return;

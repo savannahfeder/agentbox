@@ -174,6 +174,8 @@ describe('free days given by hand', () => {
 describe('teams let into multiplayer before this', () => {
   it('keep inviting and sharing until 2026-12-05, with no free Pro, and a team never let in gets nothing', async () => {
     expect(await planOf(earlyTeam)).toMatchObject({ pays: false, free_until: null, features_until: new Date('2026-12-05T00:00:00.000Z') });
+    // That date has passed on the real clock, so stand in for a day still inside the two weeks.
+    await setPlan(earlyTeam, `features_until = now() + interval '1 day'`);
     expect(await invite(EARLY, earlyTeam, 'later@let-in.test')).toBeNull();
     expect(await planOf(outsiderTeam)).toBeUndefined();
   });

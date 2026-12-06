@@ -49,7 +49,14 @@ const session = (status, waitingFor) => {
 const row = () => s.listItems().find((i) => i.product === slug && (i.labels ?? []).includes(`thread:${SID}`));
 const inbox = () => belongsInInbox(row(), { now: Date.now() });
 const progress = () => belongsInProgress(row(), { now: Date.now() });
-const reply = (answer) => s.answerItem(slug, row().id, { answer });
+// Needs you wants the agent's note strictly newer than the reply, and a fast
+// machine can write both in one millisecond, so the reply ends a millisecond on.
+const reply = (answer) => {
+  const out = s.answerItem(slug, row().id, { answer });
+  const at = Date.now();
+  while (Date.now() <= at) { /* wait out the millisecond */ }
+  return out;
+};
 const settle = async () => { for (let i = 0; i < 100 && sup._toTerminal?.going.size; i++) await new Promise((r) => setTimeout(r, 20)); };
 const follow = (now = Date.now()) => followClaudeChats({ store: s, dirs: [home], now, ours: (id) => !!sup._rowSessions?.[id]?.sessionId });
 

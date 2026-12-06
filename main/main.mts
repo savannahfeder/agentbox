@@ -9,7 +9,6 @@ import { isAppWindow, onlyTheAppsOwnPagesAsk, websitesAskForLittle } from './pag
 import * as workItemsDisk from './store/work-items.mts';
 import { createTeamService, teamStateFile } from './team/index.mts';
 import type { TeamSession } from './team/index.mts';
-import { startConnections } from './connections/start.mts';
 import { roomsSetup } from './team/room-setup.mts';
 import { matesForTheTeam } from './teammate-reach.mts';
 import { alphaFeatures, multiplayerWasOff } from './settings.mts';
@@ -31,6 +30,7 @@ import { Store } from './store.mts';
 import { carryMovedStoreMachinery, storeRootEnv } from './store/home.mts';
 import { keepAnswerModesIn } from './answer-modes.mts';
 import { Supervisor } from './supervisor.mts';
+import { SHIP_SETTINGS_ENV, shipSettingsFile } from './ship-queue.mts';
 import { gitHubPushSignIn } from './github-push-sign-in.mts';
 import { runHostWorksOn } from './run-host.mts';
 import { startCodexWatch } from './codex-watch.mts';
@@ -385,6 +385,9 @@ async function createWindow() {
   // Written under every name this app has had, because a store server or a
   // script from before a rename is still out there reading the old one.
   Object.assign(process.env, storeRootEnv(config.storeRoot));
+  // Named to every agent this app starts, so `npm run ship` in a task folder
+  // the app ships says to add the label (scripts/lib/ship-rules.mjs).
+  process.env[SHIP_SETTINGS_ENV] = shipSettingsFile(userDir);
   carryMovedStoreMachinery(config.storeRoot);
   // What a reply may do is kept in her own folder, not that home, which every
   // worker is granted (main/answer-modes.mts).
@@ -986,29 +989,16 @@ async function createWindow() {
       ? getMic({ systemPreferences, openExternal: (url) => shell.openExternal(url) })
       : 'granted'),
   };
-  // Like the team's sign-in, a connection's is sealed by the keychain only on
-  // a copy with a team cloud; without one the vault keeps nothing.
-  const connectionsKeychain = cloudConfig ? {
+  const gitHubKeychain = cloudConfig ? {
     encrypt: (text: string) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text) : null),
     decrypt: (buf: Buffer) => (safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : null),
+    decryptAsync: async (buf: Buffer) => ((await safeStorage.isAsyncEncryptionAvailable()) ? (await safeStorage.decryptStringAsync(buf)).result : null),
   } : null;
-  // The GitHub sign-in a ship pushes with is sealed by the same keychain.
-  supervisor.gitHubSignIn = gitHubPushSignIn({ file: path.join(userDir, 'github-sign-in.sealed'), cipher: connectionsKeychain });
-  const connected = startConnections({
-    config, supervisor, appDir, userDir,
-    cipher: connectionsKeychain,
-    openExternal: (url: string) => shell.openExternal(url),
-    packaged: app.isPackaged,
-    onChange: () => { try { pushUpdate(); } catch { /* no window yet */ } },
-    onWhoChanged: () => { void team?.publishConnections?.(); },
-  });
-  quitStep(app, 'before-quit', 'connections.stop', () => connected.stop());
+  supervisor.gitHubSignIn = gitHubPushSignIn({ file: path.join(userDir, 'github-sign-in.sealed'), cipher: gitHubKeychain });
   const ipc = registerIpc({
     store, supervisor, config, window, analytics, docGrants, updater, froze,
     host: filingHost,
     team,
-    connections: connected.connections,
-    copies: connected.copies,
     liveAt: liveAddress(cloudConfig),
   });
   // The Agents menu's Allow/Deny, bound to the real door now that there is one.

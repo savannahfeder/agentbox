@@ -1,9 +1,9 @@
-// THE SIDEBAR READS INBOX, CHATS, CONNECTIONS, FILES.
+// THE SIDEBAR READS INBOX, CHATS, FILES.
 //
 // The owner, 2026-11-02: "In the sidebar, I think the order of priority should
 // be: 1. Inbox 2. Chats 3. Connections 4. Files". It read Inbox, Files,
 // Connections, then Chats, because Chats came in through the slot drawn after
-// the whole list of tabs.
+// the whole list of tabs. Connections was taken out of Agentbox on 2026-11-30.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,14 +12,16 @@ const nav = fs.readFileSync(path.join(import.meta.dirname, '..', 'renderer/src/c
 const at = (needle) => { const i = nav.indexOf(needle); expect(i).toBeGreaterThan(-1); return i; };
 
 describe('the sidebar', () => {
-  it('puts Chats right under Inbox, then Connections, then Files', () => {
+  it('puts Chats right under Inbox, then Files', () => {
     const inbox = at('data-tab="inbox"');
     const chats = at('{workspaceOpen && groups}');
-    const connections = at('data-tab="connections"');
     const files = at('data-tab="files"');
     expect(inbox).toBeLessThan(chats);
-    expect(chats).toBeLessThan(connections);
-    expect(connections).toBeLessThan(files);
+    expect(chats).toBeLessThan(files);
+  });
+
+  it('has no Connections tab', () => {
+    expect(nav).not.toContain('data-tab="connections"');
   });
 
   it('keeps the same 3px step between every row', () => {

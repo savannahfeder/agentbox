@@ -1,9 +1,10 @@
 // The page anyone with a shared file's link lands on: the file, its comments,
 // and the way to an account (renderer/src/main.tsx draws it on /f/<token>).
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { AppMark } from '../components/AppMark';
+import { headingSlug, isInPageLink, jumpToHeading } from '../components/heading-links';
 import { PdfPages } from '../components/PdfPages';
 import type { CloudClient } from '../cloud-rest';
 import {
@@ -32,10 +33,17 @@ const NEW_HERE = 'agentbox-new-here';
 const SIGNING_IN_FOR = 'agentbox-signing-in-for';
 
 const MD_PLUGINS = [remarkGfm];
+const textOf = (node: ReactNode): string => (typeof node === 'string' || typeof node === 'number' ? String(node)
+  : Array.isArray(node) ? node.map(textOf).join('')
+  : isValidElement<{ children?: ReactNode }>(node) ? textOf(node.props.children) : '');
+const heading = (Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6') => ({ children }: { children?: ReactNode }) => <Tag id={headingSlug(textOf(children))}>{children}</Tag>;
 const MD_PARTS = {
   a: ({ href, children }: { href?: string; children?: ReactNode }) => (/^(https?:|mailto:)/i.test(href ?? '')
     ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
-    : <span>{children}</span>),
+    : isInPageLink(href ?? '')
+      ? <a href={href} onClick={(e) => { if (jumpToHeading(e.currentTarget.closest('.doc-prose'), href ?? '')) e.preventDefault(); }}>{children}</a>
+      : <span>{children}</span>),
+  h1: heading('h1'), h2: heading('h2'), h3: heading('h3'), h4: heading('h4'), h5: heading('h5'), h6: heading('h6'),
   img: ({ src, alt }: { src?: string; alt?: string }) => (/^https:/.test(src ?? '') ? <img src={src} alt={alt ?? ''} referrerPolicy="no-referrer" /> : <em>{alt || src}</em>),
 };
 

@@ -23,10 +23,8 @@ const read = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
 const teammatesCss = read('renderer/src/teammates/teammates.css');
 const standupCss = read('renderer/src/team/standup.css');
 const filesCss = read('renderer/src/files/files-place.css');
-const connectionsCss = read('renderer/src/connections/connections.css');
 const everythingCss = read('renderer/src/team/everything/everything.css');
 const settingsCss = read('renderer/src/components/settings.css');
-const connections = read('renderer/src/connections/ConnectionsPlace.tsx');
 
 const rule = (css: string, sel: string) => {
   const at = css.indexOf(`\n${sel} {`);
@@ -42,7 +40,7 @@ const decls = (css: string, sel: string) => Object.fromEntries(
 const boxes: [string, string, string][] = [
   ['team list', teammatesCss, '.cx-search'],
   ['Standup', standupCss, '.su-search'],
-  ['Files and Connections', filesCss, '.fp-find'],
+  ['Files', filesCss, '.fp-find'],
 ];
 
 describe('every search box', () => {
@@ -68,11 +66,6 @@ describe('every search box', () => {
     expect(decls(teammatesCss, '.cx-search').height).toBe('32px');
     expect(decls(filesCss, '.fp-find').height).toBe('32px');
     expect(decls(standupCss, '.su-search').height).toBe(decls(standupCss, '.su-day').height);
-  });
-
-  it("Connections wears Files' box and changes only its width", () => {
-    expect(connections).toContain('className="fp-find cn-find"');
-    expect(Object.keys(decls(connectionsCss, '.cn-head .cn-find'))).toEqual(['width']);
   });
 
   it("Standup's box takes the sky's fill the way the others do", () => {

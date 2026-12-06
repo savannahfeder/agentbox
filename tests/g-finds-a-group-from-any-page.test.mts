@@ -85,7 +85,7 @@ describe('the key', () => {
   // G then a letter leaves Settings for a page; G alone there opens nothing.
   it('opens nothing over Settings', () => {
     const block = app.slice(g, app.indexOf("if (typeof goMeans === 'object')", g));
-    expect(block).toContain('settingsOpen || connectionsShown || filesShown ? null : roomsUi.findGroup');
+    expect(block).toContain('settingsOpen || filesShown ? null : roomsUi.findGroup');
   });
   it('does nothing while Groups is off', () => {
     expect(hook).toContain('findGroup: live ? findGroup : null');

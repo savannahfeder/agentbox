@@ -17,6 +17,9 @@ import type { DragEvent } from 'react';
 import type { FileFolder, FileFolderAct, FileKind, FileSentIn, FilesCloudStatus, FilesPlaceList, FilesPlaceView, PlacedFile } from '../types';
 import { apartScratch, changedBy, crumbsTo, docBlocks, filesBelow, filesInPlace, filesShown, foldersInPlace, foldersMatching, inOrderOf, KIND_ONE, KIND_PLURAL, kindsIn, MACHINE, missingWords, drawnOf, moreTiles, needsReview, onMacOf, scratchLine, shownName, showsTotal, sizeWords, sortFiles, TILES_AT_ONCE, versionWord, type FileSort } from './files-shown';
 import { fileRenameUndo, moveUndo, renameUndo } from './files-undo';
+import type { HoldsUndo } from '../undo-pile';
+
+type FileUndo = { label: string; undoes: string; run: () => Promise<void | { refused: string }> };
 import { FilesHome, type HomeActs, type HomePage, type ProjectShelf } from './FilesHome';
 import { crumbsFor, FILE_DRAG, folderFiles, homeOf, NOT_IN_A_FOLDER, recentOf } from './files-home';
 import { cleanName, withChanges, type Shown } from './files-changes';
@@ -500,7 +503,7 @@ export function FilesPlace({ project, onProject, now, onPlace, onNotice, onUndoa
   onPlace: (p: FileSentIn) => void;
   onNotice: (words: string) => void;
   /** Puts a Move to the Trash on the app's Z. */
-  onUndoable?: (entry: { label: string; undoes: string; run: () => Promise<void | { refused: string }> }) => void;
+  onUndoable?: HoldsUndo<FileUndo>;
   /** Settings › Files, or the plans when files are not kept in the cloud. */
   onSettings?: (pane: 'files' | 'cloud') => void;
 }) {
@@ -513,25 +516,26 @@ export function FilesPlace({ project, onProject, now, onPlace, onNotice, onUndoa
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [chosen !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const undoHeld = (work: () => Promise<FileUndo | undefined>) => (onUndoable ? onUndoable(work) : work());
   const trash = (keys: string[], what: string, older = false) => {
     onNotice(`Moving ${what} to the Trash…`);
-    void api.filesPlaceTrash({ keys, older }).then((r) => {
+    void undoHeld(async () => {
+      const r = await api.filesPlaceTrash({ keys, older });
       readAgain();
       if (!r.ok) { onNotice(r.error || 'Those files could not be moved to the Trash.'); return; }
       if (!r.moved) { onNotice('Nothing here could be moved to the Trash.'); return; }
       const undo = r.undo && onUndoable ? r.undo : null;
-      if (undo) {
-        onUndoable!({
-          label: `Back from the Trash: ${what}`,
-          undoes: `put ${what} back`,
-          run: async () => {
-            const back = await api.filesPlaceUntrash(undo);
-            readAgain();
-            if (!back.ok) return { refused: back.error || 'Those files are in the Trash now. Put them back from there.' };
-          },
-        });
-      }
       onNotice(`Moved ${what} to the Trash.${r.bytes ? ` Empty the Trash to get the ${sizeWords(r.bytes)} back.` : ''}${undo ? SAYS_UNDO : ''}`);
+      if (!undo) return;
+      return {
+        label: `Back from the Trash: ${what}`,
+        undoes: `put ${what} back`,
+        run: async () => {
+          const back = await api.filesPlaceUntrash(undo);
+          readAgain();
+          if (!back.ok) return { refused: back.error || 'Those files are in the Trash now. Put them back from there.' };
+        },
+      };
     });
   };
   const team = useContext(TeamContext);
@@ -614,7 +618,7 @@ export function FilesPlace({ project, onProject, now, onPlace, onNotice, onUndoa
   }, [drawn, total]);
   const nameOf = (id: string) => firstName(team?.byId.get(id) ?? null) || 'A teammate';
   const act = (p: FileFolderAct) => actNow(p).then((r) => { if (!r.ok) onNotice(r.error || 'That could not be done.'); return r; });
-  const undoable = (u: { label: string; undoes: string }, back: FileFolderAct[]) => onUndoable?.({
+  const undoEntry = (u: { label: string; undoes: string }, back: FileFolderAct[]): FileUndo => ({
     label: u.label,
     undoes: u.undoes,
     run: async () => {
@@ -626,33 +630,43 @@ export function FilesPlace({ project, onProject, now, onPlace, onNotice, onUndoa
   });
   const moveAll = (keys: string[], to: string | null) => {
     const before = all.files;
-    void Promise.all(keys.map((key) => act({ do: 'move', key, folder: to }))).then((rs) => {
+    void undoHeld(async () => {
+      const rs = await Promise.all(keys.map((key) => act({ do: 'move', key, folder: to })));
       const u = moveUndo(before, keys.filter((_, i) => rs[i].ok), to, folders);
-      if (u) undoable(u, u.back);
+      return u ? undoEntry(u, u.back) : undefined;
     });
   };
   const move = (key: string, to: string | null) => moveAll([key], to);
   const rename = (id: string, name: string) => {
     const u = renameUndo(folders, id, name);
-    void act({ do: 'rename', id, name }).then((r) => { if (r.ok && u) undoable(u, [u.back]); });
+    void undoHeld(async () => {
+      const r = await act({ do: 'rename', id, name });
+      return r.ok && u ? undoEntry(u, [u.back]) : undefined;
+    });
   };
-  const renameFile = (file: Pick<PlacedFile, 'key' | 'name' | 'sentIn' | 'title'>, name: string) => {
+  const renameFile = async (file: Pick<PlacedFile, 'key' | 'name' | 'sentIn' | 'title'>, name: string) => {
     const u = fileRenameUndo(file, name);
-    return act({ do: 'name', key: file.key, name }).then((r) => { if (r.ok && u) undoable(u, [u.back]); return r; });
+    let named: Awaited<ReturnType<typeof act>> | undefined;
+    await undoHeld(async () => {
+      named = await act({ do: 'name', key: file.key, name });
+      return named.ok && u ? undoEntry(u, [u.back]) : undefined;
+    });
+    return named!;
   };
   const removeFolder = (f: FileFolder) => {
     const n = countIn(f.id);
     const into = f.project;
-    void act({ do: 'remove', id: f.id }).then((r) => {
+    void undoHeld(async () => {
+      const r = await act({ do: 'remove', id: f.id });
       if (!r.ok || !r.ids) return;
       const ids = r.ids;
-      onUndoable?.({
+      const files = !n ? '' : n === 1 ? ` Its file is now in ${into}.` : ` Its ${n} files are now in ${into}.`;
+      onNotice(`Deleted the folder ${f.name}.${files}${onUndoable ? SAYS_UNDO : ''}`);
+      return {
         label: `Folder back: ${f.name}`,
         undoes: `put ${f.name} back`,
         run: async () => { const back = await act({ do: 'restore', ids }); if (!back.ok) return { refused: back.error || 'That folder could not be put back.' }; },
-      });
-      const files = !n ? '' : n === 1 ? ` Its file is now in ${into}.` : ` Its ${n} files are now in ${into}.`;
-      onNotice(`Deleted the folder ${f.name}.${files}${onUndoable ? SAYS_UNDO : ''}`);
+      };
     });
   };
   const countIn = (id: string) => filesBelow(all.files, folders, { project, folder: id }).length;
