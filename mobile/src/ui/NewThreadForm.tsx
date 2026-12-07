@@ -197,7 +197,7 @@ export function NewThreadFields({ form, inline = false, onFocus, onBlur }: { for
       <TextInput ref={box} multiline autoFocus={!inline} value={draft.text} placeholder={toMate ? `Message ${(mate as Teammate).name}` : 'What do you need done?'} placeholderTextColor={color.faint}
         onChangeText={(t) => { if (talk.active()) talk.leave(); draft.setText(t); }} onBlur={onBlur}
         selection={caret} onFocus={() => { setTimeout(() => setCaret(undefined), 0); onFocus?.(); }}
-        style={[{ flex: inline ? undefined : 1, minHeight: inline ? 96 : 140, paddingTop: inline ? 18 : 12, paddingHorizontal: side, paddingBottom: 12, fontFamily: font.regular, fontSize: inline ? 16.5 : 19, lineHeight: inline ? 24 : 28, color: color.text, textAlignVertical: 'top' }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
+        style={[{ flex: inline ? undefined : 1, minHeight: inline ? 96 : undefined, maxHeight: inline ? 240 : undefined, paddingTop: inline ? 18 : 12, paddingHorizontal: side, paddingBottom: 12, fontFamily: font.regular, fontSize: inline ? 16.5 : 19, lineHeight: inline ? 24 : 28, color: color.text, textAlignVertical: 'top' }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingHorizontal: side - 6, paddingBottom: 8 }}>
         {offered.length > 1 || form.reach
           ? <ChoiceButton said={`To: ${to}`} onPress={() => setSheet('to')} lead={toMark}>{to}</ChoiceButton>
