@@ -17,6 +17,7 @@ export const KNOWN = {
   'GHSA-85c8-ppgw-ccpr': 'tinypool (vitest): as above.',
   'GHSA-587h-7wmj-h5pm': 'vite: Windows only, dev server only. Goes with the vite upgrade.',
   'GHSA-mrhx-c7xc-m3w5': 'zod 3 in mobile: only Expo\'s command-line build tool uses it, which pins zod 3. Goes when Expo moves to zod 4.',
+  'GHSA-9239-v992-p74f': 'node-tar 7: the build tools only (electron-builder, node-gyp), which unpack archives they download from GitHub and nodejs.org; their newest releases still use tar 7. Goes when they move to tar 8.',
   ...Object.fromEntries([
     'GHSA-25mm-r35j-6hgm', 'GHSA-3wwj-8j6r-q339', 'GHSA-4pf9-5fpx-xmr6', 'GHSA-6wwr-g865-f46r',
     'GHSA-72fp-85cc-g945', 'GHSA-7c32-79xj-j3jp', 'GHSA-98v3-7xjr-fg83', 'GHSA-9hmx-4f52-v64x',
