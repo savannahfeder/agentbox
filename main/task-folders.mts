@@ -462,13 +462,20 @@ function asTheApp(cwd: string): string[] {
 }
 
 /**
- * What a new folder starts from: LOCAL main, not the remote. Local main carries
- * whatever has not been pushed, and on this Mac that is routinely 20+ commits,
- * so branching from origin would start every task without the last day of work.
+ * What a new folder starts from: LOCAL main, which carries whatever has not
+ * been pushed (routinely 20+ commits on this Mac). But a checkout only ever
+ * pulled by hand leaves local main days behind a fresh origin/main, so when
+ * local main is strictly behind it, origin/main's commit is the start. The
+ * commit and not the ref, so the task branch does not track origin/main.
  */
 export function baseRef(repoPath: string): string {
   for (const name of ['main', 'master']) {
-    if (tryGit(repoPath, ['rev-parse', '--verify', '-q', `refs/heads/${name}`]).ok) return `refs/heads/${name}`;
+    const local = tryGit(repoPath, ['rev-parse', '--verify', '-q', `refs/heads/${name}^{commit}`]);
+    if (!local.ok) continue;
+    const remote = tryGit(repoPath, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${name}^{commit}`]);
+    const behind = remote.ok && remote.out !== local.out
+      && tryGit(repoPath, ['merge-base', '--is-ancestor', local.out, remote.out]).ok;
+    return behind ? remote.out : `refs/heads/${name}`;
   }
   return 'HEAD';
 }
@@ -1054,11 +1061,12 @@ function clearUnfinished(root: string, staging: string, pid: number = process.pi
  * screenshots in `shots/` and no agent ever opens one. Twenty five of those
  * folders is most of the 26 GB she was carrying.
  *
- * So when the checkout beside us is already standing on the commit the folder
- * starts from, and is clean, the files are cloned from it instead: on APFS that
- * is a block-sharing clone, which measured 5 seconds and no measurable disk at
- * all for the same folder. `--no-checkout` leaves the index empty, so a `reset`
- * fills it in from the commit without writing a single file.
+ * So when the checkout beside us is clean, the files are cloned from it
+ * instead: on APFS that is a block-sharing clone, which measured 5 seconds and
+ * no measurable disk at all for the same folder. `--no-checkout` leaves the
+ * index empty, so a `reset` fills it in from the commit without writing a
+ * single file. When the folder starts from a later commit than the checkout
+ * stands on (origin/main ahead of local main), git then moves the copy there.
  *
  * IT IS CHECKED RATHER THAN TRUSTED. If the result is not identical to the
  * commit, down to an empty `git status`, the folder is thrown away and the
@@ -1084,7 +1092,7 @@ function cloneCheckout(root: string, folder: string, from: string, addArgs: stri
   const head = tryGit(root, ['rev-parse', 'HEAD']);
   const target = tryGit(root, ['rev-parse', from]);
   const clean = tryGit(root, ['status', '--porcelain', '--untracked-files=no']);
-  if (!head.ok || !target.ok || head.out !== target.out) return false;
+  if (!head.ok || !target.ok) return false;
   if (!clean.ok || clean.out.length > 0) return false;
 
   const add = addOwned(root, folder, ['--no-checkout', ...addArgs], pid);
@@ -1111,7 +1119,16 @@ function cloneCheckout(root: string, folder: string, from: string, addArgs: stri
       if (entry === '.git') continue;
       copyIn(root, folder, entry);
     }
-    if (!tryGit(folder, ['reset', '-q', 'HEAD']).ok) throw Error('the index would not fill in');
+    if (head.out === target.out) {
+      if (!tryGit(folder, ['reset', '-q', 'HEAD']).ok) throw Error('the index would not fill in');
+    } else {
+      // The copy is the checkout's commit; git moves it to the folder's own,
+      // writing and deleting only the files that differ.
+      const moved = tryGit(folder, ['read-tree', head.out]).ok
+        && tryGit(folder, ['update-index', '-q', '--refresh']).ok
+        && tryGit(folder, ['read-tree', '-m', '-u', head.out, 'HEAD']).ok;
+      if (!moved) throw Error('the copy would not move to the commit');
+    }
     const after = tryGit(folder, ['status', '--porcelain', '--untracked-files=no']);
     if (!after.ok || after.out.length > 0) throw Error('the clone did not match the commit');
     // An ignored file inside a tracked directory came with it (`renderer/dist`).
