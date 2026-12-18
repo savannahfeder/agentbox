@@ -266,7 +266,6 @@ async function main() {
   if (!dir) { console.error('usage: tool-host.mts <folder> <app pid>'); process.exit(2); }
   if (readToolHost(dir)) process.exit(TOOL_HOST_ALREADY_THERE);
   const servers: Servers = {
-    // Only when asked: the packaged app does not carry the store server.
     store: async ({ input, output, holder, ownItem, ownProduct }) => (await import('../mcp/stdio.mts')).serveStore({ input, output, holder, ownItem, ownProduct }),
   };
   const host: ReturnType<typeof serveTools> = serveTools({
@@ -279,7 +278,7 @@ async function main() {
   await host.started;
   // Read now, not when the first agent connects: Claude Code holds its first
   // model request until every tool server answers (997 ms cold, 72 ms warm).
-  import('../mcp/stdio.mts').catch(() => { /* the packaged app does not carry it */ });
+  import('../mcp/stdio.mts').catch(() => { /* The first request reports any import error. */ });
   const bye = () => host.close().finally(() => process.exit(0));
   process.on('SIGTERM', bye);
   process.on('SIGINT', bye);

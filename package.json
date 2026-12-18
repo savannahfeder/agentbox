@@ -184,7 +184,7 @@
       "scripts/cloud-shim.pl",
       "scripts/memory-gate-hook.sh",
       "scripts/safety-check-hook.sh",
-      "mcp/connection-proxy.mts",
+      "mcp/**/*.mts",
       "renderer/dist/**/*",
       "package.json"
     ],
