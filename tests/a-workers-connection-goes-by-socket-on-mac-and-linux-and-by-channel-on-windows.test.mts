@@ -181,7 +181,7 @@ describe('the files the proxy starts with', () => {
   });
 
   it('ship in the packaged app and in the npm package', () => {
-    expect(pkg.build.files).toEqual(expect.arrayContaining(['mcp/connection-proxy.mts', 'main/**/*', 'shared/**/*']));
+    expect(pkg.build.files).toEqual(expect.arrayContaining(['mcp/**/*.mts', 'main/**/*', 'shared/**/*']));
     expect(pkg.files).toEqual(expect.arrayContaining(['mcp/**/*.mts', 'main/**/*.mts', 'shared/**/*.mjs']));
     expect(pkg.build.files.filter((f) => f.startsWith('!') && /^!(main|shared|mcp)\//.test(f))).toEqual([]);
   });
