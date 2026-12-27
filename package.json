@@ -65,6 +65,7 @@
     "build": "node scripts/build-liquid-glass.mjs && node scripts/prepare-terminal.mjs && node scripts/run.mjs scripts/read-claude-commands.mjs && node scripts/run.mjs scripts/read-claude-models.mjs && vite build renderer",
     "start": "npm run build && node scripts/brand-electron.mjs && electron .",
     "test": "vitest run",
+    "bench:latency": "node scripts/run.mjs scripts/measure-latency.mjs",
     "read:claude": "node scripts/run.mjs scripts/read-claude-commands.mjs --snapshot && node scripts/run.mjs scripts/read-claude-models.mjs --snapshot",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit -p renderer/tsconfig.json && node node_modules/typescript/bin/tsc --noEmit -p main/tsconfig.json",
     "test:changed": "node scripts/test-what-changed.mjs",
