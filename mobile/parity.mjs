@@ -166,7 +166,6 @@ export const PARITY = {
   'settings:files/Take big files off this computer': { desktopOnly: MAC },
   'settings:cloud/Your plan': { desktopOnly: SELLS },
   'settings:cloud/This month': { desktopOnly: SELLS },
-  'settings:cloud/Change plan': { desktopOnly: SELLS },
   'settings:running/How many run at once': { phone: SET, find: 'label="How many run at once"' },
   'settings:running/Hold heavy work when memory is short': { phone: SET, find: 'label="Hold heavy work when memory is short"' },
   'settings:running/Stop programs agents leave behind': { phone: SET, find: 'label="Stop programs agents leave behind"' },

@@ -14,7 +14,8 @@ const page = fs.readFileSync(new URL('../renderer/src/team/TeamPage.tsx', import
 // invite shows up, and the person answers it with Join or Not now.
 it('tells a person waiting for an invite that it shows up on its own', () => {
   expect(page).not.toMatch(/sign out and in again/);
-  expect(page).toMatch(/It shows up here within a few seconds/);
+  expect(page).toContain('<StartTeam me={me} left />');
+  expect(fs.readFileSync(new URL('../renderer/src/team/StartTeam.tsx', import.meta.url), 'utf8')).toMatch(/it shows up here within a few seconds/);
   expect(page).toMatch(/>Join</);
   expect(page).toMatch(/>Not now</);
 });

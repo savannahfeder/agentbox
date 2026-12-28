@@ -161,7 +161,9 @@ describe('the page and the wiring', () => {
     expect(read('renderer/src/team/what-is-missing.ts')).toContain("mode === 'sign-up' && !name.trim()");
   });
 
-  it('the cloud button is drawn on any Mac the cloud is offered to', () => {
-    expect(read('renderer/src/threads/Pages.tsx')).toMatch(/\(cloud\?\.setUp \|\| cloud\?\.offered\) && <CloudButton/);
+  // Who that is: tests/no-screen-offers-a-cloud-plan.
+  it('the cloud button is drawn only for someone whose cloud can run threads', () => {
+    expect(read('renderer/src/App.tsx')).toContain('cloud={cloudShows(snap.cloud, teamPays) ? snap.cloud : null}');
+    expect(read('renderer/src/threads/Pages.tsx')).toMatch(/\{cloud && <CloudButton/);
   });
 });
