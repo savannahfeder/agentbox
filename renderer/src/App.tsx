@@ -9225,7 +9225,8 @@ export default function App() {
             teamPlan: (page) => {
               const known = snap.team?.people?.length ? { people: snap.team.people, meId: snap.team.me?.id ?? null } : api.fixtureTeamPeople();
               return <TeamBilling {...page} people={known.people} meId={known.meId} />;
-            },          } : null}
+            },
+          } : null}
           startPane={settingsPane}
           onNewProject={() => setNewProject(true)}
           // The Priority page: the same running order every project list
