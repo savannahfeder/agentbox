@@ -7,6 +7,7 @@ import path from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { hiddenBrowser, KEEPS_OFF_THE_KEYCHAIN } from '../shared/hidden-browser.mts';
+import { latencyFixtureSize } from './lib/latency-fixture.mts';
 import { evaluateGate, percentile, summarizeReps } from './lib/latency-gate.mts';
 
 const script = fileURLToPath(import.meta.url);
@@ -24,7 +25,9 @@ const flag = (name, fallback) => {
   return value;
 };
 
-async function seed(root, now) {
+async function seed(root, now, measuredCycles) {
+  const { projects, openPerProject, donePerProject } = latencyFixtureSize(measuredCycles);
+  const rowsPerProject = openPerProject + donePerProject;
   const { machineryPath } = await import('../main/store/home.mts');
   const { buildLine } = await import('../shared/work-items.mts');
   const storeRoot = path.join(root, 'store');
@@ -35,7 +38,7 @@ async function seed(root, now) {
   const words = ['review', 'draft', 'files', 'changes', 'results', 'update', 'plan', 'details', 'ready', 'summary'];
   const prose = (n) => Array.from({ length: n }, () => words[(state = (Math.imul(1664525, state) + 1013904223) >>> 0) % words.length]).join(' ');
   const agentRows = [];
-  for (let p = 0; p < 4; p++) {
+  for (let p = 0; p < projects; p++) {
     const product = 'benchmark-' + p;
     const projectDir = path.join(storeRoot, 'accounts', 'latency', product);
     const repoPath = path.join(root, product);
@@ -46,10 +49,10 @@ async function seed(root, now) {
     }));
     const ledger = machineryPath(projectDir, 'work-items.jsonl', storeRoot);
     const lines = [];
-    for (let i = 0; i < 50; i++) {
-      const id = 'w-' + (p * 50 + i).toString(16).padStart(10, '0');
+    for (let i = 0; i < rowsPerProject; i++) {
+      const id = 'w-' + (p * rowsPerProject + i).toString(16).padStart(10, '0');
       const start = now - 600_000 - p * 50_000 - i * 1000;
-      const done = i >= 40;
+      const done = i >= openPerProject;
       const active = i < 3;
       lines.push(buildLine({ id, patch: { title: 'Benchmark ' + p + '/' + i + ': ' + prose(6), body: prose(48), status: 'open', labels: ['founder'] }, source: 'founder', now: start }));
       const rounds = (p === 0 && (i === 0 || i === 3)) ? 64 : 3;
@@ -65,7 +68,7 @@ async function seed(root, now) {
   return agentRows;
 }
 
-async function serve(port, agents) {
+async function serve(port, agents, reps) {
   const root = process.env.AGENTBOX_LATENCY_ROOT;
   if (!process.send || !root || process.env.AGENTBOX_FRESH_USER !== '1'
     || !defaultLoads.includes(agents) || !Number.isInteger(port) || port < 0 || port > 65535) {
@@ -74,7 +77,7 @@ async function serve(port, agents) {
   const { bootHeadless, createServer, newToken, picturesTheAppOwns } = await import('../main/serve.mts');
   const { buildLine } = await import('../shared/work-items.mts');
   const now = Number(process.env.AGENTBOX_LATENCY_SEED_TIME);
-  const rows = await seed(root, now);
+  const rows = await seed(root, now, reps * iterations);
   const boot = await bootHeadless({ dataDir: root, appDir: root, userDir: root });
   const { store, supervisor } = boot;
   // IPC can also wake the clock. No benchmark action may start a real worker.
@@ -298,7 +301,7 @@ async function measureLoad(browser, folder, now, agents, reps) {
   const root = fs.mkdtempSync(path.join(folder, 'load-' + agents + '-'));
   const home = path.join(root, 'home');
   fs.mkdirSync(home);
-  const child = fork(script, ['--serve', '0', '--agents', String(agents)], {
+  const child = fork(script, ['--serve', '0', '--agents', String(agents), '--reps', String(reps)], {
     cwd: root,
     env: {
       PATH: process.env.PATH, TMPDIR: os.tmpdir(), NODE_OPTIONS: process.env.NODE_OPTIONS ?? '',
@@ -413,5 +416,5 @@ async function measure() {
   }
 }
 
-if (argv[0] === '--serve') await serve(Number(flag('serve')), Number(flag('agents')));
+if (argv[0] === '--serve') await serve(Number(flag('serve')), Number(flag('agents')), Number(flag('reps')));
 else await measure();
