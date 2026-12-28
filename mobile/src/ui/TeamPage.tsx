@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { cancelInvite, inviteTo, joinTeam, readTeam, removeFromTeam, type PhoneTeam, type TeamInvite } from '../../../renderer/src/phone-team';
-import { askOwnerForPro, askWords, NOT_LET_IN, PRO_FOR_INVITES } from '../../../renderer/src/team/multiplayer-words';
+import { askWords, JOIN_BY_INVITE, NOT_LET_IN, PRO_FOR_INVITES } from '../../../renderer/src/team/multiplayer-words';
 import { inviteEach } from '../../../renderer/src/team/invite-list';
 import { useCloud } from '../state/cloud';
 import { Aside, Button, Group, Row } from './SettingsParts';
@@ -72,10 +72,10 @@ export function TeamPage() {
             ))}
           </Group>
           <Group label="Invite people">
-            {multiplayer === false ? (
+            {pro === false ? (
+              <Row first label={PRO_FOR_INVITES} />
+            ) : multiplayer === false ? (
               <Row first label={`${NOT_LET_IN}.`} control={<AskForInvite email={me?.email} onError={setError} />} />
-            ) : pro === false ? (
-              <Row first label={owner ? PRO_FOR_INVITES : askOwnerForPro(team.people.find((p) => p.role === 'owner')?.name)} desc={owner ? 'Start it on your computer, in Settings, Team.' : undefined} />
             ) : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }}>
               <TextInput value={email} onChangeText={setEmail} placeholder="Their emails" placeholderTextColor={color.faint} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" inputMode="email"
                 style={{ flex: 1, height: 36, color: color.text, fontFamily: font.regular, fontSize: 15, paddingHorizontal: 10, borderRadius: corner.small, backgroundColor: color.field }} />
@@ -106,16 +106,10 @@ export function TeamPage() {
               <Button title="Not now" onPress={() => setNotNow([...notNow, invite.teamId])} />
             </View>} />
         </Group>
-      ) : multiplayer === false ? (
-        <>
-          <T style={{ fontSize: 15.5, fontFamily: font.medium, marginTop: 28 }}>{NOT_LET_IN}</T>
-          <View style={{ flexDirection: 'row', marginTop: 12 }}><AskForInvite email={me?.email} onError={setError} /></View>
-          <Aside>Waiting for an invite from a teammate instead? Ask them to invite {me?.email}. It shows up here within a few seconds.</Aside>
-        </>
       ) : (
         <>
-          <T style={{ fontSize: 15.5, fontFamily: font.medium, marginTop: 28 }}>{PRO_FOR_INVITES}</T>
-          <Aside>Start it on your computer, in Settings, Team. Waiting for an invite instead? Ask a teammate to invite {me?.email}. It shows up here within a few seconds.</Aside>
+          <T style={{ fontSize: 15.5, fontFamily: font.medium, marginTop: 28 }}>{JOIN_BY_INVITE}</T>
+          <Aside>They invite {me?.email}, and it shows up here within a few seconds.</Aside>
         </>
       )}
       {error ? <Aside>{error}</Aside> : null}

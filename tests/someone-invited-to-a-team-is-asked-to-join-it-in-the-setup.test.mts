@@ -1,13 +1,11 @@
-// SOMEONE INVITED TO A TEAM IS ASKED TO JOIN IT, NOT TO PAY.
+// SOMEONE INVITED TO A TEAM IS ASKED TO JOIN IT IN THE SETUP.
 //
 // Preparing the first onboarding call (2026-11-20), the invited teammate's
 // setup was read step by step: they sign in with the invited address, the
-// invitation is waiting, and the next page was "Upgrade to Pro." with "Try Pro
-// free for 7 days", a second subscription for a person whose seat the owner
-// already pays for. The invitation only showed later, as a row in Needs you.
-// Now the setup asks them to join in place of the plan page, and once they
-// have joined it never offers Pro. Measured on setupSteps and on the setup's
-// own source.
+// invitation is waiting, and the setup sold them a plan of their own instead.
+// The invitation only showed later, as a row in Needs you. Now the setup asks
+// them to join, straight after the account. Measured on setupSteps and on the
+// setup's own source.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { setupSteps } from '../renderer/src/setup-split.ts';
@@ -15,12 +13,12 @@ import { setupSteps } from '../renderer/src/setup-split.ts';
 const base = { chats: 2, team: true, teammates: false, project: true, signedIn: false, agents: 1 };
 
 describe('the setup of someone with an invitation waiting', () => {
-  it('asks them to join in place of the plan page', () => {
+  it('asks them to join, straight after the account', () => {
     expect(setupSteps({ ...base, invited: true })).toEqual(['chats', 'account', 'join', 'look']);
   });
-  it('still offers Pro to someone nobody invited', () => {
-    expect(setupSteps({ ...base, invited: false })).toEqual(['chats', 'account', 'plan', 'look']);
-    expect(setupSteps(base)).toEqual(['chats', 'account', 'plan', 'look']);
+  it('asks nothing of someone nobody invited', () => {
+    expect(setupSteps({ ...base, invited: false })).toEqual(['chats', 'account', 'look']);
+    expect(setupSteps(base)).toEqual(['chats', 'account', 'look']);
   });
   it('asks nothing of someone already on a team', () => {
     expect(setupSteps({ ...base, signedIn: true, onTeam: true, invited: true })).toEqual(['chats', 'look']);

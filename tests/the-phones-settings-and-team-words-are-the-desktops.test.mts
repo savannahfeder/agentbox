@@ -5,7 +5,7 @@
 // Alpha features to General.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
-import { PRO_FOR_INVITES } from '../renderer/src/team/multiplayer-words';
+import { JOIN_BY_INVITE, PRO_FOR_INVITES } from '../renderer/src/team/multiplayer-words';
 
 const read = (p: string) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -18,10 +18,12 @@ describe("the phone's words", () => {
     expect(phone).not.toContain('Claude Code started in a terminal, not from here.');
   });
 
-  it('head Settings › Team with no team with the desktop words about Pro', () => {
+  it('head Settings › Team with the desktop words, with no team and on a team without Pro', () => {
     const phone = read('mobile/src/ui/TeamPage.tsx');
-    expect(PRO_FOR_INVITES).toBe('Inviting people comes with Pro.');
-    expect(phone).toMatch(/marginTop: 28 \}\}>\{PRO_FOR_INVITES\}<\/T>/);
+    expect(JOIN_BY_INVITE).toBe('Ask a teammate to invite you');
+    expect(phone).toMatch(/marginTop: 28 \}\}>\{JOIN_BY_INVITE\}<\/T>/);
+    expect(PRO_FOR_INVITES).toBe('Inviting people needs Pro, which is no longer sold.');
+    expect(phone).toContain('label={PRO_FOR_INVITES}');
     expect(phone).not.toContain('>Start your team<');
   });
 

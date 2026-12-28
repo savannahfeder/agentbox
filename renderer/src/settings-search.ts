@@ -34,9 +34,9 @@ export const SETTINGS_PAGES: Array<{ id: SettingsPageId; label: string; group: '
   { id: 'cloud', label: 'Plan and Billing', group: 'Billing' },
 ];
 
-/** The pages this app draws: Team with a team cloud, Plan and Billing where the cloud is offered, Rooms when they are on. */
-export function pagesOn({ team, cloud, rooms }: { team: boolean; cloud: boolean; rooms: boolean }) {
-  return SETTINGS_PAGES.filter((p) => (p.id !== 'team' || team) && (p.id !== 'cloud' || cloud) && (p.id !== 'rooms' || rooms));
+/** The pages this app draws: Team with a team cloud, Plan and Billing with a plan or before signing in to one, Files with a plan that keeps them, Rooms when they are on. */
+export function pagesOn({ team, cloud, files, rooms }: { team: boolean; cloud: boolean; files: boolean; rooms: boolean }) {
+  return SETTINGS_PAGES.filter((p) => (p.id !== 'team' || team) && (p.id !== 'cloud' || cloud) && (p.id !== 'files' || files) && (p.id !== 'rooms' || rooms));
 }
 
 const pageLabel = (id: SettingsPageId) => SETTINGS_PAGES.find((p) => p.id === id)?.label ?? id;
@@ -86,9 +86,7 @@ const ENTRIES: Entry[] = [
   { page: 'files', label: 'Keep files in the cloud', anchor: 'files-cloud', words: 'storage disk space full upload backup films videos pictures images' },
   { page: 'files', label: 'Take big files off this computer', anchor: 'files-cloud', words: 'mac days free space disk storage old films videos pictures' },
   { page: 'cloud', label: 'Your plan', anchor: 'cloud-billing', words: 'agentbox cloud billing stripe payment invoices invoice receipts card cancel subscription manage plan account' },
-  { page: 'cloud', label: 'This month', say: 'Cloud use this month', anchor: 'cloud-use', words: 'cloud usage hours agents running used left' },
-  { page: 'cloud', label: 'Change plan', anchor: 'cloud-plans', words: 'agentbox cloud plan plans pro plus max slots upgrade downgrade switch price pay subscription' },
-  { page: 'running', label: 'How many run at once', anchor: 'at-once', words: 'agents concurrent parallel sessions limit queue capacity automatic' },
+  { page: 'cloud', label: 'This month', say: 'Cloud use this month', anchor: 'cloud-use', words: 'cloud usage hours agents running used left' },  { page: 'running', label: 'How many run at once', anchor: 'at-once', words: 'agents concurrent parallel sessions limit queue capacity automatic' },
   { page: 'running', label: 'Hold heavy work when memory is short', anchor: 'at-once', words: 'ram tests builds slow memory' },
   { page: 'running', label: 'Stop programs agents leave behind', anchor: 'at-once', words: 'leftovers left running finished dev servers background jobs processes cleanup kill ram memory' },
   { page: 'running', label: 'Something felt slow', anchor: 'at-once', words: 'slow fewer agents throttle struggling' },

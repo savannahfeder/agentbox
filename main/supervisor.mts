@@ -7973,7 +7973,7 @@ export class Supervisor {
   // NO ROOM IN THE CLOUD for this person (main/cloud/run.mts CLOUD_NO_ROOM):
   // the thread waits for this Mac with no attempt spent, as a hand-back does
   // but not kept here, and no new thread goes to the cloud for a while. The
-  // cloud button says why, which is where the upgrade is offered.
+  // cloud button says why.
   _noteCloudNoRoom(session: RunState, code: number | null) {
     if (!session?.cloud || code !== CLOUD_NO_ROOM) return;
     session.handedBack = true;

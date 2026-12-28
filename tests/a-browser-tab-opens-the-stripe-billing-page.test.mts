@@ -1,12 +1,12 @@
-// A BROWSER TAB OPENS STRIPE TO PAY FOR THE CLOUD, AS THE DESKTOP DOES.
+// A BROWSER TAB OPENS THE STRIPE BILLING PAGE, AS THE DESKTOP DOES.
 //
-// What broke: in the browser copy of the app (`npx agentbox-app`), Choose Pro
-// said "The cloud did not answer: Cannot read properties of undefined (reading
+// What broke: in the browser copy of the app (`npx agentbox-app`), paying for
+// the cloud, when it was sold, said "The cloud did not answer: Cannot read properties of undefined (reading
 // 'openExternal')". The cloud server had made the checkout, but the handler
 // asked Electron for `shell`, and outside Electron the `electron` package is
 // only the path to its binary. Found by walking a copy of the app through
-// sign-in to Choose Pro in a headless browser, against a cloud server of our
-// own on the Stripe sandbox (2026-10-25).
+// sign-in to paying in a headless browser, against a cloud server of our own
+// on the Stripe sandbox (2026-10-25). Manage billing opens the same way.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -75,14 +75,8 @@ const signedInTab = async () => {
 };
 const ask = (channel, payload) => booted.channels.get(channel)({ sender: null }, payload);
 
-describe('paying for the cloud from a browser tab', () => {
-  it('opens Stripe\'s checkout for the plan', async () => {
-    await signedInTab();
-    expect(await ask('zero:cloud-account-pay', { plan: 'pro' })).toEqual({ ok: true, where: 'checkout' });
-    expect(opened).toEqual([CHECKOUT]);
-  });
-
-  it('opens the billing page for someone already paying', async () => {
+describe('Manage billing from a browser tab', () => {
+  it('opens the billing page for someone who pays', async () => {
     const gw = await signedInTab();
     paying = { id: 'sub_1', status: 'active', customer: 'cus_1', metadata: { person: P }, items: { data: [{ price: { lookup_key: 'agentbox_cloud_pro_monthly' } }] } };
     await gw.handle({ method: 'POST', path: '/v1/stripe', headers: { 'stripe-signature': 'stub' }, body: JSON.stringify({ type: 'customer.subscription.updated', data: { object: { id: 'sub_1' } } }) });
@@ -90,10 +84,15 @@ describe('paying for the cloud from a browser tab', () => {
     expect(opened).toEqual([BILLING]);
   });
 
-  it('opens nothing for a plan the cloud does not sell', async () => {
+  it('opens nothing for someone who never paid', async () => {
     await signedInTab();
-    expect(await ask('zero:cloud-account-pay', { plan: 'gold' })).toMatchObject({ ok: false });
+    expect(await ask('zero:cloud-account-billing')).toMatchObject({ ok: false, error: 'no-billing' });
     expect(opened).toEqual([]);
+  });
+
+  it('has no way to start paying', async () => {
+    await signedInTab();
+    expect(booted.channels.has('zero:cloud-account-pay')).toBe(false);
   });
 });
 

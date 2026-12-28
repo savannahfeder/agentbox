@@ -57,12 +57,12 @@ const Card = ({ name, big, children }: { name: string; big: string; children: Re
   </div>
 );
 
-export function TeamBilling({ team, people, meId, billing, now = Date.now(), paying = false, onPay, onManage, onInvite }: {
+export function TeamBilling({ team, people, meId, billing, now = Date.now(), onManage, onInvite }: {
   team: Team; people: Person[]; meId: string | null; billing: TeamBillingDetails | null; now?: number;
-  /** Stripe is opening, or the page is waiting for the payment to land. */
-  paying?: boolean;
-  onPay?: () => void; onManage?: () => void; onInvite?: () => void;
+  onManage?: () => void; onInvite?: () => void;
 }) {
+  // A trial with no card in just ends: there is no plan to start any more.
+  const billed = !team.trial || team.seats > 0;
   const v = teamBillingView(team, people, meId, now);
   const last = billing?.invoices?.[0];
   return <>
@@ -76,16 +76,14 @@ export function TeamBilling({ team, people, meId, billing, now = Date.now(), pay
           ? `${v.seatsLine}${billing?.endsAt ? ` · cancelled, ends ${day(billing.endsAt)}` : billing?.nextAt ? ` · next bill $${n(billing.nextAmount ?? 0)} on ${day(billing.nextAt)}` : ''}`
           : v.seatsLine}</div>
       )}
-      {team.owner && (team.trial && !team.seats
-        ? <button type="button" className="set-ghost" disabled={paying} onClick={onPay}>{paying ? 'Opening Stripe…' : `Pay for ${v.seatsLine} now · ${v.price}`}</button>
-        : <button type="button" className="set-ghost" onClick={onManage}>Manage billing</button>)}
+      {team.owner && billed && <button type="button" className="set-ghost" onClick={onManage}>Manage billing</button>}
     </div>
     <div className="tb-compare">
       <Card name={team.trial ? 'Now, each person' : 'This month, you'} big={v.mine}>
         <div className="tb-compare-small">{team.trial ? 'of your trial hours left' : 'cloud hours left'}</div>
         <div className="tb-compare-small">Any number at once</div>
       </Card>
-      {team.trial ? (
+      {!billed ? null : team.trial ? (
         <Card name={`From ${v.ends}, each person`} big={v.seatPrice}>
           <div className="tb-compare-small">{n(TEAM.hoursPerSeat)} cloud hours a month</div>
           <div className="tb-compare-small">{team.owner ? `You pay ${v.price} for ${team.members}` : "Paid by your team's owner"}</div>

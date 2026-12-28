@@ -1,11 +1,11 @@
-// A MAC OPENS STRIPE TO PAY FOR A CLOUD PLAN, AND READS WHICH PLAN IT IS ON.
+// A PAYING ACCOUNT OPENS ITS STRIPE BILLING PAGE, AND READS WHICH PLAN IT IS ON.
 //
-// The cloud server sells plans through Stripe since 2026-10-20 (w-6633e825a7),
-// but nothing in the app could reach it: a person had no way to pay. This is
-// the app's half. Paying opens Stripe's own checkout in the browser; someone
-// already paying is sent to their billing page instead. Only Stripe's two
-// pages are ever opened, so a server that answered with anything else opens
-// nothing on this Mac.
+// The cloud server sold plans through Stripe from 2026-10-20 (w-6633e825a7).
+// Agentbox sells none any more (tests/no-screen-offers-a-cloud-plan), but
+// someone who pays still has to reach the page that cancels. Only Stripe's own
+// billing page is ever opened, so a server that answered with anything else
+// opens nothing on this Mac. The server's checkout is still here for the apps
+// that sell through it, and it names the plan in the page Stripe goes back to.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,20 +13,21 @@ import path from 'node:path';
 import { createGateway, gatewayServer, memoryObjects } from '../cloud/gateway/gateway.mjs';
 import { PLANS } from '../cloud/gateway/plans.mjs';
 import { TERMS_VERSION } from '../cloud/gateway/terms.mjs';
-import { signInToCloud, cloudPlan, payForCloud, openCloudBilling } from '../main/cloud/account.mts';
+import { signInToCloud, cloudPlan, openCloudBilling } from '../main/cloud/account.mts';
+import { readCloudKey } from '../main/cloud/config.mts';
 
 const P = '77777777-7777-4777-8777-777777777777';
+const BILLING = 'https://billing.stripe.com/p/session/test_1';
 let home; let server; let gateway; let opened; let stripe; const env = {};
 
 function stubStripe() {
   const s = {
     paying: null,
-    checkoutUrl: 'https://checkout.stripe.com/c/pay/cs_test_1',
-    billingUrl: 'https://billing.stripe.com/p/session/test_1',
+    billingUrl: BILLING,
     asked: [],
     returns: {},
-    async checkout(a) { s.asked.push(['checkout', a.plan]); s.returns = { success: a.successUrl, cancel: a.cancelUrl }; return { id: 'cs_test_1', url: s.checkoutUrl }; },
-    async session(id) { return { id, status: 'open', url: s.checkoutUrl }; },
+    async checkout(a) { s.asked.push(['checkout', a.plan]); s.returns = { success: a.successUrl, cancel: a.cancelUrl }; return { id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' }; },
+    async session(id) { return { id, status: 'open', url: 'https://checkout.stripe.com/c/pay/cs_test_1' }; },
     async expire(id) { return { id, status: 'expired' }; },
     async billing(a) { s.asked.push(['billing', a.customer]); return s.billingUrl; },
     async subscription() { return s.paying; },
@@ -52,7 +53,7 @@ async function start({ billing = true } = {}) {
   return gw;
 }
 const signIn = () => signInToCloud({ config: { gateway }, acceptedTerms: TERMS_VERSION, googleSignIn: async () => 'google-session', env, home });
-const open = (u) => { opened.push(u); };
+const billing = () => openCloudBilling({ openExternal: (u) => { opened.push(u); }, env, home });
 // Stripe says this person pays for `plan`, through the webhook.
 const pays = async (gw, plan) => {
   stripe.paying = { id: 'sub_1', status: 'active', customer: 'cus_1', metadata: { person: P }, items: { data: [{ price: { lookup_key: `agentbox_cloud_${plan}_monthly` } }] } };
@@ -69,54 +70,36 @@ afterEach(async () => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-describe('paying', () => {
-  it('opens Stripe\'s checkout for the plan in the browser', async () => {
-    await start();
-    await signIn();
-    expect(await payForCloud({ plan: 'plus', openExternal: open, env, home })).toEqual({ ok: true, where: 'checkout' });
-    expect(opened).toEqual(['https://checkout.stripe.com/c/pay/cs_test_1']);
-    expect(stripe.asked).toEqual([['checkout', 'plus']]);
-  });
-
-  // Stripe's last page names the plan (tests/stripe-opens-in-the-browser-like-other-desktop-apps).
-  it('sends Stripe back to a page that knows the plan, and to one that knows it was cancelled', async () => {
-    await start();
-    await signIn();
-    await payForCloud({ plan: 'plus', openExternal: open, env, home });
-    expect(stripe.returns.success).toBe('https://app.agentbox.ac/paid?plan=plus');
-    expect(stripe.returns.cancel).toBe('https://app.agentbox.ac/paid?cancelled=1');
-  });
-
-  it('someone already paying is sent to their billing page', async () => {
+describe('billing', () => {
+  it('someone who pays gets their billing page, in the browser', async () => {
     const gw = await start();
     await signIn();
-    await pays(gw, 'pro');
-    expect(await payForCloud({ plan: 'max', openExternal: open, env, home })).toEqual({ ok: true, where: 'billing' });
-    expect(opened).toEqual(['https://billing.stripe.com/p/session/test_1']);
+    await pays(gw, 'plus');
+    expect(await billing()).toEqual({ ok: true });
+    expect(opened).toEqual([BILLING]);
   });
 
-  it('a plan the server does not sell opens nothing and says why', async () => {
+  it('someone who never paid is told so', async () => {
     await start();
     await signIn();
-    const out = await payForCloud({ plan: 'gold', openExternal: open, env, home });
-    expect(out).toMatchObject({ ok: false, error: 'bad-request' });
+    expect(await billing()).toMatchObject({ ok: false, error: 'no-billing' });
     expect(opened).toEqual([]);
   });
 
-  it('a page that is not Stripe\'s is never opened', async () => {
-    await start();
+  it('a page that is not Stripe\'s billing page is never opened', async () => {
+    const gw = await start();
     await signIn();
-    for (const url of ['https://checkout.stripe.com.evil.example/x', 'http://checkout.stripe.com/c/pay/x', 'file:///etc/passwd', 'https://example.com/']) {
-      stripe.checkoutUrl = url;
-      const out = await payForCloud({ plan: 'pro', openExternal: open, env, home });
-      expect(out).toMatchObject({ ok: false });
+    await pays(gw, 'pro');
+    for (const url of ['https://billing.stripe.com.evil.example/x', 'http://billing.stripe.com/p/x', 'https://checkout.stripe.com/c/pay/x', 'file:///etc/passwd', 'https://example.com/']) {
+      stripe.billingUrl = url;
+      expect(await billing(), url).toMatchObject({ ok: false, error: 'not-stripe' });
     }
     expect(opened).toEqual([]);
   });
 
   it('signed out, nothing is asked and nothing opens', async () => {
     await start();
-    expect(await payForCloud({ plan: 'pro', openExternal: open, env, home })).toMatchObject({ ok: false, error: 'signed-out' });
+    expect(await billing()).toMatchObject({ ok: false, error: 'signed-out' });
     expect(opened).toEqual([]);
     expect(stripe.asked).toEqual([]);
   });
@@ -124,26 +107,19 @@ describe('paying', () => {
   it('a server with paying not set up says so', async () => {
     await start({ billing: false });
     await signIn();
-    const out = await payForCloud({ plan: 'pro', openExternal: open, env, home });
+    const out = await billing();
     expect(out).toMatchObject({ ok: false, error: 'billing' });
     expect(out.message).toMatch(/not set up/);
   });
 });
 
-describe('billing', () => {
-  it('someone who pays gets their billing page', async () => {
+describe('the server\'s checkout', () => {
+  // Stripe's last page names the plan (tests/stripe-opens-in-the-browser-like-other-desktop-apps).
+  it('sends Stripe back to a page that knows the plan, and to one that knows it was cancelled', async () => {
     const gw = await start();
     await signIn();
-    await pays(gw, 'plus');
-    expect(await openCloudBilling({ openExternal: open, env, home })).toEqual({ ok: true });
-    expect(opened).toEqual(['https://billing.stripe.com/p/session/test_1']);
-  });
-
-  it('someone who never paid is told so', async () => {
-    await start();
-    await signIn();
-    expect(await openCloudBilling({ openExternal: open, env, home })).toMatchObject({ ok: false, error: 'no-billing' });
-    expect(opened).toEqual([]);
+    await gw.handle({ method: 'POST', path: '/v1/checkout', headers: { authorization: `Bearer ${readCloudKey(env, home)}`, host: 'gw.example.on.aws' }, body: JSON.stringify({ plan: 'plus' }) });
+    expect(stripe.returns).toEqual({ success: 'https://app.agentbox.ac/paid?plan=plus', cancel: 'https://app.agentbox.ac/paid?cancelled=1' });
   });
 });
 

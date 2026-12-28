@@ -12,7 +12,6 @@
 // team keeps the trial's hours until Stripe says it is active.
 import { describe, it, expect } from 'vitest';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createGateway, memoryObjects } from '../cloud/gateway/gateway.mjs';
@@ -20,9 +19,7 @@ import { PLANS, TEAM } from '../cloud/gateway/plans.mjs';
 import { TERMS_VERSION } from '../cloud/gateway/terms.mjs';
 import { stripeClient } from '../cloud/gateway/stripe.mjs';
 import { cloudPlanOf } from '../main/cloud/account.mts';
-import { planKey } from '../renderer/src/cloud-upgrade.ts';
 import { TeamBilling } from '../renderer/src/team/TeamBilling.tsx';
-import { PRO_PITCH } from '../renderer/src/setup-split.ts';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -181,25 +178,8 @@ describe('what the screens say', () => {
     expect(t).not.toContain('Pay for');
   });
 
-  it('adding the card in the trial counts as a change, so the page stops waiting once it lands', () => {
-    const seen = (team: object) => ({ signedIn: true, ...cloudPlanOf({ plan: 'none', agents: 0, hoursPerMonth: 0, running: 0, usedSeconds: 0, team }) });
-    expect(planKey(seen(trial))).not.toBe(planKey(seen({ ...trial, seats: 2 })));
-  });
-
-  // The founder, on the purchase page: it "doesn't tell me how many cloud hours I
-  // get", "these actually don't say how much Pro normally costs", "anything on the
-  // right side gets ignored". The free week and the paid month now sit side by side
-  // on the left, and the trial is 50 hours, not 10 ("10 cloud hours for pro is very
-  // bad given free is 5. should be more like 50").
-  it('the purchase page shows the free week beside the paid month, on the left', () => {
-    // The list of plans went when the purchase page became the one plan page (2026-11-12).
-    expect(JSON.stringify(PRO_PITCH)).not.toMatch(/\d+ cloud agents at once/);
+  // "10 cloud hours for pro is very bad given free is 5. should be more like 50".
+  it('a trial is 50 hours a member', () => {
     expect(TEAM.trialHoursPerMember).toBe(50);
-    expect(PRO_PITCH.trial).toEqual({ label: 'First 7 days', price: 'Free', line: '50 cloud hours to try' });
-    expect(PRO_PITCH.paid).toEqual({ label: 'Then', price: '$40', per: 'a month', line: '400 cloud hours a month' });
-    expect(PRO_PITCH.terms).toBe('Cancel any time.');
-    const split = fs.readFileSync(new URL('../renderer/src/components/SetupSplit.tsx', import.meta.url), 'utf8');
-    expect(split).toMatch(/offer\.trial/);
-    expect(split).toMatch(/offer\.paid/);
   });
 });

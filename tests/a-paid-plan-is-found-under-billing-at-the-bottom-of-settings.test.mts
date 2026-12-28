@@ -6,8 +6,8 @@
 // cloud to billing." The plan and its billing were a page called Cloud in the
 // middle of the Agents group. Of five drawn options the founder chose a
 // Billing group last in the list, its page "Plan and Billing" (capital B, her
-// word): the plan with Manage billing, this month's agents and hours as two
-// meters, then the plans to change to.
+// word): the plan with Manage billing, and this month's agents and hours as
+// two meters.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,8 +46,8 @@ describe('what the page says about the plan', () => {
 
   it('a plan Stripe bills: its name, price, Manage billing, and the month as two meters', () => {
     expect(planSummary(max)).toEqual({
-      name: 'Agentbox Cloud Max', price: '$200 a month', who: 'Billed monthly by Stripe', manage: true, start: null,
-      period: 'This month', change: 'Change plan',
+      name: 'Agentbox Cloud Max', price: '$200 a month', who: 'Billed monthly by Stripe', manage: true,
+      period: 'This month',
       agents: { line: '3 running, no limit', percent: 0 },
       hours: { label: 'Hours used', line: '86 of 3,000 hours', percent: 3 },
     });
@@ -58,7 +58,11 @@ describe('what the page says about the plan', () => {
     expect(planSummary({ ...max, billing: 'given' })).toMatchObject({ who: 'Set up for you, nothing to pay', manage: false });
   });
 
-  it('no plan has no summary, and the page shows only the plans', () => {
+  it('a server that does not say who bills keeps Manage billing', () => {
+    expect(planSummary({ ...max, billing: undefined })).toMatchObject({ manage: true });
+  });
+
+  it('no plan has no summary', () => {
     expect(planSummary({ signedIn: true, plan: 'none', agents: 0 })).toBeNull();
     expect(planSummary(null)).toBeNull();
   });

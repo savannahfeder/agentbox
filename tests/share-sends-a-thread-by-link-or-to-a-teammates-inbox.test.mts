@@ -138,10 +138,10 @@ describe('after Copy link', () => {
 });
 
 describe('the Team page before there is a team', () => {
-  // A team is Pro's since 2026-11-21 (tests/a-free-team-is-offered-pro-where-it-would-invite).
-  it('is your face, two open seats and Pro’s free week', () => {
-    const t = text(renderToStaticMarkup(React.createElement(StartTeam, { me: { id: 'p-maya', name: 'Maya Chen' } })));
-    expect(t).toContain('Bring your team in');
-    expect(t).toContain('Try Pro free for 7 days');
+  // A team is Pro's, and Pro is no longer sold (tests/no-screen-offers-a-cloud-plan).
+  it('is your face, who can invite you and the address to give them, with nothing that looks like an invite', () => {
+    const html = renderToStaticMarkup(React.createElement(StartTeam, { me: { id: 'p-maya', name: 'Maya Chen', email: 'maya@lumen.test' } }));
+    expect(text(html)).toContain('Ask a teammate to invite you They invite maya@lumen.test');
+    expect(html).not.toMatch(/<button|<svg/);
   });
 });

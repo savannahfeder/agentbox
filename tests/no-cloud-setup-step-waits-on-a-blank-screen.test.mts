@@ -29,16 +29,16 @@ describe('the step before the plan has been read', () => {
   it('with a moving mark beside it, so it does not read as hung', () => {
     expect(html).toContain('cs-busy');
   });
-  it('and no heading, so none flashes before "Choose a plan"', () => {
-    expect(html).not.toContain(SETUP.payHead);
+  it('and no heading, so none flashes before the next step’s', () => {
+    expect(html).not.toContain(SETUP.noPlanHead);
     expect(html).not.toMatch(/class="fr-page"/);
   });
 });
 
 describe('the steps either side of it still say their own thing', () => {
-  it('the plan step asks for a plan', () => {
+  it('an account with no plan is told so', () => {
     const t = text(draw({ signedIn: true, plan: 'none' }));
-    expect(t).toContain(SETUP.payHead);
+    expect(t).toContain(SETUP.noPlanHead);
     expect(t).not.toContain(SETUP.loadingLede);
   });
   it('the accounts step asks for an account', () => {

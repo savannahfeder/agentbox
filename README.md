@@ -278,8 +278,8 @@ close it.
 - **You choose what goes.** Send every thread to the cloud, or only the ones
   your Mac has no room for.
 
-Agentcloud is optional, and every account can try it for free from the cloud
-button in the app.
+Agentcloud is closed to new accounts. If you already have a plan, it works as
+before.
 
 ---
 

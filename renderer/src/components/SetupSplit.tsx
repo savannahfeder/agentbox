@@ -9,19 +9,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
-import type { CloudPlan, Snapshot } from '../types';
+import type { Snapshot } from '../types';
 import type { SessionThread } from '../agent-import-card';
 import { ago } from '../format';
 import { MAC } from '../this-keyboard';
 import { starterAsks } from '../../../shared/teammates.mts';
 import { MATCH_SKY, SKY_THEMES, drawSky, releaseCanvas } from '../home/sky';
-import { PRO_PITCH, agentCard, bringInBehind, chatFrom, chatOpened, chatReplyLabel, proFreeDays, proOffer, cloudShowcase, heldPress, nextChoice, setupPreview, dashGoesBack, stepBefore, tabStop, teamPaid, typingInSetup, lookChoices, setUpLines, setupSteps, starterChoices, stepLabel, type AgentPress, type AgentReading, type SetupPlan, type SetupStep } from '../setup-split';
+import { agentCard, bringInBehind, chatFrom, chatOpened, chatReplyLabel, heldPress, nextChoice, setupPreview, dashGoesBack, stepBefore, tabStop, typingInSetup, lookChoices, setUpLines, setupSteps, starterChoices, stepLabel, type AgentPress, type AgentReading, type SetupStep } from '../setup-split';
 import { ENGINE_CHOSEN, writeLastEngine } from '../engines';
-import { startProTrial } from '../pro-trial';
-import { TEAM } from '../../../cloud/gateway/plans.mjs';
 import FolderPicker from './FolderPicker';
 import { EngineLogo } from './EngineLogos';
-import { PERK_ICONS, ProShowcase } from './ProShowcase';
 import { SignInPage } from '../team/SignInPage';
 import { Name } from '../../../shared/product-name.mjs';
 import './setup-split.css';
@@ -125,9 +122,7 @@ export function SetupSplit(p: SetupSplitProps) {
   const project = hadProject || at === 0 || !!done.project || done.chats > 0 || bringing;
   // Read once: signing in during the setup must not take its own step out from under it.
   const signedInAtStart = useRef(!!p.snap?.team?.signedIn).current;
-  // Someone already on a team was asked to join it, not to pay for it.
   const onTeam = useRef(!!p.snap?.team?.team).current;
-  const [plan, setPlan] = useState<SetupPlan>('free');
   const [engine, setEngine] = useState<'claude' | 'codex'>('claude');
   const agents = p.engines?.length ?? 1;
   // Read once: an agent signed in on its card must not take the step out from under it.
@@ -135,7 +130,7 @@ export function SetupSplit(p: SetupSplitProps) {
   // Found once the account is signed in. Joining takes it off the list, so the page remembers it.
   const invite = p.snap?.team?.invites?.[0] ?? null;
   const [joined, setJoined] = useState<string | null>(null);
-  const steps = useMemo(() => setupSteps({ chats: p.chats.length, team, teammates: teammatesOn, project, signedIn: signedInAtStart, plan, onTeam, agents, unready: p.readings?.length ? unready : 0, invited: !!invite || !!joined }), [p.chats.length, team, teammatesOn, project, signedInAtStart, plan, onTeam, agents, unready, p.readings, invite, joined]);
+  const steps = useMemo(() => setupSteps({ chats: p.chats.length, team, teammates: teammatesOn, project, signedIn: signedInAtStart, onTeam, agents, unready: p.readings?.length ? unready : 0, invited: !!invite || !!joined }), [p.chats.length, team, teammatesOn, project, signedInAtStart, onTeam, agents, unready, p.readings, invite, joined]);
   // Read when the look step first shows, so picking does not reorder the list under the pointer.
   const looksAt = useRef<string[] | null>(null);
   const finished = at >= steps.length;
@@ -162,54 +157,17 @@ export function SetupSplit(p: SetupSplitProps) {
     return () => { removeEventListener('resize', fit); root.removeAttribute('data-setup'); };
   }, []);
 
-  // The plan page shows Pro on the right instead of the app (./ProShowcase.tsx).
-  useEffect(() => {
-    const root = document.documentElement;
-    if (step === 'plan') root.dataset.setupPro = ''; else delete root.dataset.setupPro;
-    return () => { delete root.dataset.setupPro; };
-  }, [step]);
-
   const next = useCallback(() => { setError(null); setAt((i) => i + 1); }, []);
   // Google finishes in the browser, so the step moves on when the account arrives.
   const signedIn = !!p.snap?.team?.signedIn;
-  // The page says the account is made and so does the account arriving; the second to say so must not skip the plan.
+  // The page says the account is made and so does the account arriving; the second to say so must not skip a step.
   const stepsNow = useRef(steps);
   stepsNow.current = steps;
   const pastAccount = useCallback(() => { setError(null); setAt((i) => (stepsNow.current[i] === 'account' ? i + 1 : i)); }, []);
   useEffect(() => { if (step === 'account' && signedIn) pastAccount(); }, [step, signedIn, pastAccount]);
 
-  const me = p.snap?.team?.me;
-
-  // ---- Starting Pro: the cloud account, the team its seats are bought for, its Stripe checkout in the browser, then wait for the seats.
-  const [payState, setPayState] = useState<'idle' | 'opening' | 'waiting'>('idle');
-  const hasTeam = !!p.snap?.team?.team;
-  // A team already made may have used some or all of its free days, and only the cloud knows which.
-  const [seen, setSeen] = useState<CloudPlan | null>(null);
-  useEffect(() => {
-    if (step !== 'plan' || !hasTeam) return undefined;
-    let live = true;
-    void api.cloudAccountPlan().then((plan) => { if (live) setSeen(plan); });
-    return () => { live = false; };
-  }, [step, hasTeam]);
-  const offer = proOffer(proFreeDays(hasTeam, seen));
-  const paid = plan === 'pro' || teamPaid(seen);
-  const backTo = stepBefore(steps, at, signedIn, paid);
+  const backTo = stepBefore(steps, at, signedIn);
   const back = backTo !== null || p.onBack ? () => { setError(null); if (backTo !== null) setAt(backTo); else p.onBack?.(); } : null;
-  const pay = useCallback(async () => {
-    if (paid) { next(); return; }
-    setPayState('opening'); setError(null);
-    // The account step signed in to the team; the payment is the cloud's. Terms were named on that step, and only there.
-    const out = await startProTrial({ hasTeam, name: me?.name, acceptTerms: !signedInAtStart });
-    if (!out.ok) { setPayState('idle'); setError(out.message); return; }
-    setPayState('waiting');
-  }, [paid, next, signedInAtStart, hasTeam, me?.name]);
-  useEffect(() => {
-    if (payState !== 'waiting') return undefined;
-    let live = true;
-    const look = async () => { const paid = teamPaid(await api.cloudAccountPlan()); if (live && paid) { live = false; setPayState('idle'); setPlan('pro'); next(); } };
-    const t = setInterval(() => void look(), 3000);
-    return () => { live = false; clearInterval(t); };
-  }, [payState, next]);
 
   // ---- The agents' cards. Nothing runs until a card's button is pressed.
   // The updater only updates a copy from Claude Code's own installer; any other says "its own installer", which says nothing to do.
@@ -391,18 +349,6 @@ export function SetupSplit(p: SetupSplitProps) {
   } else if (step === 'account') {
     // The app's own sign-in form, in this column: Google, email, or a new account. No skip; it is required.
     body = <div className="ss-signin"><SignInPage purpose="team" startOn="sign-up" inSetup onSignedIn={pastAccount} onBack={back ?? undefined} primaryRef={accountPrimary} termsAt={foot} /></div>;
-  } else if (step === 'plan') {
-    head = [PRO_PITCH.head, ''];
-    body = <>
-      <div className="ss-perks">{PRO_PITCH.perks.map((k) => <div key={k.id} className="ss-perk"><span className="ss-perk-icon">{PERK_ICONS[k.id]}</span>{k.title}{'tag' in k && <span className="ss-perk-tag">{k.tag}</span>}</div>)}</div>
-      <div className="ss-pricing">
-        {offer.trial && <div><span className="ss-pricing-label">{offer.trial.label}</span><b className="ss-pricing-price">{offer.trial.price}</b><span className="ss-pricing-line">{offer.trial.line}</span></div>}
-        <div><span className="ss-pricing-label">{offer.paid.label}</span><b className="ss-pricing-price">{offer.paid.price}<small>{offer.paid.per}</small></b><span className="ss-pricing-line">{offer.paid.line}</span></div>
-      </div>
-      {payState === 'waiting' && <p className="ss-note">Finish in your browser. This moves on once Stripe has your card.</p>}
-      <div className="ss-acts">{go(paid ? 'Continue' : payState === 'opening' ? 'Opening Stripe…' : payState === 'waiting' ? 'Open Stripe again' : offer.cta, () => void pay(), payState !== 'opening')}{!paid && quiet(PRO_PITCH.free, next)}</div>
-      {!paid && <p className="ss-price-line">{PRO_PITCH.terms}</p>}
-    </>;
   } else if (step === 'join') {
     const name = joined ?? invite?.teamName ?? 'your team';
     head = [`Join ${name}.`, ''];
@@ -483,7 +429,7 @@ export function SetupSplit(p: SetupSplitProps) {
       <div className="ss-left">
         <div className="ss-brand"><Mark />{Name}</div>
         <div className="ss-steps">
-          {steps.map((s, i) => (dashGoesBack(steps, i, at, signedIn, paid)
+          {steps.map((s, i) => (dashGoesBack(steps, i, at, signedIn)
             ? <button type="button" key={s} className="ss-was" tabIndex={-1} disabled={busy} aria-label={`Back to step ${i + 1}`} onClick={() => { setError(null); setAt(i); }} />
             : <i key={s} className={i < at ? 'ss-was' : i === at ? 'ss-is' : ''} />))}
           <span>{step ? stepLabel(steps, step) : 'All set'}</span>
@@ -497,7 +443,7 @@ export function SetupSplit(p: SetupSplitProps) {
         <div className="ss-foot" ref={setFoot} />
       </div>
 
-      <div className="ss-right" aria-hidden="true"><div className="ss-cap">Your {Name} so far</div>{step === 'plan' && <ProShowcase agents={cloudShowcase(p.chats.map((t) => t.title))} team={p.snap?.team?.team?.name ?? null} />}</div>
+      <div className="ss-right" aria-hidden="true"><div className="ss-cap">Your {Name} so far</div></div>
     </div>,
     document.body,
   )}

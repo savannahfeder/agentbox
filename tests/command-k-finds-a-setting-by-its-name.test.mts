@@ -100,7 +100,7 @@ describe('a setting in ⌘K', () => {
     const solo = pagesOn({ team: false, cloud: false, rooms: false }).map((p) => p.id);
     expect(rows('invite', solo)).toEqual([]);
     expect(rows('invite').map((r) => r.label)).toContain('Team');
-    expect(rows('change plan', solo)).toEqual([]);
+    expect(rows('manage plan', solo)).toEqual([]);
   });
 });
 
@@ -112,7 +112,7 @@ describe('the wiring', () => {
   it('hands ⌘K the pages Settings draws, and opens Settings on the row picked', () => {
     expect(app).toMatch(/findSettings=\{[\s\S]{0,400}settingRows\(/);
     expect(app).toMatch(/setSettingsPane\(hit\.anchor \? `\$\{hit\.page\}#\$\{hit\.anchor\}` : hit\.page\)/);
-    expect(settings).toMatch(/pagesOn\(\{ team: !!teamPane, cloud: !!cloudPlans, rooms: !!roomsPane \}\)/);
+    expect(settings).toMatch(/pagesOn\(\{ team: !!teamPane, cloud: !!cloudPlans, files: !!cloudPlans\?\.signedIn, rooms: !!roomsPane \}\)/);
   });
 
   it('lands Settings on the group the row names, lit', () => {

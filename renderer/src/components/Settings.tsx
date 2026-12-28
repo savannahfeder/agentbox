@@ -45,9 +45,8 @@ import type {AccountUsageReading, Usage, UsageLimit, WorkspaceSettings} from '..
 import { accountLabel, cloudAccountInUse, cloudRunsLine, cloudToggleTarget, cloudWhenLine, countedAccounts, type CloudStatus } from '../cloud-menu';
 import { cloudSlotWords, inUseWhere, showsCloudSlot } from '../cloud-places';
 import { engineTroubleNote } from '../../../shared/spawn-trouble.mts';
-import { cloudBilling, planKey, planSummary, type PaidPlan } from '../cloud-upgrade';
+import { planSummary } from '../cloud-upgrade';
 import { keyLooksWrong } from '../key-asks';
-import { CloudPlanCards } from './CloudPlanCards';
 import type { CloudPlan, FilesCloudStatus, TeamBillingDetails } from '../types';
 import { MACHINE, sizeWords } from '../files/files-shown';
 import { cloudAccountState, hourWords, meterPair, resetWords } from '../account-words';
@@ -75,7 +74,6 @@ import { pagesOn, searchSettings, SETTINGS_PAGES, type SettingsHit, type Setting
 import type { Product } from '../types';
 import { CloudMark, MacMark } from '../threads/ThreadMenu';
 import './settings.css';
-import { TermsLinks } from '../terms-links';
 import { SkyTile } from '../home/SkyPicker';
 import { useHomeSettings } from '../home/home-settings';
 import { SKY_THEMES } from '../home/sky';
@@ -1000,15 +998,13 @@ export function PhonePage({ onFeedback, macShut, onSignIn, web, onPhoneProjects 
 /* --------------------------------- Files ---------------------------------- */
 // On a plan that keeps files, what agents make is saved to the cloud and big
 // files leave this computer after the days chosen (main/files-cloud.mts).
-// Without one, the same row leads to the plans.
 const OFF_AFTER: Array<{ value: string; label: string }> = [
   { value: '7', label: 'After 7 days' }, { value: '30', label: 'After 30 days' }, { value: '90', label: 'After 90 days' }, { value: '0', label: 'Never' },
 ];
 
-function FilesPage({ files, onSet, onPlans }: {
+function FilesPage({ files, onSet }: {
   files: { on: boolean; offAfterDays: number };
   onSet: (key: 'filesInCloud' | 'filesOffAfterDays', value: unknown) => void;
-  onPlans: () => void;
 }) {
   const [cloud, setCloud] = useState<FilesCloudStatus | null>(null);
   useEffect(() => { let live = true; void api.filesCloud().then((c) => { if (live) setCloud(c); }); return () => { live = false; }; }, [files.on, files.offAfterDays]);
@@ -1016,10 +1012,8 @@ function FilesPage({ files, onSet, onPlans }: {
   return (
     <Page title="Files">
       <Group id="files-cloud" label="In the cloud">
-        <Row label="Keep files in the cloud" desc={cap ? `What your agents make is saved to ${Name} Cloud as they make it.` : `Comes with Pro, Plus and Max. Until then your files stay on this ${MACHINE}.`}>
-          {cap
-            ? <Switch label="Keep files in the cloud" on={files.on} onChange={(v) => onSet('filesInCloud', v)} />
-            : <button type="button" className="set-ghost" onClick={onPlans}>See plans</button>}
+        <Row label="Keep files in the cloud" desc={cap ? `What your agents make is saved to ${Name} Cloud as they make it.` : `Your files stay on this ${MACHINE}.`}>
+          {cap > 0 && <Switch label="Keep files in the cloud" on={files.on} onChange={(v) => onSet('filesInCloud', v)} />}
         </Row>
         {cap > 0 && files.on && (
           <Row label={`Take big files off this ${MACHINE}`} desc="Films and pictures only. Documents always stay.">
@@ -1038,25 +1032,18 @@ function FilesPage({ files, onSet, onPlans }: {
 }
 
 /* ---------------------------- Plan and Billing ---------------------------- */
-// With no plan, the plans as cards (w-1dc7ee2408, cloud-slots/20) and how the
-// cloud counts. With one, the plan and Stripe's billing page, this month as
-// two meters, then the cards to change to (w-893c5fe268). Choosing opens
-// Stripe in the browser; the page reads the plan again until it changes
-// (../cloud-upgrade.ts).
+// The plan someone already has: its price and Stripe's billing page, then this
+// month as two meters (../cloud-upgrade.ts). Agentbox sells no plan any more,
+// so there is nothing here to start or switch to.
 /** What the team's page is handed to draw from. */
 export interface TeamPlanPage {
-  team: NonNullable<CloudPlan['team']>; billing: TeamBillingDetails | null; paying: boolean;
-  onPay: () => void; onManage: () => void; onInvite?: () => void;
+  team: NonNullable<CloudPlan['team']>; billing: TeamBillingDetails | null;
+  onManage: () => void; onInvite?: () => void;
 }
 
-/** Starting the team's Pro, as Team › Start Pro does (../pro-trial.ts). */
-export type StartTeamPro = (acceptTerms: boolean) => Promise<{ ok: true } | { ok: false; message: string; terms?: boolean }>;
-
-export function CloudPlansPage({ signedIn, onSignIn, teamPlan, onInvite, teamPro = null }: { signedIn: boolean; onSignIn: () => void; teamPlan?: (page: TeamPlanPage) => ReactNode; onInvite?: () => void; teamPro?: StartTeamPro | null }) {
+export function CloudPlansPage({ signedIn, onSignIn, teamPlan, onInvite }: { signedIn: boolean; onSignIn: () => void; teamPlan?: (page: TeamPlanPage) => ReactNode; onInvite?: () => void }) {
   const [plan, setPlan] = useState<CloudPlan | null>(null);
-  const [said, setSaid] = useState<string | null>(null);
-  const [waitingFor, setWaitingFor] = useState<string | null>(null);
-  const read = async () => { const p = await api.cloudAccountPlan(); setPlan(p); return p; };
+  const read = async () => { setPlan(await api.cloudAccountPlan()); };
   useEffect(() => { void read(); }, [signedIn]);
   // Back from Stripe's page in the browser, the plan is read again.
   useEffect(() => {
@@ -1065,55 +1052,6 @@ export function CloudPlansPage({ signedIn, onSignIn, teamPlan, onInvite, teamPro
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, [signedIn]);
-  // The plan changes once Stripe's webhook lands.
-  useEffect(() => {
-    if (!waitingFor) return;
-    const was = waitingFor;
-    let n = 0;
-    const t = setInterval(async () => {
-      n += 1;
-      const p = await read();
-      if (planKey(p) !== was || n > 60) { setWaitingFor(null); setChosen(null); clearInterval(t); }
-    }, 5000);
-    return () => clearInterval(t);
-  }, [waitingFor]);
-  const [opening, setOpening] = useState<PaidPlan | null>(null);
-  const [chosen, setChosen] = useState<PaidPlan | null>(null);
-  // Signed in to a team, Pro is the team's, as in the setup: its checkout, with
-  // no second sign-in. A person's own Pro never lets a team invite.
-  const proIsTheTeams = !!teamPro && !(['pro', 'plus', 'max'] as const).some((p) => p === plan?.plan);
-  const [termsAsked, setTermsAsked] = useState(false);
-  const agrees = !signedIn || termsAsked;
-  const startTeamPro = async (start: StartTeamPro) => {
-    setSaid(null); setOpening('pro');
-    const out = await start(agrees);
-    setOpening(null);
-    if (!out.ok) { if (out.terms) setTermsAsked(true); else setSaid(out.message); return; }
-    setChosen('pro');
-    setSwitching(false);
-    setWaitingFor(planKey(plan));
-  };
-  const choose = async (id: PaidPlan) => {
-    if (id === 'pro' && proIsTheTeams && teamPro) { await startTeamPro(teamPro); return; }
-    if (!signedIn) { onSignIn(); return; }
-    setSaid(null); setOpening(id);
-    const out = await api.cloudAccountPay(id);
-    setOpening(null);
-    if (!out.ok) { setSaid(out.message || 'Stripe could not be opened. Try again.'); return; }
-    if (out.where === 'started') { void read(); return; }
-    setChosen(id);
-    setSwitching(out.where === 'billing');
-    setWaitingFor(planKey(plan));
-  };
-  const [teamOpening, setTeamOpening] = useState(false);
-  const payForTeam = async () => {
-    setSaid(null); setTeamOpening(true);
-    const out = await api.cloudAccountPay('team');
-    setTeamOpening(false);
-    if (!out.ok) { setSaid(out.message || 'Stripe could not be opened. Try again.'); return; }
-    setSwitching(out.where === 'billing');
-    setWaitingFor(planKey(plan));
-  };
   // A paying team's owner sees its card, next bill and last invoice, read from Stripe through the cloud.
   const [teamBillingSeen, setTeamBillingSeen] = useState<TeamBillingDetails | null>(null);
   const readsStripe = !!plan?.team?.owner && (!plan.team.trial || plan.team.seats > 0);
@@ -1121,7 +1059,6 @@ export function CloudPlansPage({ signedIn, onSignIn, teamPlan, onInvite, teamPro
     if (!readsStripe) return;
     void api.cloudAccountTeamBilling().then((out) => { if (out.ok && out.owner) setTeamBillingSeen(out as TeamBillingDetails); });
   }, [readsStripe, plan?.team?.seats]);
-  const [switching, setSwitching] = useState(false);
   const [billSaid, setBillSaid] = useState<string | null>(null);
   const billing = async () => {
     setBillSaid(null);
@@ -1129,28 +1066,16 @@ export function CloudPlansPage({ signedIn, onSignIn, teamPlan, onInvite, teamPro
     if (!out.ok) { setBillSaid(out.message || 'Stripe could not be opened. Try again.'); return; }
     void read();
   };
-  const bill = cloudBilling(plan);
-  const cards = <CloudPlanCards plan={plan} opening={opening} waiting={waitingFor ? chosen : null} onChoose={(id) => void choose(id)}
-    proLabel={proIsTheTeams ? (plan?.teamFreeDays ? 'Try Pro free' : 'Choose Pro') : null} />;
-  const lines = (
-    <>
-      {proIsTheTeams && agrees && !waitingFor && <p className="cloud-plans-say cloud-plans-terms">By choosing Pro, you agree to <TermsLinks />.</p>}
-      {said && <p className="cloud-plans-say">{said}</p>}
-      {waitingFor && <p className="cloud-plans-say">{switching ? 'Confirm the change on Stripe’s page in your browser. Your plan shows here once it’s done.' : 'Finish paying in your browser. Your plan shows here once you’ve paid.'}</p>}
-      {bill.says && !waitingFor && <p className="cloud-plans-say">{bill.says}</p>}
-    </>
-  );
   if (plan?.plan === 'team' && plan.team && teamPlan) {
     return (
       <Page title="Plan and Billing">
-        {teamPlan({ team: plan.team, billing: teamBillingSeen, paying: teamOpening || !!waitingFor, onPay: () => void payForTeam(), onManage: () => void billing(), onInvite })}
-        {lines}
+        {teamPlan({ team: plan.team, billing: teamBillingSeen, onManage: () => void billing(), onInvite })}
+        {billSaid && <p className="cloud-plans-say">{billSaid}</p>}
       </Page>
     );
   }
   // THE PLAN YOU PAY FOR, FOUND UNDER BILLING (the founder's pick of five, 2026-10-25).
   const sum = planSummary(plan);
-  const paidPlan = (['pro', 'plus', 'max'] as const).find((p) => p === plan?.plan) ?? null;
   if (sum) {
     const meter = (label: string, m: { line: string; percent: number }) => (
       <div className="bill-meter">
@@ -1167,30 +1092,22 @@ export function CloudPlansPage({ signedIn, onSignIn, teamPlan, onInvite, teamPro
               <div className="bill-plan">{sum.name}</div>
               <div className="bill-price">{sum.price} · {billSaid ?? sum.who}</div>
             </div>
-            {sum.start && paidPlan
-              ? <button type="button" className="set-ghost" disabled={!!opening} onClick={() => void choose(paidPlan)}>{opening ? 'Starting…' : sum.start}</button>
-              : sum.manage && <button type="button" className="set-ghost" onClick={() => void billing()}>Manage billing</button>}
+            {sum.manage && <button type="button" className="set-ghost" onClick={() => void billing()}>Manage billing</button>}
           </div>
         </Group>
         <Group id="cloud-use" label={sum.period} bare>
           <div className="bill-meters">{meter('Agents in the cloud', sum.agents)}{meter(sum.hours.label, sum.hours)}</div>
         </Group>
-        {sum.change && <Group id="cloud-plans" label={sum.change} bare><div className="bill-cards">{cards}</div></Group>}
-        {lines}
       </Page>
     );
   }
   return (
-    <Page title="Plan and Billing" lede={plan?.trialOffer ? `Every plan starts with ${plan.trialOffer.days} days free and ${plan.trialOffer.hours} cloud hours.` : 'Your computer runs a few threads at once. The cloud runs the rest.'}>
-      {cards}
-      {lines}
-      <Group id="cloud-counts" label="How the cloud counts" bare>
-        <ul className="cloud-counts">
-          <li>Agents in the cloud run on top of the ones your computer runs, as many at once as you like.</li>
-          <li>Time counts only while an agent is working. Waiting for your reply is free.</li>
-          <li>Past a plan's hours, threads wait for your computer until the month turns.</li>
-        </ul>
-      </Group>
+    <Page title="Plan and Billing">
+      {!signedIn ? (
+        <Group id="cloud-billing" label="Your plan">
+          <Row label="Already have a cloud plan?" desc="Sign in to see your hours and billing."><button type="button" className="set-ghost" onClick={onSignIn}>Sign in</button></Row>
+        </Group>
+      ) : plan && <p className="set-lede">{plan.message || 'This account has no cloud plan.'}</p>}
     </Page>
   );
 }
@@ -1822,7 +1739,7 @@ export function Settings({ look, onSetLook, onSkyTheme, tune, onSetTune, onReset
   onCloudSignIn?: (key: string | null, email: string | null, engine?: 'claude' | 'codex') => void;
   /** Agentbox Cloud's plans, where this copy offers it: the Cloud page. */
   /** `teamPlan`: a team's own Plan and Billing page, handed in like `teamPane` so this screen holds no team code. */
-  cloudPlans?: { signedIn: boolean; onSignIn: () => void; teamPlan?: (page: TeamPlanPage) => ReactNode; teamPro?: StartTeamPro | null } | null;
+  cloudPlans?: { signedIn: boolean; onSignIn: () => void; teamPlan?: (page: TeamPlanPage) => ReactNode } | null;
   // ONE control for the three of them. Light, dark and each picture are one
   // list, because a picture IS dark (skins.ts) and asking her to set a theme
   // and then a background is two decisions for one choice.
@@ -2069,7 +1986,7 @@ export function Settings({ look, onSetLook, onSkyTheme, tune, onSetTune, onReset
     ? { computer: (model as unknown as { computer: SettingsRow }).computer, commands: (model as unknown as { settingCommands?: PhoneRows['commands'] }).settingCommands ?? [] }
     : null;
   const computerPages = webSettingsPages(webComputer?.computer ?? null);
-  const pages = pagesOn({ team: !!teamPane, cloud: !!cloudPlans, rooms: !!roomsPane }).filter((p) => (!onCloudPhone() || WEB_PAGES.has(p.id) || computerPages.has(p.id)) && !(p.id === 'shortcuts' && phoneSized()))
+  const pages = pagesOn({ team: !!teamPane, cloud: !!cloudPlans, files: !!cloudPlans?.signedIn, rooms: !!roomsPane }).filter((p) => (!onCloudPhone() || WEB_PAGES.has(p.id) || computerPages.has(p.id)) && !(p.id === 'shortcuts' && phoneSized()))
     .map((p) => (onCloudPhone() && p.id === 'phone' ? { ...p, label: 'Account' } : p));
   const hits = useMemo(
     () => searchSettings(query, { pages: pages.map((p) => p.id), projects }),
@@ -2403,10 +2320,10 @@ export function Settings({ look, onSetLook, onSkyTheme, tune, onSetTune, onReset
         {/* TEAM MANAGEMENT (w-8415594d19). It does not wait on `model`, because
             nothing on it comes from the settings file. */}
         {pane === 'cloud' && cloudPlans && <CloudPlansPage signedIn={cloudPlans.signedIn} onSignIn={cloudPlans.onSignIn} teamPlan={cloudPlans.teamPlan}
-          teamPro={cloudPlans.teamPro} onInvite={teamPane ? () => setPane('team') : undefined} />}
+          onInvite={teamPane ? () => setPane('team') : undefined} />}
 
         {model && w && pane === 'files' && (
-          <FilesPage files={w.files ?? { on: true, offAfterDays: 30 }} onSet={(key, value) => setWorkspace(key, value)} onPlans={() => setPane('cloud')} />
+          <FilesPage files={w.files ?? { on: true, offAfterDays: 30 }} onSet={(key, value) => setWorkspace(key, value)} />
         )}
 
         {pane === 'rooms' && roomsPane && (

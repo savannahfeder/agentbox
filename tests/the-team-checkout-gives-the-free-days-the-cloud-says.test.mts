@@ -1,25 +1,21 @@
-// The setup's plan page said "Try Pro free for 7 days" and "First 7 days, Free"
-// to every team, while the team's checkout gives only the free days left since
-// the team was made, and none once 2 or fewer are left: such a team was charged
-// the same day. Measured by opening the team checkout on the gateway at each
-// point in a team's first week and comparing Stripe's trial end with the words
-// the page drew for the same moment.
+// A plan page said "Try Pro free for 7 days" to every team, while the team's
+// checkout gave only the free days it had left, and none once 2 or fewer were:
+// such a team was charged the same day. Measured by opening the team checkout
+// on the gateway at each point in a team's first weeks and comparing the trial
+// Stripe is given with the free days the cloud says for the same moment.
 import { describe, it, expect } from 'vitest';
-import fs from 'node:fs';
 import { createGateway, memoryObjects } from '../cloud/gateway/gateway.mjs';
 import { PLANS, TEAM, teamFreeDays } from '../cloud/gateway/plans.mjs';
 import { TERMS_VERSION } from '../cloud/gateway/terms.mjs';
 import { stripeClient } from '../cloud/gateway/stripe.mjs';
-import { PRO_PITCH, proFreeDays, proOffer } from '../renderer/src/setup-split.ts';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const DAY = 24 * 60 * 60_000;
 const MADE = Date.UTC(2026, 10, 17, 9);
 const ENDS = MADE + TEAM.trialDays * DAY;
-const inTrial = (endsAt: number) => ({ signedIn: true, plan: 'team' as const, team: { trial: true, endsAt, seats: 0 } });
 
-// What the page reads from the cloud at `at`, and the free days the checkout then gives Stripe.
-async function checkoutTrialDays(at: number, { freeUntil = null as number | null, hadSubscription = false } = {}): Promise<{ checkout: number; page: number }> {
+// The free days the cloud says at `at`, and the ones the checkout then gives Stripe.
+async function checkoutTrialDays(at: number, { freeUntil = null as number | null, hadSubscription = false } = {}): Promise<{ checkout: number; says: number }> {
   let form: Record<string, string> = {};
   const fetchImpl = async (url: string, init: { method: string; body?: string }) => {
     const u = new URL(url);
@@ -46,7 +42,7 @@ async function checkoutTrialDays(at: number, { freeUntil = null as number | null
   const me = (await gw.handle({ method: 'GET', path: '/v1/me', headers: { authorization: `Bearer ${key}` }, body: '' })).body;
   await gw.handle({ method: 'POST', path: '/v1/checkout', headers: { authorization: `Bearer ${key}`, host: 'gw.example.on.aws' }, body: JSON.stringify({ plan: 'team' }) });
   const days = form['subscription_data[trial_period_days]'];
-  return { checkout: days ? Number(days) : 0, page: proFreeDays(true, me, at) };
+  return { checkout: days ? Number(days) : 0, says: me.teamFreeDays ?? 0 };
 }
 
 describe('the free days a team has left', () => {
@@ -75,47 +71,6 @@ describe('the free days a team has left', () => {
       [MADE + DAY, { hadSubscription: true, freeUntil: MADE + 4 * DAY }, 3],
       [MADE + DAY, { hadSubscription: true, freeUntil: MADE + 3 * DAY }, 0],
     ];
-    for (const [at, opts, days] of cases) expect(await checkoutTrialDays(at, opts)).toEqual({ checkout: days, page: days });
-  });
-});
-
-describe('what the plan page knows', () => {
-  it('a person with no team yet gets the whole week, as the team is made when Pro starts', () => {
-    expect(proFreeDays(false, null, ENDS + 30 * DAY)).toBe(TEAM.trialDays);
-  });
-  it('a team in its trial gets what is left of it', () => {
-    expect(proFreeDays(true, inTrial(ENDS), ENDS - 4 * DAY)).toBe(4);
-  });
-  it('a team the cloud names no trial for has no free days', () => {
-    expect(proFreeDays(true, { signedIn: true, plan: 'none' }, ENDS + DAY)).toBe(0);
-    expect(proFreeDays(true, { signedIn: true, plan: 'team', team: { trial: false, endsAt: null, seats: 2 } }, ENDS + DAY)).toBe(0);
-  });
-  it('a team whose plan has not been read claims no free days', () => {
-    expect(proFreeDays(true, null)).toBe(0);
-  });
-});
-
-describe('what the plan page says', () => {
-  it('is unchanged for a brand new team', () => {
-    expect(proOffer(TEAM.trialDays)).toEqual({ trial: PRO_PITCH.trial, paid: PRO_PITCH.paid, cta: PRO_PITCH.cta });
-    expect(PRO_PITCH.cta).toBe('Try Pro free for 7 days');
-  });
-  it('names the days left when fewer than 7', () => {
-    expect(proOffer(3)).toEqual({ trial: { ...PRO_PITCH.trial, label: 'First 3 days' }, paid: PRO_PITCH.paid, cta: 'Try Pro free for 3 days' });
-  });
-  it('makes no free claim when none are left, and the button starts Pro now', () => {
-    const none = proOffer(0);
-    expect(none).toEqual({ trial: null, paid: { ...PRO_PITCH.paid, label: 'From today' }, cta: 'Start Pro now' });
-    expect(JSON.stringify(none)).not.toMatch(/free|try/i);
-  });
-  it('uses no colons or em dashes', () => {
-    for (const d of [0, 3, 7]) expect(JSON.stringify(Object.values(proOffer(d)).flatMap((v) => (v && typeof v === 'object' ? Object.values(v) : [v])))).not.toMatch(/[:—]/);
-  });
-  it('is what the setup draws, from the plan the cloud reads', () => {
-    const split = fs.readFileSync(new URL('../renderer/src/components/SetupSplit.tsx', import.meta.url), 'utf8');
-    expect(split).toMatch(/const offer = proOffer\(proFreeDays\(hasTeam, seen\)\);/);
-    expect(split).toMatch(/offer\.trial && <div>/);
-    expect(split).toMatch(/: offer\.cta, \(\) => void pay\(\)/);
-    expect(split).not.toMatch(/PRO_PITCH\.(trial|paid|cta)\b/);
+    for (const [at, opts, days] of cases) expect(await checkoutTrialDays(at, opts)).toEqual({ checkout: days, says: days });
   });
 });

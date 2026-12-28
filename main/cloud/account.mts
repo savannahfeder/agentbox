@@ -288,20 +288,6 @@ export async function signInToCloud({ config, acceptedTerms, name = os.hostname(
   return { ok: true, ...(me?.status === 200 ? me.body : {}) };
 }
 
-/**
- * This Mac's cloud key from the sign-in the team already has. The team and the
- * cloud are one account on one database, so someone signed in to the first is
- * not asked to sign in to the second. `acceptTerms` is true only where the
- * terms were named as that account was made.
- */
-export async function cloudFromTeamSignIn({ config, teamUrl, token, acceptTerms, env = process.env, home = os.homedir() }: { config: { gateway: string; supabaseUrl: string }; teamUrl: string | null | undefined; token: string | null | undefined; acceptTerms: boolean } & StoreDirs): Promise<AccountOutcome> {
-  if (signedIn(env, home)) return { ok: true };
-  const same = (u: unknown) => String(u ?? '').replace(/\/+$/, '');
-  if (!token || same(teamUrl) !== same(config.supabaseUrl)) return { ok: false, error: 'signed-out', message: `Sign in to ${Name} Cloud first.` };
-  const out = await signInToCloud({ config, acceptedTerms: acceptTerms ? await currentCloudTerms(config) : undefined, googleSignIn: async () => token, env, home });
-  return out.ok ? out : { ...out, message: out.message || out.error };
-}
-
 // The server's cloud and this Mac's key for it, or null when signed out.
 function signedIn(env: NodeJS.ProcessEnv, home: string): { gateway: string; key: string } | null {
   const gateway = readCloudConfig(env, home)?.gateway;
@@ -368,26 +354,19 @@ export async function signOutOtherMacs({ env = process.env, home = os.homedir() 
   return out.status === 200 ? { ok: true } : { ok: false, error: out.body.error || 'refused', message: out.body.message || `the cloud said ${out.status}` };
 }
 
-// Only Stripe's own two pages are opened: whatever else a server answers stays shut.
-const STRIPE_PAGE = /^https:\/\/(checkout|billing)\.stripe\.com\//;
+// Only Stripe's own billing page is opened: whatever else a server answers stays shut.
+const STRIPE_PAGE = /^https:\/\/billing\.stripe\.com\//;
 
-async function openStripe(route: string, body: unknown, openExternal: (url: string) => unknown, env: NodeJS.ProcessEnv, home: string) {
+/** Stripe's billing page, in the browser: cancel, the card, invoices. */
+export async function openCloudBilling({ openExternal, env = process.env, home = os.homedir() }: { openExternal: (url: string) => unknown } & StoreDirs) {
   const at = signedIn(env, home);
   if (!at) return { ok: false, error: 'signed-out', message: `Sign in to ${Name} Cloud first.` };
-  const out = await ask(at.gateway, route, { method: 'POST', key: at.key, body });
+  const out = await ask(at.gateway, '/v1/billing', { method: 'POST', key: at.key, body: {} });
   if (out.status !== 200) return { ok: false, error: out.body.error || 'refused', message: out.body.message || `the cloud said ${out.status}` };
-  // A plan started from its trial is charged on the card Stripe holds: no page to open.
-  if (out.body.where === 'started') return { ok: true, where: 'started' };
   if (typeof out.body.url !== 'string' || !STRIPE_PAGE.test(out.body.url)) return { ok: false, error: 'not-stripe', message: 'The cloud answered with a page that is not Stripe\'s.' };
   await openExternal(out.body.url);
-  return { ok: true, ...(out.body.where ? { where: out.body.where } : {}) };
+  return { ok: true };
 }
-
-/** Stripe's checkout for a plan, in the browser; the billing page for someone already paying. */
-export const payForCloud = ({ plan, openExternal, env = process.env, home = os.homedir() }: { plan: unknown; openExternal: (url: string) => unknown } & StoreDirs) => openStripe('/v1/checkout', { plan }, openExternal, env, home);
-
-/** Stripe's billing page: change plan, cancel, the card, invoices. */
-export const openCloudBilling = ({ openExternal, env = process.env, home = os.homedir() }: { openExternal: (url: string) => unknown } & StoreDirs) => openStripe('/v1/billing', {}, openExternal, env, home);
 
 /** Let this Mac's cloud key go, there and here. An own-AWS setup is left alone. */
 export async function signOutOfCloud({ env = process.env, home = os.homedir() }: StoreDirs = {}) {

@@ -2377,13 +2377,13 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     push();
     return out;
   });
-  // PAYING FOR A CLOUD PLAN: Stripe's own pages, in the browser, as other
-  // desktop apps do. An app window drew them badly and never offers Apple Pay.
-  const cloudCall = async (name: 'cloudPlan' | 'payForCloud' | 'openCloudBilling' | 'cloudTeamBilling', args: Record<string, unknown> = {}) => {
+  // THE PLAN SOMEONE HAS: Stripe's billing page opens in the browser, as other
+  // desktop apps do, because an app window drew it badly.
+  const cloudCall = async (name: 'cloudPlan' | 'openCloudBilling' | 'cloudTeamBilling') => {
     try {
       const account = await import('./cloud/account.mts');
       const shell = await shellNow();
-      return await (account[name] as (options: Record<string, unknown>) => Promise<unknown>)({ ...args, openExternal: (u: string) => shell.openExternal(u), home: supervisor.config.home || os.homedir() });
+      return await (account[name] as (options: Record<string, unknown>) => Promise<unknown>)({ openExternal: (u: string) => shell.openExternal(u), home: supervisor.config.home || os.homedir() });
     } catch (err) {
       return { ok: false, error: 'unreachable', message: `The cloud did not answer: ${(err as Error)?.message || err}` };
     }
@@ -2392,20 +2392,6 @@ export function registerIpc<W extends IpcWindow>({ store, supervisor, config, wi
     const plan = await cloudCall('cloudPlan');
     supervisor.cloudPlanSeen?.(plan as Parameters<Supervisor['cloudPlanSeen']>[0]);
     return plan;
-  });
-  ipcMain.handle('zero:cloud-account-pay', (_e, { plan }: { plan?: string } = {}) => cloudCall('payForCloud', { plan }));
-  // The setup makes a team account one step before it offers Pro, and the payment is the cloud's.
-  ipcMain.handle('zero:cloud-account-from-team', async (_e, { acceptTerms }: { acceptTerms?: unknown } = {}) => {
-    try {
-      const home = supervisor.config.home || os.homedir();
-      const { cloudAccountConfig, cloudFromTeamSignIn } = await import('./cloud/account.mts');
-      const { loadCloudConfig } = await import('./team/session.mts');
-      const out = await cloudFromTeamSignIn({ config: cloudAccountConfig(supervisor.appDir, { home }), teamUrl: loadCloudConfig(supervisor.appDir)?.url, token: (await team?.liveToken?.()) ?? null, acceptTerms: acceptTerms === true, home });
-      push();
-      return out;
-    } catch (err) {
-      return { ok: false, error: 'unreachable', message: `The cloud did not answer: ${(err as Error)?.message || err}` };
-    }
   });
   ipcMain.handle('zero:cloud-account-billing', () => cloudCall('openCloudBilling'));
   ipcMain.handle('zero:cloud-account-team-billing', () => cloudCall('cloudTeamBilling'));

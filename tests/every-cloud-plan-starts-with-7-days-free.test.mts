@@ -18,7 +18,7 @@ import { PLANS, PLAN_TRIAL } from '../cloud/gateway/plans.mjs';
 import { TERMS_VERSION } from '../cloud/gateway/terms.mjs';
 import { stripeClient } from '../cloud/gateway/stripe.mjs';
 import { cloudPlanOf } from '../main/cloud/account.mts';
-import { cloudOffer, planCards, planSummary } from '../renderer/src/cloud-upgrade.ts';
+import { cloudOffer, planSummary } from '../renderer/src/cloud-upgrade.ts';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const SECRET = 'whsec_test_secret';
@@ -196,38 +196,22 @@ describe('no plan limits how many run at once', () => {
   });
 });
 
+// Agentbox sells no plan any more (tests/no-screen-offers-a-cloud-plan), but a trial already started runs on.
 describe('the app', () => {
-  const none = { signedIn: true, plan: 'none' as const, trialOffer: { days: 7, hours: 50 } };
-
-  // The cards had seven lines each; the owner found them "very, very cluttered".
-  it('each card is its price, its hours and one button to try it', () => {
-    expect(planCards(none).map((c) => [c.id, c.price, c.hours, c.button])).toEqual([
-      ['pro', '$40', '400 hours a month', 'Try Pro free'],
-      ['plus', '$100', '1,200 hours a month', 'Try Plus free'],
-      ['max', '$200', '3,000 hours a month', 'Try Max free'],
-    ]);
-  });
-
-  it('offers no free week when the server offers none, or to someone already paying', () => {
-    expect(planCards({ signedIn: true, plan: 'none' }).map((c) => c.button)).toEqual(['Choose Pro', 'Choose Plus', 'Choose Max']);
-    expect(planCards({ ...none, plan: 'pro', billing: 'stripe' }).map((c) => c.button)).toEqual([null, 'Switch to Plus', 'Switch to Max']);
-  });
-
   const inTrial = (usedHours: number) => ({ signedIn: true, ...cloudPlanOf({ plan: 'plus', unlimited: true, agents: null, hoursPerMonth: 1200, running: 1, usedSeconds: 0, billing: 'stripe', trial: { hours: 50, usedSeconds: usedHours * 3600 } }) });
 
-  it('a plan in its trial says so once, with its hours left and a way to start now', () => {
-    expect(planSummary(inTrial(30))).toMatchObject({ name: 'Agentbox Cloud Plus', price: 'Free trial', who: 'then $100 a month', period: 'Your trial', start: 'Start Plus now', hours: { label: 'Trial hours left', line: '20 of 50' } });
-    expect(planSummary({ signedIn: true, plan: 'plus', unlimited: true, agents: null, hoursPerMonth: 1200, running: 1, usedSeconds: 0, billing: 'stripe' })?.start).toBeNull();
+  it('a plan in its trial says so once, with its hours left and its billing page', () => {
+    expect(planSummary(inTrial(30))).toMatchObject({ name: 'Agentbox Cloud Plus', price: 'Free trial', who: 'then $100 a month', period: 'Your trial', manage: true, hours: { label: 'Trial hours left', line: '20 of 50' } });
   });
 
-  it('with every trial hour used, says so beside the button that starts the plan', () => {
-    expect(planSummary(inTrial(50))).toMatchObject({ price: 'Free trial', who: 'Your 50 trial hours are used', start: 'Start Plus now', hours: { line: '0 of 50' } });
+  it('with every trial hour used, says so', () => {
+    expect(planSummary(inTrial(50))).toMatchObject({ price: 'Free trial', who: 'Your 50 trial hours are used', hours: { line: '0 of 50' } });
   });
 
-  it('once the trial\'s hours are used and threads wait, the list offers to start the plan now', () => {
+  it('once the trial\'s hours are used and threads wait, the list says so', () => {
     const cloud = { setUp: true, offered: true, managed: true, mode: 'full', noRoom: { error: 'hours', message: null } } as never;
     expect(cloudOffer({ cloud, plan: inTrial(50), waiting: 2, macFull: false })).toEqual({
-      say: 'Your 50 trial hours are used.', waiting: '2 threads are waiting.', go: { label: 'Start Plus now · 1,200 hours a month', act: 'pay', plan: 'plus' },
+      say: 'Your 50 trial hours are used.', waiting: '2 threads are waiting.', go: null,
     });
   });
 });

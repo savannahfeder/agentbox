@@ -11,9 +11,7 @@ import { createGateway, memoryObjects } from '../cloud/gateway/gateway.mjs';
 import * as planFile from '../cloud/gateway/plans.mjs';
 import { TERMS_VERSION } from '../cloud/gateway/terms.mjs';
 import { cloudPlanOf } from '../main/cloud/account.mts';
-import { setupStep } from '../renderer/src/cloud-setup-step.ts';
 import { cloudOffer, planSummary } from '../renderer/src/cloud-upgrade.ts';
-import { PRO_PITCH } from '../renderer/src/setup-split.ts';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const HOUR = 60 * 60_000;
@@ -122,18 +120,8 @@ describe('the app', () => {
     expect(cloudPlanOf(server({ plan: 'pro', agents: 10, hoursPerMonth: 400 })).plan).toBe('pro');
   });
 
-  it('the cloud setup asks for a plan before any Claude or Codex account', () => {
-    expect(setupStep({ managed: true, plan: { signedIn: true, plan: 'none' } })).toBe('pay');
-  });
-
-  it('Plan and Billing has no Free plan to summarise, so it shows the plans', () => {
+  it('Plan and Billing has no Free plan to summarise', () => {
     expect(planSummary({ signedIn: true, ...server() } as never)).toBeNull();
-  });
-
-  // Each plan's own free week is tests/every-cloud-plan-starts-with-7-days-free.
-  it('the setup\'s Pro page still offers its free week', () => {
-    expect(PRO_PITCH.cta).toBe('Try Pro free for 7 days');
-    expect(PRO_PITCH.trial).toEqual({ label: 'First 7 days', price: 'Free', line: '50 cloud hours to try' });
   });
 
   it('no longer offers a move from free agents, which no longer exist', () => {

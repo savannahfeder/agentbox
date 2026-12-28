@@ -1,23 +1,16 @@
-// STRIPE OPENS IN THE BROWSER, THE WAY OTHER DESKTOP APPS PAY.
+// STRIPE OPENS IN THE BROWSER, THE WAY OTHER DESKTOP APPS DO IT.
 //
-// Paying for a cloud plan opened Stripe's hosted checkout in a sheet on the
-// app's window. Drawn at full window size it was a white page dropped over
-// the dark app, cut off at the bottom, with no Apple Pay (Apple offers it
-// only in Safari). The owner (w-2c627fdea8, 2026-10-23): "this looks a little
-// wild. we basically want to do what other desktop apps do". Desktop apps
-// open checkout in the browser and pick the plan up when the payment lands.
-// So: the browser again; the setup screen stays on the plan cards, the chosen
-// card says Stripe is open and offers it again; the plan is read again every
-// few seconds and whenever the window comes back to the front; and Stripe's
-// last page names the plan and has a button back into the app.
+// Stripe's hosted pages opened in a sheet on the app's window. Drawn at full
+// window size it was a white page dropped over the dark app, cut off at the
+// bottom, with no Apple Pay (Apple offers it only in Safari). The owner
+// (w-2c627fdea8, 2026-10-23): "this looks a little wild. we basically want to
+// do what other desktop apps do". So: the browser; the plan is read again
+// whenever the window comes back to the front; and Stripe's last page names
+// the plan and has a button back into the app.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { paidPage } from '../cloud/gateway/gateway.mjs';
 import { ourLink, JOIN_SCHEME } from '../shared/room-links.mts';
-import { CloudPlanCards } from '../renderer/src/components/CloudPlanCards.tsx';
-import { SETUP } from '../renderer/src/cloud-setup.ts';
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const exists = (p) => fs.existsSync(new URL(`../${p}`, import.meta.url));
@@ -25,8 +18,7 @@ const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('the app hands Stripe to the browser', () => {
   const ipc = read('main/ipc.mts');
-  it('paying and the billing page both open with the browser', () => {
-    expect(ipc).toMatch(/cloudCall\('payForCloud', \{ plan \}\)/);
+  it('the billing page opens with the browser', () => {
     expect(ipc).toMatch(/cloudCall\('openCloudBilling'\)/);
     expect(ipc).toMatch(/openExternal: \(u\) => shell\.openExternal\(u\)/);
   });
@@ -34,43 +26,7 @@ describe('the app hands Stripe to the browser', () => {
     expect(exists('main/cloud/stripe-window.mjs')).toBe(false);
     expect(ipc).not.toContain('openStripeSheet');
   });
-});
-
-describe('the plan cards while Stripe is open', () => {
-  const draw = (props) => renderToStaticMarkup(React.createElement(CloudPlanCards, { plan: { signedIn: true, plan: 'none' }, onChoose: () => {}, ...props }));
-  it('the chosen card offers Stripe again, and is the one marked', () => {
-    const html = draw({ waiting: 'plus' });
-    expect(text(html)).toMatch(/Choose Pro.*Open Stripe again.*Choose Max/);
-    expect((html.match(/class="cloud-plan waiting"/g) || []).length).toBe(1);
-  });
-  it('the other two can still be chosen', () => {
-    expect((draw({ waiting: 'plus' }).match(/disabled=""/g) || []).length).toBe(0);
-  });
-  it('while the checkout is being made, every button holds and the chosen one says so', () => {
-    const html = draw({ opening: 'max' });
-    expect(text(html)).toContain('Opening Stripe…');
-    expect((html.match(/disabled=""/g) || []).length).toBe(3);
-  });
-  it('with nothing open, every card just offers itself', () => {
-    const html = draw({});
-    expect(text(html)).not.toMatch(/Open Stripe again|Opening Stripe/);
-    expect(html).not.toContain('waiting');
-  });
-});
-
-describe('the setup screen waits for the payment', () => {
-  const setup = read('renderer/src/components/CloudSetup.tsx');
-  it('says where to finish, in one plain line', () => {
-    expect(SETUP.payWaitLede).toBe('Finish paying in your browser. This moves on by itself once you’ve paid.');
-    expect(SETUP.payWaitLede).not.toMatch(/[:;—]/);
-    expect(setup).toContain('SETUP.payWaitLede');
-  });
-  it('reads the plan again on a timer and when the window comes back to the front', () => {
-    expect(setup).toMatch(/step === 'pay' && waiting\s*\?\s*setInterval\([\s\S]{0,120}void read\(\)/);
-    expect(setup).toMatch(/until = Date\.now\(\) \+ 10 \* 60_000/);
-    expect(setup).toMatch(/addEventListener\('focus', read\)/);
-  });
-  it('Settings reads it again when the window comes back too', () => {
+  it('and Settings reads the plan again when the window comes back to the front', () => {
     expect(read('renderer/src/components/Settings.tsx')).toMatch(/addEventListener\('focus', [a-zA-Z]+\)/);
   });
 });
@@ -98,7 +54,7 @@ describe("Stripe's last page", () => {
     expect(page('plan=%3Cscript%3Ealert(1)%3C%2Fscript%3E')).not.toContain('<script>');
     expect(page('plan=none')).not.toMatch(/Cloud None|Cloud none/);
   });
-  // The checkout's return address carries the plan: tests/a-mac-opens-stripe-to-pay-for-a-cloud-plan.
+  // The checkout's return address carries the plan: tests/a-paying-account-opens-its-stripe-billing-page.
 });
 
 describe('a link back into the app', () => {

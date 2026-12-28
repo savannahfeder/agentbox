@@ -1,4 +1,4 @@
-// A FREE TEAM IS OFFERED PRO WHERE IT WOULD INVITE, AND SHARES NOTHING
+// A FREE TEAM INVITES NOBODY AND SHARES NOTHING
 // (w-61142123a4, 2026-11-21).
 //
 // The founder: making a team, inviting people and sharing on the Free plan "is
@@ -7,7 +7,7 @@
 // thread marked Team went up to the teammate's copy within one sync. The
 // database now refuses both (tests/team-features-need-pro-or-a-card-trial);
 // this is the app's half: it asks whether the team pays, sends no thread up
-// while it does not, and offers Pro where the invite box was.
+// while it does not, and says why where the invite box was.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -22,7 +22,6 @@ import { createTeamService } from '../main/team/index.mts';
 import { memorySession } from '../main/team/session.mts';
 import { TeamPage } from '../renderer/src/team/TeamPage.tsx';
 import { readTeam } from '../renderer/src/phone-team.ts';
-import { proButton, PRO_PITCH } from '../renderer/src/setup-split.ts';
 import { PRO_FOR_INVITES, sharingNeedsPro } from '../renderer/src/team/multiplayer-words.ts';
 
 type Answer = (() => Promise<boolean>) | null;
@@ -117,20 +116,14 @@ describe('Settings › Team', () => {
   const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
   const page = (state: ReturnType<typeof maya.service.state>) => renderToStaticMarkup(React.createElement(TeamPage, { team: { ...state, configured: true } as never }));
 
-  it('offers the owner Pro where the invite box was', async () => {
+  it('says why, to the owner and everyone else, where the invite box was', async () => {
     answer = async () => false;
-    await maya.service.syncNow();
-    const html = page(maya.service.state());
-    expect(text(html)).toContain(PRO_FOR_INVITES);
-    expect(html).not.toContain('Their email');
-  });
-
-  it('tells someone else on the team to ask its owner', async () => {
-    answer = async () => false;
-    await theo.service.syncNow();
-    const t = text(page(theo.service.state()));
-    expect(t).toContain('Inviting people comes with Pro. Ask Maya to start it.');
-    expect(t).not.toContain('Try Pro');
+    await bothSync();
+    for (const m of [maya, theo]) {
+      const html = page(m.service.state());
+      expect(text(html)).toContain(PRO_FOR_INVITES);
+      expect(html).not.toContain('Their email');
+    }
   });
 
   it('keeps the invite box while the team pays, and when the cloud could not say', async () => {
@@ -144,14 +137,12 @@ describe('Settings › Team', () => {
 // said Sent, Dana's click on the link said "Theo hasn't shared that thread with
 // you", and Settings › Team still said everyone could read his threads.
 describe('a team that stops paying says so where a thread would go or come', () => {
-  const people = [{ id: 'ana', name: 'Ana Ruiz', role: 'owner' }, { id: 'theo', name: 'Theo Okafor', role: 'member' }];
-  it('tells the owner where to start Pro, and anyone else whom to ask', () => {
-    expect(sharingNeedsPro({ pro: false, people, me: { id: 'ana' } })).toBe('Sharing threads comes with Pro. Start it in Settings, Team.');
-    expect(sharingNeedsPro({ pro: false, people, me: { id: 'theo' } })).toBe('Sharing threads comes with Pro. Ask Ana to start it.');
+  it('names what is missing, and that it is no longer sold', () => {
+    expect(sharingNeedsPro({ pro: false })).toBe('Sharing threads needs Pro, which is no longer sold.');
   });
   it('says nothing while the team pays, or when the cloud could not say', () => {
-    expect(sharingNeedsPro({ pro: true, people, me: { id: 'theo' } })).toBeNull();
-    expect(sharingNeedsPro({ pro: null, people, me: { id: 'theo' } })).toBeNull();
+    expect(sharingNeedsPro({ pro: true })).toBeNull();
+    expect(sharingNeedsPro({ pro: null })).toBeNull();
     expect(sharingNeedsPro(null)).toBeNull();
   });
   // Second round: asking Ana for help said Asked, and Ana could not open the thread it led to.
@@ -168,19 +159,15 @@ describe('a team that stops paying says so where a thread would go or come', () 
   });
 });
 
-describe('the Pro button', () => {
-  it('promises the free days the cloud says the team has, and none before it has said', () => {
-    expect(proButton(false, null)).toBe(PRO_PITCH.cta);
-    expect(proButton(true, { signedIn: true, teamFreeDays: 7 })).toBe('Try Pro free for 7 days');
-    expect(proButton(true, { signedIn: true, teamFreeDays: 4 })).toBe('Try Pro free for 4 days');
-    expect(proButton(true, { signedIn: true, teamFreeDays: 0 })).toBe('Start Pro now');
-    expect(proButton(true, { signedIn: false })).toBe('Start Pro');
-    expect(proButton(true, null)).toBe('Start Pro');
-  });
-});
-
 // So several copies on one machine can be a team that starts on Free (power-test --share-stage).
 describe('the stand-in team cloud with teams on Free', () => {
+  // A live room signs in with it (main/ipc.mts zero:live-room).
+  it('hands out its token, which is the person’s id, as the real one hands its session', async () => {
+    const { standinBackend } = await import('../main/team/standin-backend.mts');
+    expect(await standinBackend('http://127.0.0.1:9', { token: 'p-1', personId: 'p-1', kind: 'standin', methods: [] }).liveToken?.()).toBe('p-1');
+  });
+
+
   it('refuses an invite until its pay door says the team pays, and stops again when it says not', async () => {
     const { startStandinCloud } = await import('../cloud/standin/server.mjs');
     const { standinSession } = await import('../main/team/standin-backend.mts');

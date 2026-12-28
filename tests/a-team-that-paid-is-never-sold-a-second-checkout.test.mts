@@ -1,47 +1,12 @@
-// After the team paid, Back from the next step went to the plan page, which
-// still drew the offer. And the team checkout, asked again after Stripe had
-// taken the card but before its webhook landed, found its checkout "complete",
-// not "open", and opened a second one, which would bill the team twice.
-// Measured with stepBefore on the setup's steps, and with the gateway's team
-// checkout against a fake Stripe that counts the checkouts made.
+// The team checkout, asked again after Stripe had taken the card but before
+// its webhook landed, found its checkout "complete", not "open", and opened a
+// second one, which would bill the team twice. Measured with the gateway's
+// team checkout against a fake Stripe that counts the checkouts made.
 import { describe, it, expect } from 'vitest';
-import fs from 'node:fs';
 import { createGateway, memoryObjects } from '../cloud/gateway/gateway.mjs';
 import { PLANS } from '../cloud/gateway/plans.mjs';
 import { TERMS_VERSION } from '../cloud/gateway/terms.mjs';
 import { stripeClient } from '../cloud/gateway/stripe.mjs';
-import { dashGoesBack, stepBefore, type SetupStep } from '../renderer/src/setup-split.ts';
-
-const steps: SetupStep[] = ['chats', 'account', 'plan', 'look'];
-
-describe('Back in the setup, once Pro is paid for', () => {
-  it('passes over the plan page, and the account made before it', () => {
-    expect(stepBefore(steps, 3, true, true)).toBe(0);
-  });
-  it('passes over only the plan page while the account step still applies', () => {
-    expect(stepBefore(steps, 3, false, true)).toBe(1);
-  });
-  it('passes over it with no account step', () => {
-    expect(stepBefore(['folder', 'plan', 'look'], 2, true, true)).toBe(0);
-  });
-  it('still goes to the plan page before paying', () => {
-    expect(stepBefore(steps, 3, true, false)).toBe(2);
-    expect(stepBefore(steps, 3, true)).toBe(2);
-  });
-  it('leaves the plan page’s dash no way back to it, until then', () => {
-    expect(dashGoesBack(steps, 2, 3, true, true)).toBe(false);
-    expect(dashGoesBack(steps, 2, 3, true, false)).toBe(true);
-    expect(dashGoesBack(steps, 0, 3, true, true)).toBe(true);
-  });
-  it('is what the setup does, paid by its own wait or by what the cloud says', () => {
-    const split = fs.readFileSync(new URL('../renderer/src/components/SetupSplit.tsx', import.meta.url), 'utf8');
-    expect(split).toMatch(/const paid = plan === 'pro' \|\| teamPaid\(seen\);/);
-    expect(split).toContain('const backTo = stepBefore(steps, at, signedIn, paid);');
-    expect(split).toMatch(/dashGoesBack\(steps, i, at, signedIn, paid\)/);
-    expect(split).toMatch(/if \(paid\) \{ next\(\); return; \}/);
-    expect(split).toMatch(/go\(paid \? 'Continue'/);
-  });
-});
 
 const A = '11111111-1111-4111-8111-111111111111';
 const MADE = Date.UTC(2026, 10, 17, 9);

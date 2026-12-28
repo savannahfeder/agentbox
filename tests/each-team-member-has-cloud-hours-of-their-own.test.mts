@@ -16,7 +16,6 @@ import { PLANS, TEAM } from '../cloud/gateway/plans.mjs';
 import { TERMS_VERSION } from '../cloud/gateway/terms.mjs';
 import { supabaseRest, teamsFrom } from '../cloud/gateway/phone.mjs';
 import { cloudPlanOf } from '../main/cloud/account.mts';
-import { planKey } from '../renderer/src/cloud-upgrade.ts';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TeamBilling, teamBillingView } from '../renderer/src/team/TeamBilling.tsx';
@@ -279,14 +278,15 @@ describe('what the app makes of it', () => {
     expect(cloudPlanOf(server(trial, { plan: 'pro', agents: 10, hoursPerMonth: 400 })).plan).toBe('pro');
   });
 
-  it('the trial says its days, your hours now beside a seat after it, and the owner can pay for every seat', () => {
+  // With no card in, the trial just ends (tests/no-screen-offers-a-cloud-plan).
+  it('the trial says its days and your hours now, and with a card in, a seat after it', () => {
     const t = page(trial);
     expect(t).toContain('2 days left in your team\'s trial');
     expect(t).toContain('Started Nov 17');
     expect(t).toContain('Ends Nov 24');
-    expect(t).toContain('Pay for 3 seats now · $120 a month');
     expect(t).toMatch(/Now, each person 5\.8 of 10 of your trial hours left Any number at once/);
-    expect(t).toMatch(/From Nov 24, each person \$40 a month 400 cloud hours a month You pay \$120 a month for 3/);
+    expect(t).not.toContain('From Nov 24');
+    expect(page({ ...trial, seats: 3 })).toMatch(/From Nov 24, each person \$40 a month 400 cloud hours a month You pay \$120 a month for 3/);
   });
 
   it("each member's own hours left, you first, by the names the team knows", () => {
@@ -298,9 +298,9 @@ describe('what the app makes of it', () => {
     expect(teamBillingView(trial, [], A, NOW).rows.map((r) => r.name)).toEqual(['You', 'A teammate', 'A teammate']);
   });
 
-  it('anyone but the owner is not offered to pay, and is told who pays', () => {
-    const t = page({ ...trial, owner: false }, B);
-    expect(t).not.toContain('Pay for');
+  it('anyone but the owner is told who pays', () => {
+    const t = page({ ...trial, seats: 3, owner: false }, B);
+    expect(t).not.toContain('Manage billing');
     expect(t).toContain('Paid by your team\'s owner');
   });
 
@@ -327,11 +327,6 @@ describe('what the app makes of it', () => {
     expect(member).toContain('Paid by your team\'s owner');
     expect(member).not.toContain('Manage billing');
     expect(member).not.toContain('Visa');
-  });
-
-  it('a trial becoming paid seats counts as a change, so the page reads again until it lands', () => {
-    const seen = (team) => ({ signedIn: true, ...cloudPlanOf(server(team)) });
-    expect(planKey(seen(trial))).not.toBe(planKey(seen({ ...trial, trial: false, seats: 3 })));
   });
 });
 

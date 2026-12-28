@@ -47,8 +47,8 @@ describe('the agent step', () => {
     expect(setupSteps({ ...base, agents: 1 })).toEqual(['chats', 'look']);
     expect(setupSteps(base)).toEqual(['chats', 'look']);
   });
-  it('comes before the account and the plan', () => {
-    expect(setupSteps({ ...base, team: true, signedIn: false, agents: 2 })).toEqual(['chats', 'agent', 'account', 'plan', 'look']);
+  it('comes before the account', () => {
+    expect(setupSteps({ ...base, team: true, signedIn: false, agents: 2 })).toEqual(['chats', 'agent', 'account', 'look']);
   });
   it('opens on Claude Code and saves the pick where the New thread box reads it', () => {
     const setup = read('renderer/src/components/SetupSplit.tsx');

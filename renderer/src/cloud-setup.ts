@@ -14,7 +14,6 @@
 // that its code had to come back: the code is now read from the clipboard
 // the moment she returns, and every wait says so with a moving mark.
 import { signingIn, type CloudAccount, type CloudSignIn, type CloudStatus } from './cloud-menu';
-import { PLAN_TRIAL } from '../../cloud/gateway/plans.mjs';
 
 export const SETUP = {
   screenLabel: 'Set up the cloud',
@@ -50,13 +49,11 @@ export const SETUP = {
   inviteGo: 'Set up the cloud',
   // THE WAIT BEFORE THE PLAN IS KNOWN SAYS SO (F-96, w-aaedc8f711). Reading
   // it from the cloud server took 5 to 9 seconds after a sign-in, and the
-  // screen stood empty for all of it. No heading, so none flashes before
-  // "Choose a plan" replaces it.
+  // screen stood empty for all of it. No heading, so none flashes before the
+  // next screen's replaces it.
   loadingLede: 'Checking your account…',
-  payHead: 'Choose a plan',
-  payLede: 'Pay on Stripe, then add the Claude or Codex account it runs on.',
-  trialLede: `Every plan starts with ${PLAN_TRIAL.days} days free and ${PLAN_TRIAL.hours} cloud hours. Then add the Claude or Codex account it runs on.`,
-  payWaitLede: 'Finish paying in your browser. This moves on by itself once you’ve paid.',
+  noPlanHead: 'This account has no cloud plan',
+  noPlanLede: 'Cloud plans are no longer sold. Your threads run on this computer.',
   menuBroken: 'A cloud account needs to sign in again.',
   menuFix: 'Fix',
   menuAccounts: (n: number) => (n === 0 ? 'None yet' : n === 1 ? '1 account' : `${n} accounts`),

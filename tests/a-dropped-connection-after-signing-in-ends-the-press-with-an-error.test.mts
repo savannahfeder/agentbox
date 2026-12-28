@@ -21,7 +21,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createGateway, gatewayServer, memoryObjects } from '../cloud/gateway/gateway.mjs';
-import { cloudFromTeamSignIn, cloudSignIn, waitForEmailConfirmation } from '../main/cloud/account.mts';
+import { cloudSignIn, waitForEmailConfirmation } from '../main/cloud/account.mts';
 import { readCloudKey } from '../main/cloud/config.mts';
 
 const P = '77777777-7777-4777-8777-777777777777';
@@ -102,13 +102,6 @@ describe('a sign-in whose cloud server drops the connection', () => {
       });
     });
   }
-
-  it('a sign-in carried over from the team keeps its key too when only the profile is reset', async () => {
-    cut = '/v1/me';
-    const out = await cloudFromTeamSignIn({ config: config(), teamUrl: 'https://db.example', token: 'valid-session', acceptTerms: true, env: {}, home: tmp });
-    expect(out).toEqual({ ok: true });
-    expect(readCloudKey({}, tmp)).toMatch(/^abk_/);
-  });
 
   describe('a new account whose email link comes back', () => {
     const confirmed = (token: unknown = 'valid-session') => ({ confirmation: async () => token });

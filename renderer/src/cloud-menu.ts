@@ -308,6 +308,14 @@ export function onCloudPlan(cloud: CloudStatus | null | undefined): cloud is Clo
 }
 
 /**
+ * Whether the cloud button is drawn: for a cloud that can run threads, or a
+ * seat on a team that pays, waiting to be signed in to. Nobody else is offered
+ * the cloud, because Agentbox no longer sells a plan for it.
+ */
+export const cloudShows = (cloud: CloudStatus | null | undefined, teamPays: boolean): cloud is CloudStatus =>
+  (teamPays && !!cloud?.offered) || onCloudPlan(cloud);
+
+/**
  * WHERE ONE THREAD RUNS, for its menu's row (threads/ThreadMenu.tsx): in the
  * cloud now, kept on this Mac, here and free to go to the cloud, or here
  * because the whole cloud is off. Null where the cloud could never run it: no

@@ -7003,10 +7003,6 @@ a.set-ghost { text-decoration: none; display: inline-block; }
   font: inherit; color: var(--text); transition: background .6s ease;
 }
 .cs-row + .cs-row { box-shadow: inset 0 1px 0 var(--line); }
-/* Paying first: Settings' three plan cards, side by side, on the setup screen. */
-.cs-plans { width: 760px; max-width: calc(100vw - 96px); }
-.cs-plans .cloud-plans { margin-top: 8px; }
-.cs-pay-err { margin: 14px 0 0; font-size: 13px; color: var(--text); }
 .cs-row.fresh { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .cs-row-mark { display: flex; align-items: center; justify-content: center; color: var(--text); }
 .cs-row-name { font-size: 14.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -9557,28 +9553,8 @@ button.code-skip:hover::after, button.code-skip:hover::before { background: var(
 .pv-prev:hover:not(:disabled) { background: linear-gradient(to right, color-mix(in srgb, var(--read-ground) 45%, transparent), transparent); }
 .pv-next:hover:not(:disabled) { background: linear-gradient(to left, color-mix(in srgb, var(--read-ground) 45%, transparent), transparent); }
 
-/* SETTINGS › CLOUD: the plans as cards (the founder's design of 2026-10-13,
-   cloud-slots/20). Your plan is outlined in the accent; the others carry the
-   button that changes to them. */
-.set-group.cloud-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 36px; }
-.cloud-plan { display: flex; flex-direction: column; align-items: flex-start; padding: 18px 18px 18px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: color-mix(in srgb, var(--text) 3%, transparent); }
-.cloud-plan.mine { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.cloud-plan.waiting { border-color: color-mix(in srgb, var(--accent) 60%, var(--line-strong)); }
-.cloud-plan-head { display: flex; justify-content: space-between; width: 100%; font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-faint); }
-.cloud-plan-mine { color: var(--accent); }
-.cloud-plan-price { margin-top: 12px; font-size: 28px; letter-spacing: -0.02em; color: var(--text); }
-.cloud-plan-price span { font-size: 13px; letter-spacing: 0; color: var(--text-faint); }
-.cloud-plan-line { margin-top: 4px; font-size: 13px; color: var(--text-dim); }
-.cloud-plan-price + .cloud-plan-line { margin-top: 6px; }
-.cloud-plan-line:last-of-type { margin-bottom: 22px; }
-.cloud-plan-go { margin-top: auto; }
-.cloud-plan-use { margin-top: auto; width: 100%; font-size: 12.5px; color: var(--text-dim); }
-.cloud-plan-bar { display: block; height: 2px; margin-top: 8px; background: var(--line); }
-.cloud-plan-bar i { display: block; height: 100%; min-width: 2px; background: var(--accent); }
-.cloud-counts { margin: 0; padding: 4px 0 0 18px; display: grid; gap: 8px; font-size: 13.5px; line-height: 1.55; color: var(--text-dim); user-select: text; -webkit-user-select: text; }
+/* SETTINGS › PLAN AND BILLING: why Stripe's page did not open. */
 .cloud-plans-say { margin: 14px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--text-faint); user-select: text; -webkit-user-select: text; }
-.cloud-plans-terms { color: var(--text-dim); }
-.cloud-plans-terms a { color: var(--text); text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
 
 /* Under a hand-back, the question it answers. */
 .msg-asked { color: var(--text-dim); }

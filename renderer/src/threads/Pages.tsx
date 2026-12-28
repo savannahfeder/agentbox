@@ -195,7 +195,7 @@ function CloudOfferCard() {
   return <div className="th-card th-offer-card">
     <div className="t">{offer.say.replace(/\.$/, '')}</div>
     <div className="m"><span className="th-offer-count"><CloudIcon /><span className="p">{offer.waiting.replace(/ (is|are) waiting\.$/, ' waiting').replace(/threads? /, '')}</span></span>
-      {offer.go && <button type="button" className="th-offer-card-go" onClick={() => onGo(offer.go!)}>{offer.go.act === 'pay' ? offer.go.label.replace(/ · .*/, '') : 'Start in the cloud'}<span aria-hidden="true">→</span></button>}</div>
+      {offer.go && <button type="button" className="th-offer-card-go" onClick={() => onGo(offer.go!)}>Start in the cloud<span aria-hidden="true">→</span></button>}</div>
   </div>;
 }
 
@@ -248,7 +248,7 @@ export function HeaderActions({ page, display, onDisplay, products, items, onSea
   /** Only where no tabs row draws it (the board). */
   onSearch?: () => void; onCompose: () => void; shown?: number; total?: number; tab?: string;
   people?: PeoplePick;
-  /** Where threads run; no button at all on a Mac not set up for the cloud. */
+  /** Where threads run; null draws no button (../cloud-menu.ts cloudShows). */
   cloud?: CloudStatus | null; onCloudMode?: (mode: CloudMode) => void; onCloudWhenOn?: (mode: Exclude<CloudMode, 'mac'>) => void; onCloudSetUp?: () => void;
   onCloudMove?: (ids: string[]) => void;
   /** Agentbox Cloud's plan as its server last said it, for the hours it counted. */
@@ -268,7 +268,7 @@ export function HeaderActions({ page, display, onDisplay, products, items, onSea
   return <div className="th-right">
     {onSearch && <SearchButton onSearch={onSearch} />}
     <button type="button" className="th-new" data-hint="new-task" onClick={onCompose} title="New thread (N)"><PenIcon />New thread</button>
-    {(cloud?.setUp || cloud?.offered) && <CloudButton cloud={cloud} cloudPlan={cloudPlan} onMode={onCloudMode} onWhenOn={onCloudWhenOn} onSetUp={onCloudSetUp} onMove={onCloudMove} />}
+    {cloud && <CloudButton cloud={cloud} cloudPlan={cloudPlan} onMode={onCloudMode} onWhenOn={onCloudWhenOn} onSetUp={onCloudSetUp} onMove={onCloudMove} />}
     {filters && <span ref={(el) => { ref.current = el; }} style={{ position: 'relative', display: 'inline-flex' }}>
       <button type="button" className={`th-disp${worn ? ' faces' : ''}${open ? ' open' : ''}`}
         aria-label={whose ? `View and filters, showing ${whose}` : 'View and filters'} title={whose ? `${whose} · View and filters` : 'View and filters'}

@@ -2,7 +2,7 @@ import { previewFocus } from './preview-focus';
 import { picturesNamedIn, warmPictures } from './components/FittedImg';
 import { PhoneStatus } from './components/PhoneStatus';
 import { pressKeepOpen, sidebarFolded, useSidebarShrinks } from './sidebar-shrinks';
-import { cloudChord, cloudOffAsks, cloudToggleNote, cloudToggleTarget, threadPlace } from './cloud-menu';
+import { cloudChord, cloudOffAsks, cloudShows, cloudToggleNote, cloudToggleTarget, onCloudPlan, threadPlace } from './cloud-menu';
 import { usePhoneBack, onCloudPhone, onPhone } from './phone-screen';
 import { holdsReplies, writeHeldWhenHidden } from './phone-holds';
 import { pollEvery } from './phone-polls';
@@ -293,7 +293,6 @@ import { InboxSky } from './home/InboxSky';
 import { EmptyScene } from './home/EmptyScene';
 import { SKY_THEME_KEY, setHomeSetting, useDarkWindow, useHomeSettings } from './home/home-settings';
 import { setupLook } from './setup-split';
-import { startProTrial } from './pro-trial';
 import { MATCH_SKY, PLAIN, SKY_THEMES, skyTheme, wearsInboxSky } from './home/sky';
 import { engineLetter, engineName, greeting, hideMate, homeRowOpens, pinMate, readTeamCardChoice, rowEngine, showMate, somethingCoversTheList, teamCard, teamRowLine, teamRowState, unpinMate, weekCounts, writeTeamCardChoice, type TeamCardChoice } from './home/home-model';
 import { sentFrom } from './team/company';
@@ -2088,13 +2087,14 @@ export default function App() {
   const progressTab = useMemo(() => inProgressTab(progress, inbox), [progress, inbox]);
 
   const queuedIds = useMemo(() => new Set(snap?.supervisor.queued ?? []), [snap?.supervisor.queued]);
-  // AGENTBOX CLOUD OFFERS ITSELF WHERE THE FOUNDER PUT IT (2026-10-13,
-  // cloud-upgrade.ts): threads queued while this Mac runs all it can say so,
-  // and the last row of In progress offers the cloud. The plan is read from
-  // the cloud server, again whenever it has had no room.
+  // WHAT THE CLOUD SAYS IN THE LIST (cloud-upgrade.ts): threads queued while
+  // this Mac runs all it can say so, and someone who has the cloud can start
+  // them there. The plan is read from the cloud server, again whenever it has
+  // had no room.
   const [cloudPlan, setCloudPlan] = useState<CloudPlan | null>(null);
   const cloudManaged = !!snap?.cloud?.managed;
   const cloudRoom = snap?.cloud?.noRoom?.error ?? null;
+  const teamPays = !!snap?.team?.team && snap.team.pro === true;
   useEffect(() => {
     if (!cloudManaged) { setCloudPlan(null); return; }
     let on = true;
@@ -2107,18 +2107,14 @@ export default function App() {
   const macFull = !!snap && queuedIds.size > 0 && localRunning >= snap.supervisor.capacity;
   const freeWaitIds = useMemo(() => (macFull || cloudRoom ? queuedIds : new Set<string>()), [macFull, cloudRoom, queuedIds]);
   const cloudOfferNow = useMemo(
-    () => cloudOffer({ cloud: snap?.cloud ?? null, plan: cloudPlan, waiting: freeWaitIds.size, macFull }),
-    [snap?.cloud, cloudPlan, freeWaitIds, macFull],
+    () => cloudOffer({ cloud: snap?.cloud ?? null, plan: cloudPlan, waiting: freeWaitIds.size, macFull, teamPays }),
+    [snap?.cloud, cloudPlan, freeWaitIds, macFull, teamPays],
   );
-  const openCloudPlans = () => { setTeamOpen(false); setSettingsPane('cloud'); setSettingsVisit((n) => n + 1); setSettingsOpen(true); };
-  const onCloudGo = async (go: OfferGo) => {
+  // Settings › Plan and Billing: a plan to look at, or the way to sign in to one.
+  const planPage = cloudManaged ? onCloudPlan(snap?.cloud) : !!snap?.cloud?.offered;
+  const onCloudGo = (go: OfferGo) => {
     if (go.act === 'sign-in') setCloudSetupOpen(true);
-    else if (go.act === 'cloud-on') void api.setWorkspaceSetting({ key: 'cloudRuns', value: 'full' });
-    else if (go.act === 'plans') openCloudPlans();
-    else if (go.plan) {
-      const out = await api.cloudAccountPay(go.plan);
-      if (!out.ok) showToast(out.message || 'Stripe could not be opened. Try again.');
-    }
+    else void api.setWorkspaceSetting({ key: 'cloudRuns', value: 'full' });
   };
 
   // NOT A ROW THAT STILL NEEDS HER (2026-10-01): an agent's done on her own
@@ -4262,7 +4258,7 @@ export default function App() {
   const toggleCloudRef = useRef<(() => void) | null>(null);
   toggleCloudRef.current = () => {
     const cloud = snap?.cloud;
-    if (!cloud?.setUp) return;
+    if (!onCloudPlan(cloud)) return;
     const mode = cloudToggleTarget(cloud);
     if (cloudOffAsks(mode)) { setModal('cloud-off'); return; }
     void api.setWorkspaceSetting({ key: 'cloudRuns', value: mode });
@@ -7588,12 +7584,12 @@ export default function App() {
     later: (i) => stateOfMine(i) === 'scheduled', supervisor: snap?.supervisor, undoing: pendingIds,
   });
   const openTodayLine = (l: TodayLine) => { if (l.item) { setFocused(l.item); markSeen(l.item); } else if (l.card) openTeammateCard(l.card); else if (l.mention) roomsUi.openMention(l.mention); else if (l.roomId) roomsUi.open(l.roomId); else if (l.file) openFiles(filesForToday?.files.find((f) => f.key === l.file)?.project ?? null); };
-  const todayPage = (title?: string, onPerson?: (key: string) => void, range = todayRange, onRange: (r: TodayRange) => void = setTodayRange) => snap && team?.state.signedIn && !team.state.team ? <StartTeam me={team.state.me} multiplayer={team.state.multiplayer} onStarted={() => void refresh()} /> : snap ? <TodayPage title={title} onPerson={onPerson} range={range} onRange={onRange} onNeeds={goNeedsYou} picked={todayPick} onPicked={setTodayPick} keys={!modal}
+  const todayPage = (title?: string, onPerson?: (key: string) => void, range = todayRange, onRange: (r: TodayRange) => void = setTodayRange) => snap && team?.state.signedIn && !team.state.team ? <StartTeam me={team.state.me} /> : snap ? <TodayPage title={title} onPerson={onPerson} range={range} onRange={onRange} onNeeds={goNeedsYou} picked={todayPick} onPicked={setTodayPick} keys={!modal}
     faces={new Map(members.map((m) => [m.key, m]))}
     day={teamDayFor(range)}
     onOpen={openTodayLine} /> : null;
   // The Team page opens on the standup: a post from each teammate per standup day.
-  const standupPage = (onPerson?: (key: string) => void) => snap && team?.state.signedIn && !team.state.team ? <StartTeam me={team.state.me} multiplayer={team.state.multiplayer} onStarted={() => void refresh()} /> : snap ? <StandupPage now={now} onPerson={onPerson}
+  const standupPage = (onPerson?: (key: string) => void) => snap && team?.state.signedIn && !team.state.team ? <StartTeam me={team.state.me} /> : snap ? <StandupPage now={now} onPerson={onPerson}
     team={members.flatMap((m) => (m.kind === 'person' || m.key.startsWith('mate:') ? [{ key: m.key, name: m.name, kind: m.kind === 'person' ? 'person' as const : 'mate' as const }] : []))}
     faces={new Map(members.map((m) => [m.key, m]))} dayFor={(w) => teamDayFor('today', w)} onOpen={openTodayLine} matesOn={teammatesUi.live} /> : null;
   const todayEl = todayShown ? todayPage() : null;
@@ -7890,7 +7886,7 @@ export default function App() {
     <ChatsContext.Provider value={chatsValue}>
     <FreeAgentContext.Provider value={freeWaitIds}>
     <TryAgainContext.Provider value={tryAgain}>
-    <CloudOfferContext.Provider value={cloudOfferNow ? { offer: cloudOfferNow, onGo: (go) => void onCloudGo(go) } : null}>
+    <CloudOfferContext.Provider value={cloudOfferNow ? { offer: cloudOfferNow, onGo: onCloudGo } : null}>
     <div data-design-toolbar={toolbarExploration ? designToolbar : 'corner'} data-preview-treatment={previewTreatment} data-reading-width={readingWidth} data-artifact-layout={openDoc ? artifactView : undefined} data-chrome={fullScreenDoc ? (chromeUp ? 'up' : 'away') : undefined} className={`app workspace-layout${narrowSidebar ? ` gt-rail gt-inset gt-sumleft${sideFolded ? '' : ' gt-rail-open'}` : ''}${focused && !settingsOpen && !inChats ? ' workspace-task' : ''}${roomShown && roomsUi.inInbox ? ' workspace-task' : ''}${teamShown && openCard && snap?.team?.signedIn && snap.team.team ? ' workspace-task' : ''}${settingsOpen ? ' workspace-settings' : ''}${teamShown ? ' workspace-team' : ''}${backForward ? ' back-forward-on' : ''}${sideFolded ? ' workspace-collapsed' : ''}${panelShown ? ' panel-up' : ''}${openDoc ? ' doc-open' : ''}${notesShown ? ' notes-open' : ''}${notesClosed ? ' notes-closed' : ''}${modal === 'reply' ? ' composing' : ''}${cardOnScreen ? ' asking' : ''}${((queueSpot || onePage) && focused) || (teamShown && openCard && snap?.team?.signedIn && snap.team.team) ? ' one-at-a-time' : ''}${homeShown ? ' home-shown sky-shown' : skyOnInbox ? (onBoard ? ' sky-shown sky-board' : ' sky-shown') : ''}${skyOnPlace ? ' sky-shown sky-place' : ''}`}>
 
       {/* At the end of <body>, so its drag rectangles are reported after the
@@ -8100,7 +8096,7 @@ export default function App() {
               total={(mineShown ? shownBox.length : 0) + theirRows.length}
               tab={view}
               people={peoplePick}
-              cloud={snap.cloud ?? null}
+              cloud={cloudShows(snap.cloud, teamPays) ? snap.cloud : null}
               cloudPlan={cloudPlan}
               onCloudMode={(mode) => { void api.setWorkspaceSetting({ key: 'cloudRuns', value: mode }); }}
               onCloudWhenOn={(mode) => { void api.setWorkspaceSetting({ key: 'cloudWhenOn', value: mode }); }}
@@ -8856,7 +8852,7 @@ export default function App() {
       <Palette
         open={modal === 'palette'}
         phone={onPhone()}
-        cloud={snap.cloud?.setUp ? snap.cloud : null}
+        cloud={onCloudPlan(snap.cloud) ? snap.cloud : null}
         onCloudMode={(mode) => { if (cloudOffAsks(mode)) { setModal('cloud-off'); return; } setModal(null); void api.setWorkspaceSetting({ key: 'cloudRuns', value: mode }); }}
         outside={agentMode}
         onOutside={(mode) => { setModal(null); chooseOutside(mode); }}
@@ -8915,7 +8911,7 @@ export default function App() {
         keyHints={keyHints}
         onSetKeyHints={(v) => { setModal(null); setHints(v); }}
         findThreads={findThreads}
-        findSettings={(q) => settingRows(q, pagesOn({ team: !!snap?.team?.configured, cloud: !!(snap.cloud?.managed || snap.cloud?.offered), rooms: !!roomsUi.settingsPane }).map((p) => p.id), (hit) => {
+        findSettings={(q) => settingRows(q, pagesOn({ team: !!snap?.team?.configured, cloud: planPage, files: planPage && cloudManaged, rooms: !!roomsUi.settingsPane }).map((p) => p.id), (hit) => {
           setModal(null); setTeamOpen(false);
           setSettingsPane(hit.anchor ? `${hit.page}#${hit.anchor}` : hit.page);
           setSettingsVisit((n) => n + 1); setSettingsOpen(true);
@@ -9223,15 +9219,13 @@ export default function App() {
             setCloudSignInAs(email);
             setCloudSetupOpen(true);
           }}
-          cloudPlans={snap.cloud?.managed || snap.cloud?.offered ? {
+          cloudPlans={planPage ? {
             signedIn: !!snap.cloud?.managed, onSignIn: () => { setSettingsOpen(false); setCloudSetupOpen(true); },
             // The preview has no team of its own, so it draws one from api.ts.
             teamPlan: (page) => {
               const known = snap.team?.people?.length ? { people: snap.team.people, meId: snap.team.me?.id ?? null } : api.fixtureTeamPeople();
               return <TeamBilling {...page} people={known.people} meId={known.meId} />;
-            },
-            teamPro: snap.team?.signedIn ? (acceptTerms: boolean) => startProTrial({ hasTeam: !!snap.team?.team, name: snap.team?.me?.name, acceptTerms }) : null,
-          } : null}
+            },          } : null}
           startPane={settingsPane}
           onNewProject={() => setNewProject(true)}
           // The Priority page: the same running order every project list
