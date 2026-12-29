@@ -40,7 +40,7 @@ jobs:
           [[ "$TICKET" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the ticket is not a sha256"; exit 1; }
           [[ "$HOURS" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::hours is not a number"; exit 1; }
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Which build
