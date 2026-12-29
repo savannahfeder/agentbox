@@ -66,6 +66,16 @@ describe('the packaging config electron-builder actually accepts', () => {
     ]) expect(pkg.build?.mac?.extendInfo?.[key], key).toBeTruthy();
   });
 
+  // The tool host imports the store from app.asar, which used to contain only the proxy.
+  it('packages the store server and its modules without the shell launcher', () => {
+    const ships = (file: string) => pkg.build.files.some((pattern: string) => path.posix.matchesGlob(file, pattern));
+    const core = fs.readdirSync(path.join(root, 'mcp/core')).filter(file => file.endsWith('.mts'));
+    for (const file of ['mcp/stdio.mts', 'mcp/tools.mts', ...core.map(name => `mcp/core/${name}`)]) {
+      expect(ships(file), file).toBe(true);
+    }
+    expect(ships('mcp/agentbox-mcp.sh')).toBe(false);
+  });
+
   // Nothing may claim to unpack a file the repository does not have.
   it('unpacks nothing that is not in the repository', () => {
     for (const entry of pkg.build?.asarUnpack ?? []) {
